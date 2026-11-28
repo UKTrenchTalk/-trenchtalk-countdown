@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addDoc, collection, deleteDoc, doc, getDoc, limit, onSnapshot, orderBy,
-  query, serverTimestamp, setDoc, updateDoc, where
+  query, serverTimestamp, setDoc, updateDoc, where, increment
 } from "firebase/firestore";
 import { db } from "../firebase";
 
@@ -9,7 +9,7 @@ const CLOUDINARY_CLOUD_NAME = "uv53gojj";
 const CLOUDINARY_UPLOAD_PRESET = "trenchtalk_uploads";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const EMOJIS = ["😀","😃","😄","😁","😆","😅","😂","🤣","🥲","😊","😇","🙂","🙃","😉","😍","🥰","😘","😋","😎","🤩","🥳","😭","🥹","😤","😡","🤔","🤨","🫡","🤝","👏","🙌","👍","👎","👀","🙏","💀","🔥","❤️","🧡","💛","💚","💙","💜","🖤","🤍","💯","✨","🎉","🚀","🐸","📈","📉"];
+const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "🎉"];
 
 function stamp(value) {
   const date = value?.toDate ? value.toDate() : value ? new Date(value) : null;
@@ -41,7 +41,7 @@ export default function Messages({ user, profile, contacts = [] }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [filePreview, setFilePreview] = useState(null);
-  const [emojiPickerFor, setEmojiPickerFor] = useState("");
+  const [contextMenu, setContextMenu] = useState(null);
   const bottomRef = useRef(null);
   const typingTimer = useRef(null);
   const fileInput = useRef(null);
@@ -97,6 +97,9 @@ export default function Messages({ user, profile, contacts = [] }) {
     const q = query(messagesRef, orderBy("createdAt", "asc"), limit(200));
     const unsubscribe = onSnapshot(q, snapshot => {
       setMessages(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+      setDoc(doc(db, "users", user.uid, "conversations", activeUid), {
+        uid: activeUid, unreadCount: 0
+      }, { merge: true }).catch(err => console.warn("Could not clear DM unread count:", err));
       snapshot.docs.forEach(messageDoc => {
         const data = messageDoc.data();
         if (data.senderUid !== user.uid && !data.readBy?.includes(user.uid)) {
@@ -110,7 +113,7 @@ export default function Messages({ user, profile, contacts = [] }) {
       setError(`Could not load messages: ${err.code || err.message}`);
     });
     return unsubscribe;
-  }, [conversationId, user?.uid, conversationReady]);
+  }, [conversationId, user?.uid, activeUid, conversationReady]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.length, activeUid]);
 
@@ -130,6 +133,28 @@ export default function Messages({ user, profile, contacts = [] }) {
   }, [conversationId, user?.uid, conversationReady]);
 
   useEffect(() => () => clearTimeout(typingTimer.current), []);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKey = event => { if (event.key === "Escape") close(); };
+    window.addEventListener("click", close);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [contextMenu]);
+
+  // Clear the selected conversation's unread badge for this account.
+  useEffect(() => {
+    if (!user?.uid || !activeUid) return;
+    setDoc(doc(db, "users", user.uid, "conversations", activeUid), {
+      uid: activeUid, unreadCount: 0
+    }, { merge: true }).catch(err => console.warn("Could not clear DM unread count:", err));
+  }, [user?.uid, activeUid]);
 
   const ensureConversation = useCallback(async () => {
     if (!user?.uid || !activeUid) throw new Error("Choose a friend first.");
@@ -197,7 +222,7 @@ export default function Messages({ user, profile, contacts = [] }) {
       await updateDoc(doc(db, "conversations", id), { lastMessage: text.slice(0, 180), lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
       await Promise.all([
         setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp() }, { merge: true }),
-        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp(), unreadCount: 1 }, { merge: true })
+        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
       ]);
       setDraft(""); setReplyTo(null);
       deleteDoc(doc(db, "conversations", id, "typing", user.uid)).catch(() => {});
@@ -232,7 +257,7 @@ export default function Messages({ user, profile, contacts = [] }) {
       await updateDoc(doc(db, "conversations", id), { lastMessage: kind === "image" ? "📷 Image" : kind === "video" ? "🎬 Video" : `📎 ${file.name}`, lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
       await Promise.all([
         setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${file.name}`, updatedAt: serverTimestamp() }, { merge: true }),
-        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${file.name}`, updatedAt: serverTimestamp(), unreadCount: 1 }, { merge: true })
+        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${file.name}`, updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
       ]);
     } catch (err) { console.error("Attachment upload failed:", err); setError(err.message || "Attachment upload failed."); }
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
@@ -256,6 +281,23 @@ export default function Messages({ user, profile, contacts = [] }) {
     catch (err) { setError("Could not update reaction."); }
   }
 
+  function openMessageMenu(event, message) {
+    event.preventDefault();
+    event.stopPropagation();
+    const menuWidth = 238;
+    const menuHeight = message.senderUid === user.uid ? 190 : 150;
+    setContextMenu({
+      message,
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - menuWidth - 8)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight - 8))
+    });
+  }
+
+  function chooseReply(message) {
+    setReplyTo(message);
+    setContextMenu(null);
+  }
+
   return <section className="ttdm-shell">
     <aside className="ttdm-sidebar">
       <div className="ttdm-sidebar-head"><div><span className="tt-eyebrow">YOUR INBOX</span><h1>Messages</h1></div><span className="ttdm-count">{contacts.length}</span></div>
@@ -272,7 +314,7 @@ export default function Messages({ user, profile, contacts = [] }) {
           <div className="ttdm-welcome"><Avatar contact={activeContact} size="large" /><h2>{activeContact.displayName || activeContact.username || "Your friend"}</h2><p>This is the beginning of your direct message history.</p></div>
           {messages.map(message => {
             const mine = message.senderUid === user.uid;
-            return <article key={message.id} className={`ttdm-message ${mine ? "mine" : "theirs"}`}>
+            return <article key={message.id} onContextMenu={event => openMessageMenu(event, message)} className={`ttdm-message ${mine ? "mine" : "theirs"}`}>
               <Avatar contact={{ displayName: message.senderName, avatarUrl: message.senderAvatarUrl }} />
               <div className="ttdm-message-body"><div className="ttdm-message-meta"><strong>{mine ? "You" : (message.senderName || activeContact.displayName || "Friend")}</strong><time>{stamp(message.createdAt)}</time>{message.edited && <small>edited</small>}</div>
                 {message.replyTo && <div className="ttdm-reply-quote"><b>{message.replyTo.senderName}</b><span>{message.replyTo.text}</span></div>}
@@ -280,9 +322,7 @@ export default function Messages({ user, profile, contacts = [] }) {
                   {message.text && <p className="ttdm-message-text">{message.text}</p>}
                   {message.attachment?.url && <div className="ttdm-attachment">{message.type === "image" ? <a href={message.attachment.url} target="_blank" rel="noreferrer"><img src={message.attachment.url} alt={message.attachment.name} /></a> : message.type === "video" ? <video src={message.attachment.url} controls preload="metadata" /> : <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noreferrer" download><span>↧</span><div><b>{message.attachment.name}</b><small>{(message.attachment.size / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}</div>}
                 </>}
-                {!message.deleted && <div className="ttdm-message-tools"><button title="Reply" onClick={() => setReplyTo(message)}>↩</button><button title="Add reaction" onClick={() => setEmojiPickerFor(emojiPickerFor === message.id ? "" : message.id)}>☺</button>{mine && <><button title="Edit" onClick={() => { setEditingId(message.id); setEditingText(message.text || ""); }}>✎</button><button title="Delete" onClick={() => removeMessage(message)}>⌫</button></>}</div>}
-                {emojiPickerFor === message.id && <div className="ttdm-emoji-picker ttdm-message-picker">{EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => { react(message, emoji); setEmojiPickerFor(""); }}>{emoji}</button>)}</div>}
-                {message.reactions && <div className="ttdm-reactions">{Object.entries(message.reactions).filter(([, ids]) => Array.isArray(ids) && ids.length).map(([emoji, ids]) => <button type="button" key={emoji} className={ids.includes(user.uid) ? "selected" : ""} onClick={() => react(message, emoji)}>{emoji} <span>{ids.length}</span></button>)}</div>}
+                {message.reactions && <div className="ttdm-reactions">{Object.entries(message.reactions).filter(([, ids]) => ids?.length).map(([emoji, ids]) => <button key={emoji} className={ids.includes(user.uid) ? "selected" : ""} onClick={() => react(message, emoji)}>{emoji} {ids.length}</button>)}</div>}
                 {mine && <small className="ttdm-read-state">{(message.readBy || []).includes(activeUid) ? "Seen" : "Sent"}</small>}
               </div>
             </article>;
@@ -292,11 +332,21 @@ export default function Messages({ user, profile, contacts = [] }) {
         </div>
         {replyTo && <div className="ttdm-replying"><span>Replying to <b>{replyTo.senderName || "message"}</b></span><button onClick={() => setReplyTo(null)}>×</button></div>}
         {error && <div className="ttdm-error" role="alert">{error}</div>}
+        {contextMenu && <div className="ttdm-context-backdrop" onClick={() => setContextMenu(null)}>
+          <div className="ttdm-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} onClick={event => event.stopPropagation()} onContextMenu={event => event.preventDefault()}>
+            <div className="ttdm-context-reactions">{EMOJIS.map(emoji => <button key={emoji} type="button" title={`React ${emoji}`} onClick={() => { react(contextMenu.message, emoji); setContextMenu(null); }}>{emoji}</button>)}</div>
+            <button type="button" onClick={() => chooseReply(contextMenu.message)}><span>↩</span> Reply</button>
+            {contextMenu.message.senderUid === user.uid && !contextMenu.message.deleted && <>
+              <button type="button" onClick={() => { setEditingId(contextMenu.message.id); setEditingText(contextMenu.message.text || ""); setContextMenu(null); }}><span>✎</span> Edit message</button>
+              <button type="button" className="danger" onClick={() => { removeMessage(contextMenu.message); setContextMenu(null); }}><span>⌫</span> Delete message</button>
+            </>}
+          </div>
+        </div>}
         <form className="ttdm-composer" onSubmit={sendMessage}>
           <input ref={fileInput} type="file" hidden onChange={e => sendAttachment(e.target.files?.[0])} accept="image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.zip,.ppt,.pptx,.xls,.xlsx" />
           <button type="button" className="ttdm-attach" title="Attach a file" disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? "…" : "+"}</button>
           <input value={draft} onChange={e => updateTyping(e.target.value)} placeholder={`Message ${activeContact.displayName || activeContact.username || "your friend"}`} maxLength={4000} />
-          <div className="ttdm-emoji-wrap"><button type="button" className="ttdm-emoji" title="Choose emoji" onClick={() => setEmojiPickerFor(emojiPickerFor === "composer" ? "" : "composer")}>☺</button>{emojiPickerFor === "composer" && <div className="ttdm-emoji-picker ttdm-composer-picker">{EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => { updateTyping(draft + emoji); setEmojiPickerFor(""); }}>{emoji}</button>)}</div>}</div>
+          <button type="button" className="ttdm-emoji" title="Add a reaction" onClick={() => updateTyping(draft + " 🙂")}>☺</button>
           <button className="ttdm-send" type="submit" disabled={!draft.trim() || sending}>➤</button>
         </form>
         <div className="ttdm-composer-hint">Enter to send · Attachments up to 20 MB</div>
