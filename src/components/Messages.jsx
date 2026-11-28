@@ -9,7 +9,7 @@ const CLOUDINARY_CLOUD_NAME = "uv53gojj";
 const CLOUDINARY_UPLOAD_PRESET = "trenchtalk_uploads";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "🎉"];
+const EMOJIS = ["😀","😃","😄","😁","😆","😅","😂","🤣","🥲","😊","😇","🙂","🙃","😉","😍","🥰","😘","😋","😎","🤩","🥳","😭","🥹","😤","😡","🤔","🤨","🫡","🤝","👏","🙌","👍","👎","👀","🙏","💀","🔥","❤️","🧡","💛","💚","💙","💜","🖤","🤍","💯","✨","🎉","🚀","🐸","📈","📉"];
 
 function stamp(value) {
   const date = value?.toDate ? value.toDate() : value ? new Date(value) : null;
@@ -41,6 +41,7 @@ export default function Messages({ user, profile, contacts = [] }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [filePreview, setFilePreview] = useState(null);
+  const [emojiPickerFor, setEmojiPickerFor] = useState("");
   const bottomRef = useRef(null);
   const typingTimer = useRef(null);
   const fileInput = useRef(null);
@@ -279,8 +280,9 @@ export default function Messages({ user, profile, contacts = [] }) {
                   {message.text && <p className="ttdm-message-text">{message.text}</p>}
                   {message.attachment?.url && <div className="ttdm-attachment">{message.type === "image" ? <a href={message.attachment.url} target="_blank" rel="noreferrer"><img src={message.attachment.url} alt={message.attachment.name} /></a> : message.type === "video" ? <video src={message.attachment.url} controls preload="metadata" /> : <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noreferrer" download><span>↧</span><div><b>{message.attachment.name}</b><small>{(message.attachment.size / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}</div>}
                 </>}
-                {!message.deleted && <div className="ttdm-message-tools"><button title="Reply" onClick={() => setReplyTo(message)}>↩</button>{EMOJIS.map(emoji => <button key={emoji} title={`React ${emoji}`} onClick={() => react(message, emoji)}>{emoji}</button>)}{mine && <><button title="Edit" onClick={() => { setEditingId(message.id); setEditingText(message.text || ""); }}>✎</button><button title="Delete" onClick={() => removeMessage(message)}>⌫</button></>}</div>}
-                {message.reactions && <div className="ttdm-reactions">{Object.entries(message.reactions).filter(([, ids]) => ids?.length).map(([emoji, ids]) => <button key={emoji} className={ids.includes(user.uid) ? "selected" : ""} onClick={() => react(message, emoji)}>{emoji} {ids.length}</button>)}</div>}
+                {!message.deleted && <div className="ttdm-message-tools"><button title="Reply" onClick={() => setReplyTo(message)}>↩</button><button title="Add reaction" onClick={() => setEmojiPickerFor(emojiPickerFor === message.id ? "" : message.id)}>☺</button>{mine && <><button title="Edit" onClick={() => { setEditingId(message.id); setEditingText(message.text || ""); }}>✎</button><button title="Delete" onClick={() => removeMessage(message)}>⌫</button></>}</div>}
+                {emojiPickerFor === message.id && <div className="ttdm-emoji-picker ttdm-message-picker">{EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => { react(message, emoji); setEmojiPickerFor(""); }}>{emoji}</button>)}</div>}
+                {message.reactions && <div className="ttdm-reactions">{Object.entries(message.reactions).filter(([, ids]) => Array.isArray(ids) && ids.length).map(([emoji, ids]) => <button type="button" key={emoji} className={ids.includes(user.uid) ? "selected" : ""} onClick={() => react(message, emoji)}>{emoji} <span>{ids.length}</span></button>)}</div>}
                 {mine && <small className="ttdm-read-state">{(message.readBy || []).includes(activeUid) ? "Seen" : "Sent"}</small>}
               </div>
             </article>;
@@ -294,7 +296,7 @@ export default function Messages({ user, profile, contacts = [] }) {
           <input ref={fileInput} type="file" hidden onChange={e => sendAttachment(e.target.files?.[0])} accept="image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.zip,.ppt,.pptx,.xls,.xlsx" />
           <button type="button" className="ttdm-attach" title="Attach a file" disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? "…" : "+"}</button>
           <input value={draft} onChange={e => updateTyping(e.target.value)} placeholder={`Message ${activeContact.displayName || activeContact.username || "your friend"}`} maxLength={4000} />
-          <button type="button" className="ttdm-emoji" title="Add a reaction" onClick={() => updateTyping(draft + " 🙂")}>☺</button>
+          <div className="ttdm-emoji-wrap"><button type="button" className="ttdm-emoji" title="Choose emoji" onClick={() => setEmojiPickerFor(emojiPickerFor === "composer" ? "" : "composer")}>☺</button>{emojiPickerFor === "composer" && <div className="ttdm-emoji-picker ttdm-composer-picker">{EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => { updateTyping(draft + emoji); setEmojiPickerFor(""); }}>{emoji}</button>)}</div>}</div>
           <button className="ttdm-send" type="submit" disabled={!draft.trim() || sending}>➤</button>
         </form>
         <div className="ttdm-composer-hint">Enter to send · Attachments up to 20 MB</div>
