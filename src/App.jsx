@@ -1014,8 +1014,8 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
           const registration = await navigator.serviceWorker.ready;
           await registration.showNotification(title, {
             body,
-            icon: "/trenchtalk-notification.svg",
-            badge: "/trenchtalk-notification.svg",
+            icon: "/trenchtalk-notification.png",
+            badge: "/trenchtalk-notification.png",
             data: { url: data.url || "/", type: data.type || "general" }
           });
         } catch (error) {
