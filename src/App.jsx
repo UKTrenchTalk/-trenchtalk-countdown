@@ -2110,14 +2110,20 @@ useEffect(() => {
 
       <main className="tt-main">
 
-        <div className="tt-mobile-top-actions" aria-label="Quick actions">
-          <button type="button" className="tt-mobile-top-button tt-mobile-top-notifications" onClick={() => navigate("notifications")} aria-label="Notifications">
-            <img src={notificationsIcon} alt="" />
-            {friendRequests.length > 0 && <i className="tt-mobile-top-unread" />}
+        <div className="tt-mobile-top-actions" aria-label="Mobile header">
+          <button type="button" className="tt-mobile-brand" onClick={() => navigate("home")} aria-label="TrenchTalk home">
+            <img src="/logo2.png" alt="" />
+            <span>TRENCH<span>TALK</span></span>
           </button>
-          <button type="button" className="tt-mobile-top-button tt-mobile-top-profile" onClick={() => navigate("profile")} aria-label="My profile">
-            {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : <span>{username[0]?.toUpperCase() || "T"}</span>}
-          </button>
+          <div className="tt-mobile-header-actions">
+            <button type="button" className="tt-mobile-top-button tt-mobile-top-notifications" onClick={() => navigate("notifications")} aria-label="Notifications">
+              <img src={notificationsIcon} alt="" />
+              {friendRequests.length > 0 && <i className="tt-mobile-top-unread" />}
+            </button>
+            <button type="button" className="tt-mobile-top-button tt-mobile-top-profile" onClick={() => navigate("profile")} aria-label="My profile">
+              {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : <span>{username[0]?.toUpperCase() || "T"}</span>}
+            </button>
+          </div>
         </div>
 
 
