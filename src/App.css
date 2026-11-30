@@ -4169,640 +4169,199 @@ html, body, #root { min-height: 100%; background: var(--background); }
 @media (max-width:600px) { .tt-message-contact { padding:13px; gap:11px; } .tt-message-contact-status { display:none; } }
 
 
-
-/* ============================================================
-   TRENCHTALK — MOBILE PRODUCT EXPERIENCE
-   A purpose-built phone layout: branded top bar, editorial feed,
-   clear page hierarchy and a compact persistent navigation dock.
-   Desktop rules are intentionally untouched.
-   ============================================================ */
-@media (max-width: 750px) {
-  :root {
-    --tt-mobile-bg: #f3f5ee;
-    --tt-mobile-paper: #fbfcf8;
-    --tt-mobile-ink: #203b28;
-    --tt-mobile-muted: #788675;
-    --tt-mobile-line: rgba(35, 61, 40, .10);
-    --tt-mobile-green: #173c25;
-    --tt-mobile-lime: #c8ed68;
-  }
-
-  html, body, #root {
-    width: 100%;
-    min-width: 320px;
-    min-height: 100%;
-    height: auto;
-    overflow-x: clip !important;
-    background: var(--tt-mobile-bg) !important;
-  }
-
-  body {
-    color: var(--tt-mobile-ink);
-    -webkit-text-size-adjust: 100%;
-    overscroll-behavior-x: none;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  .tt-dashboard {
-    display: block !important;
-    position: relative;
-    width: 100% !important;
-    min-height: 100svh;
-    min-height: 100dvh;
-    height: auto !important;
-    padding: 0 0 calc(78px + env(safe-area-inset-bottom, 0px)) !important;
-    overflow: clip !important;
-    background: var(--tt-mobile-bg) !important;
-  }
-
-  /* The desktop rail is not compressed onto a phone. */
-  .tt-dashboard > .tt-sidebar {
-    display: none !important;
-  }
-
-  /* Branded, sticky app header. */
-  .tt-dashboard > .tt-main {
-    display: block !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    min-height: 100svh;
-    min-height: 100dvh;
-    height: auto !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
-    background: var(--tt-mobile-bg) !important;
-  }
-
-  .tt-mobile-top-actions {
-    position: sticky !important;
-    top: 0 !important;
-    z-index: 950 !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    gap: 12px !important;
-    width: 100% !important;
-    min-height: calc(62px + env(safe-area-inset-top, 0px)) !important;
-    padding: calc(7px + env(safe-area-inset-top, 0px)) 17px 7px !important;
-    border: 0 !important;
-    border-bottom: 1px solid var(--tt-mobile-line) !important;
-    background: rgba(251, 252, 248, .94) !important;
-    box-shadow: 0 3px 16px rgba(24, 48, 29, .035) !important;
-    backdrop-filter: saturate(160%) blur(18px);
-    -webkit-backdrop-filter: saturate(160%) blur(18px);
-  }
-
-  .tt-mobile-brand {
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 9px !important;
-    min-width: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    background: transparent !important;
-    color: #1d3b27 !important;
-    font-family: var(--display) !important;
-    font-size: 17px !important;
-    font-weight: 800 !important;
-    letter-spacing: -.055em !important;
-    line-height: 1 !important;
-  }
-
-  .tt-mobile-brand > span > span { color: #759b3e !important; }
-  .tt-mobile-brand img {
-    display: block !important;
-    width: 37px !important;
-    height: 37px !important;
-    object-fit: contain !important;
-  }
-
-  .tt-mobile-header-actions {
-    display: flex !important;
-    align-items: center !important;
-    gap: 9px !important;
-  }
-
-  .tt-mobile-top-button {
-    position: relative !important;
-    display: grid !important;
-    place-items: center !important;
-    width: 40px !important;
-    height: 40px !important;
-    padding: 0 !important;
-    overflow: hidden !important;
-    border: 1px solid rgba(36, 64, 42, .08) !important;
-    border-radius: 14px !important;
-    background: #edf1e7 !important;
-    color: var(--tt-mobile-green) !important;
-    box-shadow: none !important;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .tt-mobile-top-button img {
-    display: block !important;
-    width: 19px !important;
-    height: 19px !important;
-    object-fit: contain !important;
-  }
-
-  .tt-mobile-top-profile {
-    border-radius: 50% !important;
-    background: #dce7d1 !important;
-    color: #24472d !important;
-    font-size: 14px !important;
-    font-weight: 800 !important;
-  }
-  .tt-mobile-top-profile img { width: 100% !important; height: 100% !important; object-fit: cover !important; }
-  .tt-mobile-top-unread {
-    position: absolute !important;
-    top: 6px !important;
-    right: 6px !important;
-    width: 8px !important;
-    height: 8px !important;
-    border: 2px solid #edf1e7 !important;
-    border-radius: 50% !important;
-    background: #e34d4d !important;
-  }
-
-  /* Page canvas and consistent mobile gutters. */
-  .tt-dashboard > .tt-main > .tt-page {
-    display: block !important;
-    width: 100% !important;
-    max-width: 760px !important;
-    min-width: 0 !important;
-    margin: 0 auto !important;
-    padding: 19px 16px 34px !important;
-    overflow: visible !important;
-  }
-
-  .tt-feed, .tt-standard-page, .tt-explore, .tt-public-view {
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: 100% !important;
-    margin-inline: auto !important;
-  }
-
-  .tt-feed { max-width: 680px !important; }
-
-  .tt-page-heading { margin: 5px 0 20px !important; gap: 8px !important; }
-  .tt-page-heading h1 { font-size: clamp(25px, 7vw, 31px) !important; letter-spacing: -.045em !important; }
-  .tt-page-heading p { max-width: 38ch; font-size: 13px !important; line-height: 1.5 !important; }
-
-  .tt-feed-tabs {
-    position: sticky !important;
-    top: calc(62px + env(safe-area-inset-top, 0px)) !important;
-    z-index: 20 !important;
-    display: flex !important;
-    align-items: center !important;
-    gap: 25px !important;
-    width: calc(100% + 32px) !important;
-    margin: -1px -16px 17px !important;
-    padding: 0 18px !important;
-    overflow-x: auto !important;
-    border-bottom: 1px solid var(--tt-mobile-line) !important;
-    background: rgba(243, 245, 238, .96) !important;
-    scrollbar-width: none !important;
-    backdrop-filter: blur(14px);
-  }
-  .tt-feed-tabs::-webkit-scrollbar { display: none !important; }
-  .tt-feed-tabs button {
-    position: relative !important;
-    flex: 0 0 auto !important;
-    min-height: 47px !important;
-    padding: 0 1px !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    color: #788675 !important;
-    font-size: 13px !important;
-    font-weight: 700 !important;
-  }
-  .tt-feed-tabs button.selected { color: #1d3b27 !important; }
-  .tt-feed-tabs button.selected::after {
-    content: "";
-    position: absolute;
-    right: 0;
-    bottom: -1px;
-    left: 0;
-    height: 3px;
-    border-radius: 3px 3px 0 0;
-    background: #8db64b;
-  }
-
-  /* Feed cards read as a coherent native social feed. */
-  .tt-post-card, .tt-feed-card, .tt-post, .tt-create-post-card,
-  .tt-token-card, .tt-discovery-card, .tt-notification-card,
-  .tt-friend-requests, .tt-profile-card {
-    border-color: var(--tt-mobile-line) !important;
-    border-radius: 17px !important;
-    box-shadow: 0 3px 14px rgba(31, 53, 35, .035) !important;
-  }
-  .tt-post-card, .tt-feed-card, .tt-post, .tt-create-post-card {
-    margin-bottom: 13px !important;
-    background: var(--tt-mobile-paper) !important;
-  }
-  .tt-token-card { padding: 15px !important; background: var(--tt-mobile-paper) !important; }
-  .tt-empty-feed { padding: 42px 20px !important; border-radius: 18px !important; }
-
-  /* Inputs and action controls get consistent touch sizing. */
-  .tt-dashboard input:not([type="checkbox"]):not([type="radio"]),
-  .tt-dashboard textarea, .tt-dashboard select {
-    max-width: 100%;
-    font-size: 16px !important;
-  }
-  .tt-dashboard button { touch-action: manipulation; }
-
-  /* Full-width, fixed bottom navigation with a deliberate create action. */
-  .tt-mobile-dock {
-    position: fixed !important;
-    z-index: 1100 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    display: grid !important;
-    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-    align-items: center !important;
-    gap: 3px !important;
-    width: 100% !important;
-    min-height: 70px !important;
-    height: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
-    padding: 6px 9px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
-    border: 0 !important;
-    border-top: 1px solid rgba(255,255,255,.08) !important;
-    background: rgba(22, 54, 33, .98) !important;
-    box-shadow: 0 -8px 28px rgba(20, 43, 25, .16) !important;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-  }
-
-  .tt-mobile-dock-item {
-    position: relative !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    flex-direction: column !important;
-    gap: 4px !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    height: 55px !important;
-    padding: 4px 1px !important;
-    border: 0 !important;
-    border-radius: 13px !important;
-    background: transparent !important;
-    color: #d6e1d1 !important;
-    font-family: var(--body) !important;
-    font-size: 9px !important;
-    font-weight: 700 !important;
-    line-height: 1.1 !important;
-    -webkit-tap-highlight-color: transparent;
-    transition: background .18s ease, color .18s ease, transform .18s ease;
-  }
-  .tt-mobile-dock-item.active {
-    color: #fff !important;
-    background: rgba(255,255,255,.105) !important;
-  }
-  .tt-mobile-dock-item.active::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 50%;
-    width: 18px;
-    height: 3px;
-    border-radius: 0 0 4px 4px;
-    background: var(--tt-mobile-lime);
-    transform: translateX(-50%);
-  }
-  .tt-mobile-dock-item:active { transform: scale(.94); }
-  .tt-mobile-dock-item img {
-    display: block !important;
-    width: 21px !important;
-    height: 21px !important;
-    object-fit: contain !important;
-    filter: brightness(0) invert(1) !important;
-    opacity: .88;
-  }
-  .tt-mobile-dock-item.active img { opacity: 1; }
-  .tt-mobile-glyph { font-size: 25px !important; line-height: 21px !important; font-weight: 400 !important; }
-
-  .tt-mobile-create {
-    display: grid !important;
-    place-items: center !important;
-    justify-self: center !important;
-    width: 48px !important;
-    height: 48px !important;
-    padding: 0 !important;
-    margin-top: -17px !important;
-    border: 4px solid var(--tt-mobile-bg) !important;
-    border-radius: 17px !important;
-    background: var(--tt-mobile-lime) !important;
-    color: #1c3924 !important;
-    box-shadow: 0 5px 14px rgba(9, 25, 13, .22) !important;
-    font-size: 29px !important;
-    font-weight: 500 !important;
-    line-height: 1 !important;
-    transition: transform .18s ease, box-shadow .18s ease;
-  }
-  .tt-mobile-create:active { transform: scale(.93); }
-  .tt-mobile-create span { transform: translateY(-1px); }
-
-  .tt-mobile-create-menu {
-    position: fixed !important;
-    z-index: 1101 !important;
-    right: 14px !important;
-    bottom: calc(83px + env(safe-area-inset-bottom, 0px)) !important;
-    left: 14px !important;
-    display: flex !important;
-    width: auto !important;
-    max-width: 420px !important;
-    flex-direction: column !important;
-    gap: 3px !important;
-    margin: 0 auto !important;
-    padding: 9px !important;
-    border: 1px solid rgba(33, 59, 39, .10) !important;
-    border-radius: 19px !important;
-    background: #fbfcf8 !important;
-    box-shadow: 0 16px 50px rgba(13, 31, 17, .22) !important;
-  }
-  .tt-mobile-create-menu button {
-    display: flex !important;
-    align-items: center !important;
-    gap: 12px !important;
-    min-height: 58px !important;
-    padding: 10px 12px !important;
-    border: 0 !important;
-    border-radius: 13px !important;
-    background: transparent !important;
-    color: #203b28 !important;
-    text-align: left !important;
-  }
-  .tt-mobile-create-menu button:active { background: #edf2e7 !important; }
-  .tt-mobile-create-menu button:disabled { opacity: .45 !important; }
-  .tt-mobile-create-menu button > b {
-    display: grid !important;
-    place-items: center !important;
-    width: 38px !important;
-    height: 38px !important;
-    flex: 0 0 38px !important;
-    border-radius: 12px !important;
-    background: #eaf0e2 !important;
-    font-size: 19px !important;
-  }
-  .tt-mobile-create-menu button > span { display: flex !important; flex-direction: column !important; gap: 3px !important; }
-  .tt-mobile-create-menu strong { font-size: 13px !important; }
-  .tt-mobile-create-menu small { color: #788675 !important; font-size: 11px !important; }
-
-  /* Messages behaves like a native inbox: list first, chat full-screen. */
-  .ttdm-shell {
-    display: flex !important;
-    flex-direction: column !important;
-    width: calc(100% + 32px) !important;
-    height: calc(100dvh - 132px - env(safe-area-inset-top, 0px)) !important;
-    min-height: 470px !important;
-    margin: -19px -16px -34px !important;
-    overflow: hidden !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: var(--tt-mobile-bg) !important;
-  }
-  .ttdm-sidebar {
-    display: flex !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    height: 100% !important;
-    flex: 1 1 auto !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: var(--tt-mobile-bg) !important;
-  }
-  .ttdm-sidebar-head { padding: 21px 18px 14px !important; }
-  .ttdm-sidebar-head h1 { font-size: 27px !important; letter-spacing: -.04em !important; }
-  .ttdm-search { margin: 0 16px 17px !important; border-radius: 13px !important; background: #e9eee3 !important; }
-  .ttdm-section-label { padding: 0 18px 9px !important; }
-  .ttdm-contact-scroll { padding: 0 10px 18px !important; }
-  .ttdm-contact { min-height: 72px !important; padding: 10px 9px !important; border-radius: 13px !important; }
-  .ttdm-contact.active { background: #e7eddf !important; }
-  .ttdm-chat { display: none !important; width: 100% !important; min-width: 0 !important; height: 100% !important; }
-  .ttdm-chat.mobile-open { display: flex !important; }
-  .ttdm-shell:has(.ttdm-chat.mobile-open) .ttdm-sidebar { display: none !important; }
-  .ttdm-chat-head { min-height: 64px !important; padding: 8px 12px !important; }
-  .ttdm-mobile-back { display: grid !important; place-items: center !important; width: 34px !important; height: 34px !important; border: 0 !important; border-radius: 11px !important; background: #e7eddf !important; color: #23432b !important; font-size: 25px !important; }
-  .ttdm-encrypted-label { display: none !important; }
-  .ttdm-message-scroll { padding: 15px 12px !important; }
-  .ttdm-composer { padding: 9px 10px !important; gap: 7px !important; }
-  .ttdm-composer input:not([type="file"]) { min-width: 0 !important; font-size: 16px !important; }
-  .ttdm-composer-hint { display: none !important; }
-
-  /* Profile pages: preserve their custom profile design, fit the viewport. */
-  .tt-public-view { padding: 5px 0 24px !important; }
-  .tt-public-view-heading { gap: 10px !important; }
-  .tt-public-profile-card { border-radius: 18px !important; }
-  .tt-public-profile-banner { min-height: 112px !important; }
-  .tt-public-profile-content { padding: 0 16px 18px !important; }
-  .tt-public-profile-identity h2 { font-size: 22px !important; }
-  .tt-public-profile-tabs { gap: 18px !important; overflow-x: auto !important; }
-  .tt-public-profile-tabs button { flex: 0 0 auto !important; }
-
-  /* Notifications, discovery and settings use one consistent surface. */
-  .tt-notification-list { gap: 9px !important; margin-top: 16px !important; }
-  .tt-notification-card { padding: 14px !important; }
-  .tt-discovery-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 11px !important; }
-  .tt-friend-requests { padding: 15px !important; }
-  .tt-profile-editor { grid-template-columns: minmax(0, 1fr) !important; gap: 15px !important; }
-  .tt-profile-preview, .tt-profile-form { min-width: 0 !important; }
-
-  /* Avoid content hiding behind the persistent dock. */
-  .tt-dashboard > .tt-main > .tt-page > :last-child { scroll-margin-bottom: 90px; }
-}
-
-@media (max-width: 390px) {
-  .tt-mobile-top-actions { padding-right: 12px !important; padding-left: 12px !important; }
-  .tt-dashboard > .tt-main > .tt-page { padding-right: 12px !important; padding-left: 12px !important; }
-  .tt-mobile-dock { padding-right: 5px !important; padding-left: 5px !important; }
-  .tt-mobile-dock-item { font-size: 8px !important; }
-  .tt-mobile-dock-item img { width: 20px !important; height: 20px !important; }
-}
-
-@media (prefers-reduced-motion: no-preference) and (max-width: 750px) {
-  .tt-dashboard > .tt-main > .tt-page { animation: ttMobilePageIn .22s ease both; }
-  @keyframes ttMobilePageIn {
-    from { opacity: .78; transform: translateY(4px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-}
-
-
-
 /* ================================================================
-   TRENCHTALK REFINED IDENTITY — SAGE / FOREST / LIME
-   Unified responsive system: full desktop sidebar, mobile drawer.
+   TRENCHTALK RESPONSIVE SHELL REBUILD
+   Desktop: fixed forest navigation + independently scrolling canvas.
+   Mobile: branded header + off-canvas navigation + bottom dock.
+   Original sage / forest / lime identity retained.
    ================================================================ */
-:root {
-  --background: #e9eddf;
-  --sidebar: #172d1e;
-  --surface: #f7f8f1;
-  --surface-light: #fbfcf7;
-  --surface-dark: #dce5d2;
-  --forest: #243f2b;
-  --forest-hover: #31563a;
-  --forest-dark: #14271a;
-  --forest-light: #55754b;
-  --accent: #c5f45b;
-  --border: rgba(36, 63, 43, .12);
-  --text: #24372a;
-  --muted: #718071;
-}
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { width: 100%; min-width: 0; margin: 0; }
+body { overflow-x: hidden; }
+img, video, canvas, svg { max-width: 100%; }
+button, input, textarea, select { font: inherit; }
+.tt-dashboard { position: relative; width: 100%; min-width: 0; background: #e9eddf; color: #263827; }
+.tt-main, .tt-page, .tt-page > *, .tt-public-view, .tt-profile-page, .ttpe-layout, .ttpe-main { min-width: 0; max-width: 100%; }
+.tt-dashboard .tt-page img { max-width: 100%; }
 
-html, body, #root { min-height: 100%; background: var(--background); }
-body { color: var(--text); -webkit-font-smoothing: antialiased; }
-.tt-dashboard { min-height: 100vh; background: var(--background); color: var(--text); }
-
-/* Desktop shell */
-@media (min-width: 751px) {
+/* Desktop application frame */
+@media (min-width: 901px) {
   html, body, #root { height: 100%; min-height: 0; overflow: hidden; }
-  .tt-dashboard { height: 100dvh; min-height: 0; overflow: hidden; }
+  .tt-dashboard { display: block; height: 100dvh; min-height: 0; overflow: hidden; }
   .tt-dashboard > .tt-sidebar {
-    width: 268px !important; padding: 24px 17px 18px !important;
-    background: linear-gradient(180deg, #1c3824 0%, #142a1b 100%) !important;
-    border-right: 1px solid rgba(255,255,255,.07) !important;
-    box-shadow: 10px 0 34px rgba(20,39,26,.07);
+    position: fixed !important; inset: 0 auto 0 0 !important;
+    display: flex !important; flex-direction: column !important;
+    width: 258px !important; height: 100dvh !important; min-height: 0 !important;
+    padding: 22px 16px 16px !important; overflow-x: hidden !important; overflow-y: auto !important;
+    background: linear-gradient(180deg,#1d3b26 0%,#142c1c 100%) !important;
+    border: 0 !important; border-right: 1px solid rgba(255,255,255,.09) !important;
+    box-shadow: 8px 0 28px rgba(18,42,25,.08) !important; z-index: 100 !important;
+    transform: none !important;
   }
-  .tt-dashboard > .tt-main {
-    height: 100dvh !important; min-height: 0 !important; margin-left: 268px !important;
-    overflow-y: auto !important; overflow-x: hidden !important;
-    background: var(--background) !important;
-  }
-  .tt-mobile-top-actions, .tt-mobile-dock, .tt-sidebar-backdrop, .tt-mobile-menu-button { display: none !important; }
+  .tt-dashboard > .tt-sidebar .tt-profile-area { order: 1 !important; display: block !important; margin: 0 0 19px !important; }
   .tt-dashboard > .tt-sidebar .tt-profile-button {
-    min-height: 76px; padding: 11px 12px !important; border-radius: 16px !important;
-    background: rgba(255,255,255,.075) !important; border: 1px solid rgba(255,255,255,.10) !important;
-    color: #f5f7ef !important; transition: background .18s, transform .18s;
+    display: flex !important; width: 100% !important; min-width: 0 !important; min-height: 66px !important;
+    padding: 10px 11px !important; gap: 11px !important; border-radius: 15px !important;
+    background: rgba(255,255,255,.075) !important; border: 1px solid rgba(255,255,255,.11) !important;
+    color: #f6f8f0 !important; text-align: left !important;
   }
-  .tt-dashboard > .tt-sidebar .tt-profile-button:hover { background: rgba(255,255,255,.12) !important; transform: translateY(-1px); }
-  .tt-dashboard > .tt-sidebar .tt-profile-details strong { color: #f5f7ef !important; font-size: 13px; }
-  .tt-dashboard > .tt-sidebar .tt-profile-details small { color: #b5c6ae !important; }
+  .tt-dashboard > .tt-sidebar .tt-profile-details { min-width: 0 !important; }
+  .tt-dashboard > .tt-sidebar .tt-profile-details strong { display:block !important; color:#f7f8f1 !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tt-dashboard > .tt-sidebar .tt-profile-details small { color:#b9cbb4 !important; }
   .tt-dashboard > .tt-sidebar .tt-brand {
-    min-height: 66px !important; margin: 17px 0 20px !important; padding: 0 8px !important;
-    gap: 12px !important; color: #f7f8f1 !important; font-size: 20px !important;
-    letter-spacing: -.055em; font-weight: 800;
+    order: 2 !important; display:flex !important; flex:0 0 auto !important; align-items:center !important;
+    width:100% !important; min-height:62px !important; margin:0 0 17px !important; padding:0 5px !important;
+    gap:11px !important; border:0 !important; border-radius:0 !important; background:transparent !important;
+    color:#f7f8f1 !important; font-size:19px !important; font-weight:850 !important; letter-spacing:-.045em !important;
   }
-  .tt-dashboard > .tt-sidebar .tt-brand img { width: 48px !important; height: 48px !important; object-fit: contain; }
-  .tt-dashboard > .tt-sidebar .tt-brand span span { color: var(--accent) !important; }
-  .tt-dashboard > .tt-sidebar .tt-sidebar-divider { background: rgba(255,255,255,.11) !important; margin: 0 4px 20px !important; }
-  .tt-dashboard > .tt-sidebar .tt-nav-heading { color: #91a78d !important; font-size: 10px !important; letter-spacing: .16em; font-weight: 800; padding-left: 12px; margin-bottom: 9px; }
-  .tt-dashboard > .tt-sidebar .tt-navigation { gap: 5px !important; }
+  .tt-dashboard > .tt-sidebar .tt-brand img { display:block !important; flex:0 0 45px !important; width:45px !important; height:45px !important; object-fit:contain !important; }
+  .tt-dashboard > .tt-sidebar .tt-brand > span > span { color:#c5f45b !important; }
+  .tt-dashboard > .tt-sidebar .tt-sidebar-divider { order:3 !important; display:block !important; margin:0 3px 17px !important; background:rgba(255,255,255,.13) !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-heading { order:4 !important; display:block !important; padding:0 10px !important; margin:0 0 9px !important; color:#9db29a !important; font-size:10px !important; letter-spacing:.15em !important; }
+  .tt-dashboard > .tt-sidebar .tt-navigation { order:5 !important; display:flex !important; flex-direction:column !important; width:100% !important; height:auto !important; gap:5px !important; }
   .tt-dashboard > .tt-sidebar .tt-nav-item {
-    min-height: 49px !important; height: 49px !important; flex: 0 0 49px !important;
-    padding: 0 13px !important; border-radius: 12px !important; color: #c1cfbd !important;
-    gap: 13px !important; transition: background .18s, color .18s, transform .18s;
+    display:flex !important; align-items:center !important; justify-content:flex-start !important;
+    width:100% !important; min-width:0 !important; min-height:49px !important; height:49px !important;
+    padding:0 12px !important; gap:13px !important; border:0 !important; border-radius:12px !important;
+    background:transparent !important; color:#c4d1bf !important; text-align:left !important;
   }
-  .tt-dashboard > .tt-sidebar .tt-nav-item:hover { background: rgba(255,255,255,.075) !important; color: white !important; transform: translateX(2px); }
-  .tt-dashboard > .tt-sidebar .tt-nav-item.active { background: rgba(197,244,91,.14) !important; color: #eaffc0 !important; box-shadow: inset 3px 0 0 var(--accent); }
-  .tt-dashboard > .tt-sidebar .tt-nav-icon { width: 25px !important; min-width: 25px !important; height: 25px !important; }
-  .tt-dashboard > .tt-sidebar .tt-nav-label { font-size: 13px !important; font-weight: 650 !important; }
-  .tt-dashboard > .tt-sidebar .tt-post-button { min-height: 48px !important; border-radius: 13px !important; background: var(--accent) !important; color: #1c3422 !important; box-shadow: 0 7px 18px rgba(0,0,0,.16) !important; font-weight: 850 !important; }
-  .tt-dashboard > .tt-sidebar .tt-post-button:hover { background: #d2ff72 !important; }
-  .tt-dashboard > .tt-sidebar .tt-sidebar-footer { color: #8ea18b !important; font-size: 11px; }
-  .tt-dashboard > .tt-main > .tt-page { max-width: 1120px; margin: 0 auto; padding: 38px clamp(28px, 4vw, 64px) 64px !important; }
-  .tt-feed { max-width: 850px; margin: 0 auto; }
+  .tt-dashboard > .tt-sidebar .tt-nav-item:hover { background:rgba(255,255,255,.07) !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-item.active { background:rgba(197,244,91,.14) !important; color:#f0ffd0 !important; box-shadow:inset 3px 0 0 #c5f45b !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-icon { display:grid !important; place-items:center !important; flex:0 0 25px !important; width:25px !important; height:25px !important; color:inherit !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-icon img { width:23px !important; height:23px !important; object-fit:contain !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-label { display:block !important; color:inherit !important; font-size:13px !important; font-weight:650 !important; }
+  .tt-dashboard > .tt-sidebar .tt-create-wrap { order:6 !important; display:block !important; width:100% !important; margin:17px 0 0 !important; }
+  .tt-dashboard > .tt-sidebar .tt-post-button { width:100% !important; min-height:47px !important; border:0 !important; border-radius:12px !important; background:#c5f45b !important; color:#1d3825 !important; font-weight:850 !important; }
+  .tt-dashboard > .tt-sidebar .tt-sidebar-footer { order:7 !important; display:flex !important; margin-top:auto !important; padding:25px 9px 4px !important; color:#9db09a !important; font-size:11px !important; }
+  .tt-dashboard > .tt-main {
+    display:block !important; width:auto !important; min-width:0 !important; height:100dvh !important; min-height:0 !important;
+    margin:0 0 0 258px !important; padding:0 !important; overflow-x:hidden !important; overflow-y:auto !important;
+    overscroll-behavior:contain; background:#e9eddf !important;
+  }
+  .tt-mobile-top-actions, .tt-mobile-dock, .tt-sidebar-backdrop { display:none !important; }
+  .tt-dashboard > .tt-main > .tt-page { width:100% !important; max-width:1440px !important; min-width:0 !important; margin:0 auto !important; padding:34px clamp(24px,3.2vw,52px) 58px !important; }
+  .tt-public-view, .tt-profile-page { width:100% !important; max-width:1120px !important; margin:0 auto !important; }
+  .tt-public-profile-card { width:100% !important; max-width:100% !important; overflow:hidden !important; border-radius:20px !important; }
+  .tt-public-profile-banner { display:block !important; width:100% !important; max-width:100% !important; min-height:150px !important; max-height:360px !important; background-size:cover !important; background-repeat:no-repeat !important; }
+  .tt-public-profile-content { min-width:0 !important; }
+  .tt-public-profile-content img, .tt-public-profile-banner img { max-width:100% !important; }
+  .ttpe-layout { display:grid !important; grid-template-columns:minmax(205px,245px) minmax(0,1fr) !important; width:100% !important; max-width:100% !important; min-width:0 !important; gap:24px !important; }
+  .ttpe-sidebar { position:relative !important; inset:auto !important; width:auto !important; min-width:0 !important; height:auto !important; max-height:none !important; overflow:visible !important; }
+  .ttpe-main { width:100% !important; min-width:0 !important; margin:0 !important; }
+  .tt-profile-page-heading { display:flex !important; flex-wrap:wrap !important; align-items:center !important; justify-content:space-between !important; gap:16px !important; }
 }
 
-/* Shared content surfaces */
-.tt-feed-tabs { border-bottom: 1px solid var(--border) !important; }
-.tt-feed-tabs button { color: #718071 !important; font-weight: 750 !important; }
-.tt-feed-tabs button.selected { color: var(--forest) !important; border-bottom: 3px solid #9bc64b !important; }
-.tt-composer, .tt-standard-page, .tt-discovery-card, .tt-token-card {
-  border-color: var(--border) !important;
+/* Tablet: compact desktop rail, never a scaled desktop overflow */
+@media (min-width:751px) and (max-width:900px) {
+  html, body, #root { min-height:100%; height:auto; overflow-x:hidden; }
+  .tt-dashboard { min-height:100vh; }
+  .tt-dashboard > .tt-sidebar { width:218px !important; padding:18px 12px !important; }
+  .tt-dashboard > .tt-main { margin-left:218px !important; width:calc(100% - 218px) !important; min-width:0 !important; overflow-x:hidden !important; }
+  .tt-dashboard > .tt-main > .tt-page { padding:25px 20px 45px !important; }
+  .tt-mobile-top-actions, .tt-mobile-dock, .tt-sidebar-backdrop { display:none !important; }
+  .ttpe-layout { grid-template-columns:minmax(170px,205px) minmax(0,1fr) !important; gap:15px !important; }
 }
-.tt-composer { background: var(--surface) !important; border-radius: 20px !important; box-shadow: 0 8px 26px rgba(37,59,39,.055) !important; }
-.tt-composer textarea { color: var(--text) !important; }
-.tt-composer textarea::placeholder { color: #8a9787 !important; }
-.tt-composer-footer button, .tt-primary-button { background: var(--forest) !important; color: #fff !important; border-radius: 12px !important; }
-.tt-composer-footer button:disabled { background: #d8e2d0 !important; color: #84917f !important; }
-.tt-empty-feed, .tt-empty-state { border-radius: 20px !important; }
-.tt-page-heading h1, .tt-page-heading h2 { color: var(--forest-dark) !important; }
-.tt-page-heading p, .tt-eyebrow { color: var(--muted) !important; }
-.tt-search, .tt-market-tabs, .tt-explore-tabs { background: var(--surface) !important; border-color: var(--border) !important; }
-.tt-search input { color: var(--text) !important; }
-.tt-nav-message-badge { border-color: #1b3523 !important; }
 
-/* Mobile: true off-canvas navigation, not a shrunken desktop sidebar */
-@media (max-width: 750px) {
-  html, body, #root { width: 100%; min-width: 320px; min-height: 100%; height: auto; overflow-x: clip !important; background: var(--background) !important; }
-  .tt-dashboard { display: block !important; min-height: 100dvh; padding: 0 0 calc(82px + env(safe-area-inset-bottom, 0px)) !important; overflow: visible !important; background: var(--background) !important; }
+/* Mobile: clean header, genuine slide-out drawer, fixed dock */
+@media (max-width:750px) {
+  html, body, #root { width:100% !important; min-width:0 !important; height:auto !important; min-height:100% !important; overflow-x:hidden !important; overflow-y:auto !important; }
+  body { padding:0 !important; }
+  .tt-dashboard { display:block !important; width:100% !important; min-width:0 !important; min-height:100dvh !important; height:auto !important; padding:0 0 calc(76px + env(safe-area-inset-bottom,0px)) !important; overflow:visible !important; }
   .tt-dashboard > .tt-sidebar {
-    display: flex !important; position: fixed !important; z-index: 1500 !important;
-    top: 0 !important; bottom: 0 !important; left: 0 !important; width: min(304px, 86vw) !important;
-    height: 100dvh !important; min-height: 0 !important; padding: calc(20px + env(safe-area-inset-top, 0px)) 17px 22px !important;
-    overflow-x: hidden !important; overflow-y: auto !important; border: 0 !important;
-    border-right: 1px solid rgba(255,255,255,.10) !important;
-    background: linear-gradient(180deg, #1c3824 0%, #142a1b 100%) !important;
-    box-shadow: 18px 0 50px rgba(15,35,20,.22) !important;
-    transform: translateX(-105%) !important; transition: transform .26s cubic-bezier(.2,.8,.2,1) !important;
-    visibility: hidden; pointer-events: none;
+    position:fixed !important; top:0 !important; bottom:0 !important; left:0 !important; right:auto !important;
+    display:flex !important; flex-direction:column !important; align-items:stretch !important;
+    width:min(310px,86vw) !important; max-width:86vw !important; height:100dvh !important; min-height:0 !important;
+    padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(22px + env(safe-area-inset-bottom,0px)) !important;
+    overflow-x:hidden !important; overflow-y:auto !important; border:0 !important; border-right:1px solid rgba(255,255,255,.1) !important;
+    border-radius:0 20px 20px 0 !important; background:linear-gradient(180deg,#1d3b26 0%,#142c1c 100%) !important;
+    box-shadow:18px 0 50px rgba(18,42,25,.24) !important; z-index:1500 !important;
+    transform:translateX(-110%) !important; visibility:hidden !important; transition:transform .26s cubic-bezier(.2,.75,.25,1),visibility .26s !important;
   }
-  .tt-dashboard > .tt-sidebar.tt-sidebar-open { transform: translateX(0) !important; visibility: visible !important; pointer-events: auto !important; }
-  .tt-sidebar-backdrop { display: block !important; position: fixed !important; inset: 0 !important; z-index: 1490 !important; border: 0 !important; background: rgba(13,28,17,.48) !important; backdrop-filter: blur(3px); }
-  .tt-dashboard > .tt-sidebar .tt-profile-area { display: block !important; order: 1 !important; margin: 0 0 17px !important; }
-  .tt-dashboard > .tt-sidebar .tt-profile-button { display: flex !important; width: 100% !important; min-height: 70px !important; padding: 10px !important; border-radius: 15px !important; background: rgba(255,255,255,.075) !important; border: 1px solid rgba(255,255,255,.10) !important; color: white !important; }
-  .tt-dashboard > .tt-sidebar .tt-profile-details strong { color: #f7f8f1 !important; }
-  .tt-dashboard > .tt-sidebar .tt-profile-details small { color: #b7c9b1 !important; }
-  .tt-dashboard > .tt-sidebar .tt-brand { display: flex !important; order: 2 !important; min-height: 56px !important; margin: 0 0 17px !important; padding: 0 5px !important; gap: 10px !important; color: #f7f8f1 !important; font-size: 19px !important; }
-  .tt-dashboard > .tt-sidebar .tt-brand img { display: block !important; width: 43px !important; height: 43px !important; }
-  .tt-dashboard > .tt-sidebar .tt-brand span span { color: var(--accent) !important; }
-  .tt-dashboard > .tt-sidebar .tt-sidebar-divider { display: block !important; order: 3 !important; background: rgba(255,255,255,.12) !important; margin: 0 3px 17px !important; }
-  .tt-dashboard > .tt-sidebar .tt-nav-heading { display: block !important; order: 4 !important; color: #91a78d !important; padding: 0 10px !important; margin: 0 0 8px !important; font-size: 10px !important; letter-spacing: .15em; }
-  .tt-dashboard > .tt-sidebar .tt-navigation { display: flex !important; order: 5 !important; flex-direction: column !important; gap: 5px !important; height: auto !important; }
-  .tt-dashboard > .tt-sidebar .tt-nav-item { display: flex !important; justify-content: flex-start !important; width: 100% !important; min-height: 49px !important; height: 49px !important; padding: 0 12px !important; border-radius: 12px !important; color: #c1cfbd !important; gap: 13px !important; }
-  .tt-dashboard > .tt-sidebar .tt-nav-item.active { background: rgba(197,244,91,.14) !important; color: #edffc9 !important; box-shadow: inset 3px 0 0 var(--accent); }
-  .tt-dashboard > .tt-sidebar .tt-nav-label { display: block !important; color: inherit !important; font-size: 13px !important; font-weight: 650 !important; }
-  .tt-dashboard > .tt-sidebar .tt-nav-icon { width: 25px !important; min-width: 25px !important; height: 25px !important; }
-  .tt-dashboard > .tt-sidebar .tt-create-wrap { display: block !important; order: 6 !important; width: 100% !important; margin: 17px 0 0 !important; }
-  .tt-dashboard > .tt-sidebar .tt-post-button { width: 100% !important; min-height: 47px !important; border-radius: 12px !important; background: var(--accent) !important; color: #1c3422 !important; font-weight: 850 !important; }
-  .tt-dashboard > .tt-sidebar .tt-sidebar-footer { display: flex !important; order: 7 !important; margin-top: auto !important; padding: 25px 9px 3px !important; color: #8ea18b !important; font-size: 11px !important; }
-  .tt-dashboard > .tt-main { display: block !important; width: 100% !important; min-width: 0 !important; min-height: 100dvh !important; height: auto !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: var(--background) !important; }
-  .tt-mobile-top-actions { position: sticky !important; top: 0 !important; z-index: 1200 !important; display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; min-height: calc(72px + env(safe-area-inset-top, 0px)) !important; padding: calc(9px + env(safe-area-inset-top, 0px)) 15px 9px !important; background: rgba(247,248,241,.97) !important; border-bottom: 1px solid rgba(36,63,43,.10) !important; box-shadow: 0 5px 18px rgba(34,55,36,.055) !important; backdrop-filter: blur(18px); }
-  .tt-mobile-menu-button { display: flex !important; flex: 0 0 43px !important; width: 43px !important; height: 43px !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 5px !important; border: 1px solid rgba(36,63,43,.13) !important; border-radius: 13px !important; background: #edf1e6 !important; box-shadow: none !important; }
-  .tt-mobile-menu-button span { display: block !important; width: 19px !important; height: 2px !important; border-radius: 3px !important; background: var(--forest) !important; }
-  .tt-mobile-brand { display: flex !important; flex: 1 1 auto !important; min-width: 0 !important; justify-content: flex-start !important; align-items: center !important; gap: 9px !important; color: var(--forest-dark) !important; font-size: clamp(16px,4.5vw,20px) !important; font-weight: 850 !important; letter-spacing: -.055em !important; white-space: nowrap; }
-  .tt-mobile-brand img { display: block !important; width: 42px !important; height: 42px !important; object-fit: contain; }
-  .tt-mobile-brand > span > span { color: #8aa94a !important; }
-  .tt-mobile-header-actions { display: flex !important; flex: 0 0 auto !important; gap: 8px !important; }
-  .tt-mobile-top-button { width: 42px !important; height: 42px !important; border-radius: 13px !important; background: #edf1e6 !important; border: 1px solid rgba(36,63,43,.10) !important; box-shadow: none !important; }
-  .tt-mobile-top-profile { background: var(--forest-dark) !important; color: var(--accent) !important; border: 2px solid #a9cb62 !important; }
-  .tt-mobile-top-profile img { width: 100% !important; height: 100% !important; border-radius: inherit !important; object-fit: cover; }
-  .tt-dashboard > .tt-main > .tt-page { width: 100% !important; max-width: 760px !important; margin: 0 auto !important; padding: 20px 16px 38px !important; background: var(--background) !important; }
-  .tt-feed { width: 100% !important; }
-  .tt-feed-tabs { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 4px !important; margin: 0 0 16px !important; padding: 4px !important; border: 1px solid rgba(36,63,43,.10) !important; border-radius: 14px !important; background: #dfe7d6 !important; }
-  .tt-feed-tabs button { min-height: 43px !important; border: 0 !important; border-radius: 10px !important; color: #718071 !important; }
-  .tt-feed-tabs button.selected { background: var(--forest) !important; color: #f8faef !important; border: 0 !important; box-shadow: 0 3px 8px rgba(23,45,30,.14) !important; }
-  .tt-composer { margin: 0 0 16px !important; padding: 16px !important; border-radius: 17px !important; background: var(--surface) !important; box-shadow: 0 5px 18px rgba(37,59,39,.055) !important; }
-  .tt-composer-main { gap: 12px !important; }
-  .tt-composer textarea { min-height: 90px !important; font-size: 15px !important; color: var(--text) !important; }
-  .tt-composer-footer { padding-top: 10px !important; }
-  .tt-composer-footer button { min-width: 94px !important; min-height: 41px !important; border-radius: 11px !important; background: var(--forest) !important; color: white !important; }
-  .tt-empty-feed, .tt-empty-state { min-height: 250px !important; padding: 28px 18px !important; border: 1px solid rgba(36,63,43,.10) !important; border-radius: 18px !important; background: #dfe7d6 !important; color: var(--forest-dark) !important; }
-  .tt-empty-feed h2, .tt-empty-state h2 { color: var(--forest-dark) !important; }
-  .tt-empty-feed p, .tt-empty-state p { color: #758372 !important; }
-  .tt-mobile-dock { position: fixed !important; z-index: 1300 !important; right: 0 !important; bottom: 0 !important; left: 0 !important; display: grid !important; grid-template-columns: repeat(5,minmax(0,1fr)) !important; align-items: center !important; gap: 3px !important; min-height: 69px !important; height: calc(69px + env(safe-area-inset-bottom,0px)) !important; padding: 5px 9px calc(5px + env(safe-area-inset-bottom,0px)) !important; border-top: 1px solid rgba(255,255,255,.08) !important; background: #183622 !important; box-shadow: 0 -8px 26px rgba(25,48,30,.16) !important; }
-  .tt-mobile-dock-item { display: flex !important; height: 54px !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 4px !important; border-radius: 12px !important; color: #b8c8b1 !important; font-size: 9px !important; font-weight: 700 !important; }
-  .tt-mobile-dock-item.active { background: rgba(255,255,255,.10) !important; color: #f5f8ef !important; }
-  .tt-mobile-dock-item img { width: 20px !important; height: 20px !important; object-fit: contain; }
-  .tt-mobile-dock-item span { line-height: 1.1; }
-  .tt-mobile-create { width: 58px !important; height: 58px !important; justify-self: center !important; margin-top: -17px !important; border: 4px solid var(--background) !important; border-radius: 18px !important; background: var(--accent) !important; color: #1b3422 !important; box-shadow: 0 5px 15px rgba(15,38,20,.24) !important; }
-  .tt-mobile-create span { font-size: 34px !important; line-height: 1 !important; }
-  .tt-mobile-create-menu { bottom: calc(78px + env(safe-area-inset-bottom,0px)) !important; background: var(--surface) !important; border: 1px solid var(--border) !important; box-shadow: 0 12px 35px rgba(20,39,26,.18) !important; }
-  .tt-mobile-create-menu button { color: var(--text) !important; }
-  .tt-mobile-create-menu small { color: var(--muted) !important; }
-  .tt-mobile-create-menu button > b { background: #e5ecd9 !important; color: var(--forest) !important; }
-  .ttdm-shell, .ttdm-sidebar, .ttdm-chat { background: var(--background) !important; }
-  .ttdm-sidebar-head h1, .ttdm-chat-head strong { color: var(--forest-dark) !important; }
-  .ttdm-sidebar-head, .ttdm-chat-head { border-color: var(--border) !important; }
-  .ttdm-search { background: var(--surface) !important; border-color: var(--border) !important; }
-  .ttdm-contact.active { background: #dfe7d6 !important; }
-  .ttdm-contact-name, .ttdm-contact strong { color: var(--text) !important; }
+  .tt-dashboard > .tt-sidebar.tt-sidebar-open { transform:translateX(0) !important; visibility:visible !important; }
+  .tt-dashboard > .tt-sidebar .tt-profile-area { display:block !important; order:1 !important; margin:0 0 17px !important; }
+  .tt-dashboard > .tt-sidebar .tt-profile-button { display:flex !important; width:100% !important; min-height:68px !important; padding:10px !important; gap:11px !important; border-radius:14px !important; background:rgba(255,255,255,.08) !important; border:1px solid rgba(255,255,255,.12) !important; color:#f7f8f1 !important; }
+  .tt-dashboard > .tt-sidebar .tt-profile-details { display:flex !important; flex-direction:column !important; min-width:0 !important; }
+  .tt-dashboard > .tt-sidebar .tt-profile-details strong { color:#f7f8f1 !important; }
+  .tt-dashboard > .tt-sidebar .tt-profile-details small { color:#c0cfbb !important; }
+  .tt-dashboard > .tt-sidebar .tt-brand { display:flex !important; order:2 !important; flex:0 0 auto !important; width:100% !important; min-height:60px !important; margin:0 0 16px !important; padding:0 3px !important; gap:10px !important; background:transparent !important; border:0 !important; color:#f7f8f1 !important; font-size:20px !important; font-weight:850 !important; letter-spacing:-.05em !important; }
+  .tt-dashboard > .tt-sidebar .tt-brand img { display:block !important; width:46px !important; height:46px !important; flex:0 0 46px !important; object-fit:contain !important; }
+  .tt-dashboard > .tt-sidebar .tt-brand > span > span { color:#c5f45b !important; }
+  .tt-dashboard > .tt-sidebar .tt-sidebar-divider { display:block !important; order:3 !important; margin:0 3px 17px !important; background:rgba(255,255,255,.13) !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-heading { display:block !important; order:4 !important; padding:0 10px !important; margin:0 0 9px !important; color:#9db29a !important; font-size:10px !important; letter-spacing:.15em !important; }
+  .tt-dashboard > .tt-sidebar .tt-navigation { display:flex !important; order:5 !important; flex-direction:column !important; width:100% !important; height:auto !important; gap:5px !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-item { display:flex !important; align-items:center !important; justify-content:flex-start !important; width:100% !important; min-height:49px !important; height:49px !important; padding:0 12px !important; gap:13px !important; border:0 !important; border-radius:12px !important; background:transparent !important; color:#c4d1bf !important; text-align:left !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-item.active { background:rgba(197,244,91,.15) !important; color:#f0ffd0 !important; box-shadow:inset 3px 0 0 #c5f45b !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-label { display:block !important; color:inherit !important; font-size:14px !important; font-weight:650 !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-icon { display:grid !important; place-items:center !important; flex:0 0 25px !important; width:25px !important; height:25px !important; }
+  .tt-dashboard > .tt-sidebar .tt-create-wrap { display:block !important; order:6 !important; width:100% !important; margin:18px 0 0 !important; }
+  .tt-dashboard > .tt-sidebar .tt-post-button { display:flex !important; width:100% !important; min-height:48px !important; align-items:center !important; justify-content:center !important; border:0 !important; border-radius:12px !important; background:#c5f45b !important; color:#1d3825 !important; font-weight:850 !important; }
+  .tt-dashboard > .tt-sidebar .tt-sidebar-footer { display:flex !important; order:7 !important; margin-top:auto !important; padding:24px 9px 3px !important; color:#9db09a !important; font-size:11px !important; }
+  .tt-sidebar-backdrop { position:fixed !important; inset:0 !important; display:block !important; width:100vw !important; height:100dvh !important; padding:0 !important; border:0 !important; border-radius:0 !important; background:rgba(11,20,13,.48) !important; backdrop-filter:blur(2px) !important; z-index:1490 !important; }
+  .tt-dashboard > .tt-main { display:block !important; width:100% !important; min-width:0 !important; height:auto !important; min-height:100dvh !important; margin:0 !important; padding:0 !important; overflow:visible !important; background:#e9eddf !important; }
+  .tt-mobile-top-actions { position:sticky !important; top:0 !important; z-index:1200 !important; display:flex !important; align-items:center !important; justify-content:space-between !important; gap:10px !important; width:100% !important; min-height:76px !important; padding:calc(10px + env(safe-area-inset-top,0px)) 15px 10px !important; background:#f7f8f1 !important; border-bottom:1px solid rgba(36,63,43,.12) !important; box-shadow:0 3px 14px rgba(34,55,36,.05) !important; }
+  .tt-mobile-menu-button { display:flex !important; flex:0 0 43px !important; width:43px !important; height:43px !important; flex-direction:column !important; align-items:center !important; justify-content:center !important; gap:5px !important; padding:0 !important; border:1px solid rgba(36,63,43,.14) !important; border-radius:13px !important; background:#e9eddf !important; }
+  .tt-mobile-menu-button span { display:block !important; width:19px !important; height:2px !important; border-radius:3px !important; background:#243f2b !important; }
+  .tt-mobile-brand { display:flex !important; flex:1 1 auto !important; min-width:0 !important; align-items:center !important; justify-content:flex-start !important; gap:8px !important; padding:0 !important; border:0 !important; background:transparent !important; color:#243f2b !important; font-size:clamp(16px,4.6vw,21px) !important; font-weight:900 !important; letter-spacing:-.055em !important; white-space:nowrap !important; }
+  .tt-mobile-brand img { display:block !important; flex:0 0 43px !important; width:43px !important; height:43px !important; object-fit:contain !important; }
+  .tt-mobile-brand > span > span { color:#8ca94c !important; }
+  .tt-mobile-header-actions { display:flex !important; flex:0 0 auto !important; align-items:center !important; gap:7px !important; }
+  .tt-mobile-top-button { display:grid !important; place-items:center !important; width:42px !important; height:42px !important; padding:0 !important; border:1px solid rgba(36,63,43,.12) !important; border-radius:13px !important; background:#e9eddf !important; }
+  .tt-mobile-top-button img { width:19px !important; height:19px !important; object-fit:contain !important; }
+  .tt-mobile-top-profile { overflow:hidden !important; background:#1b3824 !important; color:#c5f45b !important; border:2px solid #a9c66c !important; }
+  .tt-mobile-top-profile img { display:block !important; width:100% !important; height:100% !important; border-radius:inherit !important; object-fit:cover !important; }
+  .tt-dashboard > .tt-main > .tt-page { display:block !important; width:100% !important; max-width:780px !important; min-width:0 !important; margin:0 auto !important; padding:19px 15px 35px !important; background:#e9eddf !important; }
+  .tt-dashboard > .tt-main > .tt-page > * { min-width:0 !important; max-width:100% !important; }
+  .tt-public-view, .tt-profile-page { width:100% !important; max-width:100% !important; min-width:0 !important; margin:0 !important; padding:15px 0 28px !important; }
+  .tt-public-profile-card { display:block !important; width:100% !important; max-width:100% !important; min-width:0 !important; overflow:hidden !important; border-radius:17px !important; }
+  .tt-public-profile-banner { display:block !important; width:100% !important; min-width:0 !important; min-height:125px !important; max-height:240px !important; background-size:cover !important; background-position:center !important; background-repeat:no-repeat !important; }
+  .tt-public-profile-content { display:block !important; width:100% !important; min-width:0 !important; padding:0 15px 17px !important; }
+  .tt-public-profile-identity { min-width:0 !important; overflow-wrap:anywhere !important; }
+  .tt-public-profile-tabs { display:flex !important; width:100% !important; gap:15px !important; overflow-x:auto !important; }
+  .tt-public-profile-tabs button { flex:0 0 auto !important; }
+  .ttpe-layout { display:block !important; width:100% !important; max-width:100% !important; min-width:0 !important; }
+  .ttpe-sidebar { display:none !important; }
+  .ttpe-main { display:block !important; width:100% !important; max-width:100% !important; min-width:0 !important; margin:0 !important; padding:0 !important; }
+  .tt-profile-page-heading { display:flex !important; flex-wrap:wrap !important; align-items:flex-start !important; gap:12px !important; }
+  .tt-profile-page-heading > div { min-width:0 !important; flex:1 1 180px !important; }
+  .tt-profile-page-heading h1 { overflow-wrap:anywhere !important; }
+  .tt-mobile-dock { position:fixed !important; z-index:1300 !important; right:0 !important; bottom:0 !important; left:0 !important; display:grid !important; grid-template-columns:repeat(5,minmax(0,1fr)) !important; align-items:center !important; gap:3px !important; width:100% !important; min-width:0 !important; height:calc(70px + env(safe-area-inset-bottom,0px)) !important; padding:5px 8px calc(5px + env(safe-area-inset-bottom,0px)) !important; border-top:1px solid rgba(255,255,255,.10) !important; background:#193923 !important; box-shadow:0 -7px 24px rgba(20,42,25,.17) !important; }
+  .tt-mobile-dock-item { display:flex !important; min-width:0 !important; height:54px !important; flex-direction:column !important; align-items:center !important; justify-content:center !important; gap:4px !important; padding:2px 0 !important; border:0 !important; border-radius:12px !important; background:transparent !important; color:#c3d0bd !important; font-size:9px !important; font-weight:750 !important; }
+  .tt-mobile-dock-item.active { background:rgba(255,255,255,.11) !important; color:#f6f8f0 !important; }
+  .tt-mobile-dock-item img { width:21px !important; height:21px !important; object-fit:contain !important; }
+  .tt-mobile-dock-item span { line-height:1.1 !important; }
+  .tt-mobile-create { display:grid !important; place-items:center !important; justify-self:center !important; width:58px !important; height:58px !important; margin-top:-16px !important; padding:0 !important; border:4px solid #e9eddf !important; border-radius:18px !important; background:#c5f45b !important; color:#1d3825 !important; box-shadow:0 5px 15px rgba(15,38,20,.22) !important; }
+  .tt-mobile-create span { font-size:35px !important; line-height:1 !important; }
+  .tt-mobile-create-menu { position:fixed !important; z-index:1400 !important; right:12px !important; bottom:calc(78px + env(safe-area-inset-bottom,0px)) !important; left:12px !important; max-width:440px !important; margin-left:auto !important; background:#f7f8f1 !important; border:1px solid rgba(36,63,43,.14) !important; box-shadow:0 12px 35px rgba(20,39,26,.2) !important; }
+  .tt-mobile-create-menu button { color:#263827 !important; }
+  .tt-mobile-create-menu small { color:#718071 !important; }
+  .tt-mobile-create-menu button > b { background:#e5ecd9 !important; color:#243f2b !important; }
+  .ttdm-shell { display:flex !important; width:100% !important; max-width:100% !important; min-width:0 !important; height:calc(100dvh - 150px) !important; min-height:440px !important; overflow:hidden !important; }
+  .ttdm-sidebar, .ttdm-chat { min-width:0 !important; max-width:100% !important; }
+  .ttdm-chat { flex:1 1 auto !important; }
+  .ttdm-sidebar { flex:1 1 auto !important; }
+  .ttdm-shell:has(.ttdm-chat.mobile-open) .ttdm-sidebar { display:none !important; }
+  .ttdm-chat:not(.mobile-open) { display:none !important; }
+  .ttdm-chat.mobile-open { display:flex !important; width:100% !important; }
+  .ttdm-chat-head { min-width:0 !important; }
+  .ttdm-message-scroll { min-width:0 !important; overflow-x:hidden !important; }
+  .ttdm-composer { min-width:0 !important; }
+  .ttdm-composer input:not([type=file]) { min-width:0 !important; }
+  .tt-notification-list, .tt-discovery-grid, .tt-profile-editor { min-width:0 !important; max-width:100% !important; }
+  .tt-discovery-grid { grid-template-columns:minmax(0,1fr) !important; }
+  .tt-profile-editor { grid-template-columns:minmax(0,1fr) !important; }
+  .tt-profile-preview, .tt-profile-form { min-width:0 !important; max-width:100% !important; }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .tt-nav-item, .tt-mobile-dock-item, .tt-mobile-create, .tt-composer, .tt-mobile-top-button { transition: .18s ease; }
+@media (max-width:390px) {
+  .tt-mobile-top-actions { gap:6px !important; padding-right:10px !important; padding-left:10px !important; }
+  .tt-mobile-menu-button, .tt-mobile-top-button { width:39px !important; height:39px !important; flex-basis:39px !important; }
+  .tt-mobile-brand { gap:5px !important; font-size:15px !important; }
+  .tt-mobile-brand img { width:37px !important; height:37px !important; flex-basis:37px !important; }
+  .tt-dashboard > .tt-main > .tt-page { padding-right:11px !important; padding-left:11px !important; }
+  .tt-mobile-dock { padding-right:4px !important; padding-left:4px !important; }
+  .tt-mobile-dock-item { font-size:8px !important; }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  .tt-sidebar, .tt-sidebar-backdrop, .tt-nav-item, .tt-mobile-dock-item, .tt-mobile-create, .tt-mobile-top-button { transition:all .2s ease; }
 }
