@@ -23,7 +23,7 @@ const jsonResponse = (body, status = 200) =>
 const INVALID_TOKEN_ERRORS =
   /UNREGISTERED|NotRegistered|registration-token-not-registered|requested entity was not found/i;
 
-// Authenticate with Google using the Firebase service account.
+// Google authentication
 async function googleAccessToken(serviceAccount) {
   const key = await importPKCS8(
     serviceAccount.private_key,
@@ -65,15 +65,14 @@ async function googleAccessToken(serviceAccount) {
 
   if (!response.ok) {
     throw new Error(
-      data.error_description ||
-      "Google authentication failed."
+      data.error_description || "Google authentication failed."
     );
   }
 
   return data.access_token;
 }
 
-// GET: Health check.
+// Health check
 export async function onRequestGet() {
   return jsonResponse({
     success: true,
@@ -81,10 +80,9 @@ export async function onRequestGet() {
   });
 }
 
-// POST: Send notifications.
+// Send push notifications
 export async function onRequestPost({ request, env }) {
   try {
-    // Check service-account configuration.
     if (!env?.FIREBASE_SERVICE_ACCOUNT_JSON) {
       return jsonResponse(
         { error: "Firebase service account secret is missing." },
@@ -116,7 +114,7 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    // Verify Firebase user authentication.
+    // Verify Firebase authentication
     const authHeader =
       request.headers.get("authorization") || "";
 
@@ -148,7 +146,7 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    // Parse notification.
+    // Read notification details
     const {
       targetUid,
       title,
@@ -187,14 +185,14 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    // Authenticate with Google.
+    // Authenticate with Google
     const accessToken =
       await googleAccessToken(serviceAccount);
 
     const base =
       `https://firestore.googleapis.com/v1/projects/${serviceAccount.project_id}/databases/(default)/documents`;
 
-    // Retrieve recipient device tokens.
+    // Retrieve recipient devices
     const tokenResponse = await fetch(
       `${base}/users/${encodeURIComponent(targetUid)}/pushTokens`,
       {
@@ -230,13 +228,14 @@ export async function onRequestPost({ request, env }) {
 
     if (!devices.length) {
       return jsonResponse({
+        success: true,
         sent: 0,
         failed: 0,
         message: "Recipient has no registered devices."
       });
     }
 
-    // Send notifications to all registered devices.
+    // Send to all registered devices
     const results = await Promise.all(
       devices.map(async device => {
         try {
@@ -251,8 +250,6 @@ export async function onRequestPost({ request, env }) {
               body: JSON.stringify({
                 message: {
                   token: device.token,
-
-                  // The service worker handles notification display.
                   data: {
                     title,
                     body,
@@ -260,7 +257,6 @@ export async function onRequestPost({ request, env }) {
                     type,
                     senderUid: payload.sub
                   },
-
                   webpush: {
                     headers: {
                       Urgency: "high"
@@ -275,21 +271,18 @@ export async function onRequestPost({ request, env }) {
             .json()
             .catch(() => ({}));
 
-          const errorMessage =
-            responseBody.error?.message ||
-            `FCM HTTP ${response.status}`;
-
           return {
             ok: response.ok,
-            token: device.token,
             documentName: device.documentName,
-            error: response.ok ? null : errorMessage
+            error: response.ok
+              ? null
+              : responseBody.error?.message ||
+                `FCM HTTP ${response.status}`
           };
 
         } catch (error) {
           return {
             ok: false,
-            token: device.token,
             documentName: device.documentName,
             error: error.message || "FCM request failed."
           };
@@ -297,17 +290,18 @@ export async function onRequestPost({ request, env }) {
       })
     );
 
-    // Remove invalid device registrations.
+    // Find invalid device tokens
     const invalidDevices = results.filter(
       result =>
         !result.ok &&
         INVALID_TOKEN_ERRORS.test(result.error || "")
     );
 
+    // Remove invalid registrations from Firestore
     await Promise.all(
       invalidDevices.map(async device => {
         try {
-          await fetch(
+          const deleteResponse = await fetch(
             `https://firestore.googleapis.com/v1/${device.documentName}`,
             {
               method: "DELETE",
@@ -316,9 +310,16 @@ export async function onRequestPost({ request, env }) {
               }
             }
           );
+
+          if (!deleteResponse.ok) {
+            console.error(
+              "Failed to delete invalid token:",
+              deleteResponse.status
+            );
+          }
         } catch (error) {
           console.error(
-            "Could not remove invalid device token:",
+            "Invalid token cleanup failed:",
             error
           );
         }
@@ -333,25 +334,24 @@ export async function onRequestPost({ request, env }) {
       result => !result.ok
     );
 
+    // Return complete delivery diagnostics
     return jsonResponse({
       success: failed.length === 0,
       sent: successful.length,
       failed: failed.length,
       removedInvalidTokens: invalidDevices.length,
-      errors: failed
-        .filter(
-          result =>
-            !INVALID_TOKEN_ERRORS.test(result.error || "")
-        )
-        .slice(0, 3)
-        .map(result => result.error)
+
+      // Include every failure so we can diagnose FCM.
+      errors: failed.map(result => result.error)
     });
 
   } catch (error) {
     console.error("Push endpoint error:", error);
 
     return jsonResponse(
-      { error: "Push delivery failed." },
+      {
+        error: error.message || "Push delivery failed."
+      },
       500
     );
   }
