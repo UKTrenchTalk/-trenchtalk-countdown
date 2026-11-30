@@ -621,6 +621,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
   const [activePage, setActivePage] = useState("home");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
 
   const [postText, setPostText] = useState("");
 
@@ -1977,7 +1978,7 @@ useEffect(() => {
 
   return (
 
-    <div className="tt-dashboard">
+    <div className={`tt-dashboard ${desktopSidebarCollapsed ? "tt-sidebar-collapsed" : ""}`}>
 
       {/* SIDEBAR */}
 
@@ -2006,7 +2007,14 @@ useEffect(() => {
 
           className="tt-brand"
 
-          onClick={() => { navigate("home"); setMobileSidebarOpen(false); }}
+          onClick={() => {
+            if (window.matchMedia("(max-width: 750px)").matches) {
+              setMobileSidebarOpen(false);
+              navigate("home");
+            } else {
+              setDesktopSidebarCollapsed((collapsed) => !collapsed);
+            }
+          }}
 
         >
 

@@ -4779,3 +4779,124 @@ button, input, textarea, select { font: inherit; }
     color: #b9cbb4 !important;
   }
 }
+
+/* =========================================================
+   FINAL NAVIGATION REFINEMENT — CREATE, FULL-HEIGHT MOBILE NAV,
+   REMOVE TAGLINE, DESKTOP LOGO COLLAPSE
+   ========================================================= */
+@media (max-width: 750px) {
+  .tt-dashboard > aside.tt-sidebar {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 100dvh !important;
+    height: 100dvh !important;
+    overflow: hidden !important;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Keep the logo first and profile card pinned to the bottom. */
+  .tt-dashboard > aside.tt-sidebar > .tt-brand { order: 1 !important; }
+  .tt-dashboard > aside.tt-sidebar > .tt-sidebar-divider { order: 2 !important; }
+  .tt-dashboard > aside.tt-sidebar > .tt-nav-heading { order: 3 !important; }
+
+  /* Navigation consumes the available height, so all destinations
+     are comfortably spaced instead of bunching at the top. */
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation {
+    order: 4 !important;
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    justify-content: space-evenly !important;
+    align-items: stretch !important;
+    gap: 9px !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 8px 0 16px !important;
+    overflow-y: auto !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation > button.tt-nav-item {
+    flex: 1 1 0 !important;
+    min-height: 58px !important;
+    max-height: 78px !important;
+    height: auto !important;
+    padding: 0 16px !important;
+    gap: 16px !important;
+    border-radius: 14px !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation > button.tt-mobile-create-nav {
+    display: flex !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > .tt-create-wrap,
+  .tt-dashboard > aside.tt-sidebar > .tt-sidebar-footer {
+    display: none !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > .tt-profile-area {
+    order: 5 !important;
+    display: block !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 14px 0 0 !important;
+    border-top: 1px solid rgba(255,255,255,.13) !important;
+  }
+}
+
+@media (min-width: 751px) {
+  .tt-dashboard > aside.tt-sidebar > .tt-brand {
+    cursor: pointer !important;
+  }
+
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar {
+    width: 88px !important;
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+    transition: width .24s ease, padding .24s ease !important;
+  }
+
+  .tt-dashboard.tt-sidebar-collapsed > main.tt-main {
+    margin-left: 88px !important;
+    transition: margin-left .24s ease !important;
+  }
+
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar > .tt-brand {
+    justify-content: center !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin-bottom: 22px !important;
+  }
+
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar > .tt-brand img {
+    width: 54px !important;
+    height: 54px !important;
+  }
+
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar > .tt-brand > span,
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar > .tt-profile-area,
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar > .tt-sidebar-divider,
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar > .tt-nav-heading,
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar .tt-nav-label,
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar > .tt-create-wrap,
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar > .tt-sidebar-footer {
+    display: none !important;
+  }
+
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar > nav.tt-navigation > .tt-nav-item {
+    justify-content: center !important;
+    padding: 0 !important;
+  }
+
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar .tt-nav-icon {
+    flex: 0 0 28px !important;
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .tt-dashboard.tt-sidebar-collapsed > aside.tt-sidebar > nav.tt-navigation > .tt-mobile-create-nav {
+    display: none !important;
+  }
+}
