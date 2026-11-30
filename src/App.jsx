@@ -1919,6 +1919,8 @@ useEffect(() => {
 
 
 
+  const unreadMessageCount = messageContacts.reduce((total, contact) => total + Math.max(0, Number(contact.unreadCount) || 0), 0);
+
   const pageTitles = {
 
     home: "Welcome to TrenchTalk",
@@ -2021,13 +2023,41 @@ useEffect(() => {
 
             >
 
-              <span className="tt-nav-icon">
+              <span className="tt-nav-icon" style={{ position: "relative" }}>
                 {item.image ? (
                   <img src={item.icon} alt="" />
                 ) : (
                   item.icon
                 )}
                 {item.id === "notifications" && friendRequests.length > 0 && <span className="tt-nav-unread-dot" aria-label={`${friendRequests.length} pending friend requests`} />}
+                {item.id === "messages" && unreadMessageCount > 0 && (
+                  <span
+                    className="tt-nav-message-badge"
+                    aria-label={`${unreadMessageCount} unread messages`}
+                    style={{
+                      position: "absolute",
+                      top: -7,
+                      right: -10,
+                      minWidth: 18,
+                      height: 18,
+                      padding: "0 5px",
+                      borderRadius: 999,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      background: "#e5484d",
+                      color: "#fff",
+                      fontSize: 10,
+                      fontWeight: 800,
+                      lineHeight: 1,
+                      border: "2px solid #344d35",
+                      boxSizing: "content-box",
+                      zIndex: 2
+                    }}
+                  >
+                    {unreadMessageCount > 99 ? "99+" : unreadMessageCount}
+                  </span>
+                )}
               </span>
 
 

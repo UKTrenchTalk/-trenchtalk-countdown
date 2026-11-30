@@ -257,10 +257,13 @@ export default function Messages({ user, profile, contacts = [] }) {
         createdAt: serverTimestamp(), readBy: [user.uid]
       });
       await updateDoc(doc(db, "conversations", id), { lastMessage: kind === "image" ? "📷 Image" : kind === "video" ? "🎬 Video" : `📎 ${file.name}`, lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
+      const attachmentPreview = kind === "image" ? "📷 Image" : kind === "video" ? "🎬 Video" : `📎 ${file.name}`;
       await Promise.all([
-        setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${file.name}`, updatedAt: serverTimestamp() }, { merge: true }),
-        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${file.name}`, updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
+        setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: attachmentPreview, updatedAt: serverTimestamp() }, { merge: true }),
+        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: attachmentPreview, updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
       ]);
+      sendPushNotification(activeUid, "New message", `${profile?.displayName || user.displayName || "Someone"} sent ${kind === "image" ? "an image" : kind === "video" ? "a video" : "an attachment"}.`, "/?page=messages", "message")
+        .catch(error => console.warn("Attachment push failed:", error));
     } catch (err) { console.error("Attachment upload failed:", err); setError(err.message || "Attachment upload failed."); }
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
   }
