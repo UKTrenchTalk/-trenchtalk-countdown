@@ -2103,6 +2103,14 @@ useEffect(() => {
 
           ))}
 
+          <button
+            type="button"
+            className={`tt-nav-item tt-mobile-create-nav ${activePage === "create" ? "active" : ""}`}
+            onClick={() => { setActivePage("create"); setMobileSidebarOpen(false); setCreateMenuOpen(false); }}
+          >
+            <span className="tt-nav-icon" aria-hidden="true">＋</span>
+            <span className="tt-nav-label">Create</span>
+          </button>
         </nav>
 
 
@@ -2181,33 +2189,48 @@ useEffect(() => {
         <div className="tt-mobile-top-actions" aria-label="Mobile header">
           <button
             type="button"
-            className="tt-mobile-menu-button"
-            onClick={() => setMobileSidebarOpen(true)}
-            aria-label="Open navigation"
+            className="tt-mobile-brand"
+            onClick={() => setMobileSidebarOpen((open) => !open)}
+            aria-label="Open TrenchTalk navigation"
             aria-expanded={mobileSidebarOpen}
           >
-            <span></span><span></span><span></span>
-          </button>
-          <button type="button" className="tt-mobile-brand" onClick={() => { navigate("home"); setMobileSidebarOpen(false); }} aria-label="TrenchTalk home">
             <img src="/logo2.png" alt="" />
             <span>TRENCH<span>TALK</span></span>
           </button>
-          <div className="tt-mobile-header-actions">
-            <button type="button" className="tt-mobile-top-button tt-mobile-top-notifications" onClick={() => { navigate("notifications"); setMobileSidebarOpen(false); }} aria-label="Notifications">
-              <img src={notificationsIcon} alt="" />
-              {friendRequests.length > 0 && <i className="tt-mobile-top-unread" />}
-            </button>
-            <button type="button" className="tt-mobile-top-button tt-mobile-top-profile" onClick={() => { navigate("profile"); setMobileSidebarOpen(false); }} aria-label="My profile">
-              {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : <span>{username[0]?.toUpperCase() || "T"}</span>}
-            </button>
-          </div>
         </div>
 
 
 
-
-
         <div className="tt-page">
+
+          {/* MOBILE CREATE PAGE */}
+          {activePage === "create" && (
+            <section className="tt-standard-page tt-create-page">
+              <div className="tt-page-heading">
+                <div>
+                  <span className="tt-eyebrow">SHARE WITH YOUR COMMUNITY</span>
+                  <h1>Create a post</h1>
+                  <p>What's happening? Start a conversation on TrenchTalk.</p>
+                </div>
+              </div>
+              <form className="tt-composer tt-create-page-composer" onSubmit={submitPost}>
+                <div className="tt-composer-main">
+                  <Avatar letter={username[0]?.toUpperCase()} large />
+                  <textarea
+                    placeholder="What's happening?"
+                    value={postText}
+                    onChange={(event) => setPostText(event.target.value)}
+                    maxLength={1000}
+                    autoFocus
+                  />
+                </div>
+                <div className="tt-composer-footer">
+                  <span>{postText.length}/1000</span>
+                  <button type="submit" disabled={!postText.trim()}>Post</button>
+                </div>
+              </form>
+            </section>
+          )}
 
           {/* FEED */}
 
@@ -2595,28 +2618,7 @@ useEffect(() => {
 
       </main>
 
-      <nav className="tt-mobile-dock" aria-label="Mobile navigation">
-        <button type="button" className={`tt-mobile-dock-item ${activePage === "home" ? "active" : ""}`} onClick={() => navigate("home")} aria-label="Home">
-          <img src={homeIcon} alt="" /><span>Home</span>
-        </button>
-        <button type="button" className={`tt-mobile-dock-item ${activePage === "explore" ? "active" : ""}`} onClick={() => navigate("explore")} aria-label="Explore">
-          <span className="tt-mobile-glyph">⌕</span><span>Explore</span>
-        </button>
-        <button type="button" className="tt-mobile-create" onClick={() => setCreateMenuOpen((open) => !open)} aria-label="Create" aria-expanded={createMenuOpen}>
-          <span>＋</span>
-        </button>
-        <button type="button" className={`tt-mobile-dock-item ${activePage === "messages" ? "active" : ""}`} onClick={() => navigate("messages")} aria-label="Messages">
-          <img src={messagesIcon} alt="" /><span>Messages</span>
-        </button>
-        <button type="button" className={`tt-mobile-dock-item ${activePage === "communities" ? "active" : ""}`} onClick={() => navigate("communities")} aria-label="Communities">
-          <img src={communitiesIcon} alt="" /><span>Communities</span>
-        </button>
-      </nav>
-      {createMenuOpen && <div className="tt-mobile-create-menu" role="menu">
-        <button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); openPost(); }}><b>✎</b><span><strong>Create a post</strong><small>Share with your community</small></span></button>
-        <button type="button" role="menuitem" disabled><b>♧</b><span><strong>Create a community</strong><small>Coming soon</small></span></button>
-        <button type="button" role="menuitem" disabled><b>◈</b><span><strong>Create a coin room</strong><small>Coming soon</small></span></button>
-      </div>}
+
 
       {pushPromptOpen && user && typeof Notification !== "undefined" && Notification.permission === "default" && (
         <div className="tt-push-prompt-backdrop" role="presentation">
