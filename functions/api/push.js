@@ -70,17 +70,10 @@ async function googleAccessToken(serviceAccount) {
 }
 
 // GET: Diagnostic endpoint
-export async function onRequestGet({ env }) {
-  const value = env?.FIREBASE_SERVICE_ACCOUNT_JSON;
-
+export async function onRequestGet() {
   return jsonResponse({
-    bindingExists: Object.keys(env || {}).includes(
-      "FIREBASE_SERVICE_ACCOUNT_JSON"
-    ),
-    valueType: typeof value,
-    isNull: value === null,
-    isUndefined: value === undefined,
-    isEmptyString: value === ""
+    success: true,
+    message: "TrenchTalk Push API is running"
   });
 }
 
