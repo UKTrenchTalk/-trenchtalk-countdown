@@ -4601,3 +4601,181 @@ button, input, textarea, select { font: inherit; }
   .tt-mobile-top-actions { display:none !important; }
   .tt-dashboard > .tt-sidebar { transform:none !important; }
 }
+/* Mobile drawer repair: override legacy dock/grid rules that leaked into the drawer. */
+@media (max-width: 750px) {
+  .tt-dashboard > aside.tt-sidebar {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 0 !important;
+    width: min(86vw, 360px) !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
+    padding: calc(18px + env(safe-area-inset-top, 0px)) 18px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain !important;
+    transform: translateX(-105%) !important;
+    visibility: hidden !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar.tt-sidebar-open {
+    transform: translateX(0) !important;
+    visibility: visible !important;
+  }
+
+  /* The profile card belongs at the bottom, after the community footer. */
+  .tt-dashboard > aside.tt-sidebar > .tt-profile-area {
+    display: block !important;
+    order: 6 !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 12px 0 0 !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > .tt-brand {
+    display: flex !important;
+    order: 1 !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-height: 62px !important;
+    margin: 0 0 15px !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > .tt-sidebar-divider {
+    display: block !important;
+    order: 2 !important;
+    flex: 0 0 1px !important;
+    width: 100% !important;
+    height: 1px !important;
+    margin: 0 0 18px !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > .tt-nav-heading {
+    display: block !important;
+    order: 3 !important;
+    flex: 0 0 auto !important;
+    margin: 0 0 10px !important;
+  }
+
+  /* Critical: old mobile dock styles made this a full-height horizontal grid. */
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation {
+    display: flex !important;
+    order: 4 !important;
+    flex: 0 0 auto !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 5px !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    grid-template-columns: none !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation > button.tt-nav-item {
+    display: flex !important;
+    position: relative !important;
+    flex: 0 0 51px !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 51px !important;
+    height: 51px !important;
+    padding: 0 13px !important;
+    margin: 0 !important;
+    gap: 13px !important;
+    border: 0 !important;
+    border-radius: 13px !important;
+    background: transparent !important;
+    color: #d8e2d3 !important;
+    box-shadow: none !important;
+    text-align: left !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation > button.tt-nav-item.active {
+    background: rgba(197, 244, 91, .14) !important;
+    color: #f7f8f1 !important;
+    box-shadow: none !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon {
+    display: inline-flex !important;
+    flex: 0 0 25px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 25px !important;
+    min-width: 25px !important;
+    height: 25px !important;
+    color: inherit !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-label {
+    display: block !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    color: inherit !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    text-align: left !important;
+    white-space: nowrap !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > .tt-create-wrap {
+    display: none !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar > .tt-sidebar-footer {
+    display: flex !important;
+    order: 5 !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    margin: auto 0 0 !important;
+    padding: 18px 9px 12px !important;
+    color: #a9bba4 !important;
+    border-top: 1px solid rgba(255,255,255,.13) !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar .tt-profile-button {
+    display: flex !important;
+    width: 100% !important;
+    min-height: 66px !important;
+    align-items: center !important;
+    gap: 11px !important;
+    padding: 10px 11px !important;
+    border: 1px solid rgba(255,255,255,.13) !important;
+    border-radius: 15px !important;
+    background: rgba(255,255,255,.075) !important;
+    color: #f7f8f1 !important;
+    text-align: left !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar .tt-profile-details {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar .tt-profile-details strong {
+    display: block !important;
+    overflow: hidden !important;
+    color: #f7f8f1 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  .tt-dashboard > aside.tt-sidebar .tt-profile-details small {
+    color: #b9cbb4 !important;
+  }
+}
