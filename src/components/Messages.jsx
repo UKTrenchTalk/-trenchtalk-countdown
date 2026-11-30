@@ -9,7 +9,7 @@ const CLOUDINARY_CLOUD_NAME = "uv53gojj";
 const CLOUDINARY_UPLOAD_PRESET = "trenchtalk_uploads";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "🎉"];
+const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "✅"];
 
 function stamp(value) {
   const date = value?.toDate ? value.toDate() : value ? new Date(value) : null;
