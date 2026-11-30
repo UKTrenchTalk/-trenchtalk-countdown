@@ -30,7 +30,12 @@ export async function onRequestGet() {
 }
 export async function onRequestPost({ request, env }) {
   try {
-    if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return jsonResponse({ error: "Missing FIREBASE_SERVICE_ACCOUNT_JSON secret." }, 500);
+    if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+  return jsonResponse({
+    error: "Secret is missing",
+    availableBindings: Object.keys(env)
+  }, 500);
+}
     const authHeader = request.headers.get("authorization") || "";
     const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
     if (!idToken) return jsonResponse({ error: "Authentication required." }, 401);
