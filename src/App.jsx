@@ -50,7 +50,7 @@ const navigation = [
 
   { id: "communities", icon: communitiesIcon, label: "Communities", image: true },
 
-  { id: "bookmarks", icon: "☆", label: "Saved" },
+  { id: "create", icon: "＋", label: "Create", mobileOnly: true },
 
 ];
 
@@ -1004,24 +1004,11 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   useEffect(() => {
     if (!user?.uid) return;
     let unsubscribe;
-    listenForForegroundPush(async payload => {
-      const data = payload.data || {};
-      const title = payload.notification?.title || data.title || "TrenchTalk";
-      const body = payload.notification?.body || data.body || "You have a new notification.";
+    listenForForegroundPush(payload => {
+      const title = payload.notification?.title || "TrenchTalk";
+      const body = payload.notification?.body || "You have a new notification.";
       setPushMessage(`${title}: ${body}`);
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try {
-          const registration = await navigator.serviceWorker.ready;
-          await registration.showNotification(title, {
-            body,
-            icon: "/trenchtalk-notification.png",
-            badge: "/trenchtalk-notification.png",
-            data: { url: data.url || "/", type: data.type || "general" }
-          });
-        } catch (error) {
-          console.warn("Could not display foreground notification:", error);
-        }
-      }
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification(title, { body });
     }).then(fn => { unsubscribe = fn; }).catch(error => console.warn("Foreground push listener unavailable:", error));
     return () => unsubscribe?.();
   }, [user?.uid]);
@@ -1056,32 +1043,10 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   }
 
   async function handleEnablePush() {
-    setPushBusy(true);
-    setPushMessage("");
-    try {
-      await enablePushNotifications();
-      // Send a real FCM test to this device so "enabled" means delivery was
-      // actually accepted by Firebase, not merely that a token was stored.
-      const result = await sendPushNotification(
-        user.uid,
-        "TrenchTalk notifications are on",
-        "This device is connected and ready for messages and social alerts.",
-        "/?page=home",
-        "test"
-      );
-      if (!result?.sent) {
-        throw new Error(result?.message || "Firebase did not accept a notification for this device.");
-      }
-      setPushEnabled(true);
-      setPushMessage("Notifications are connected. A test notification has been sent to this device.");
-      return true;
-    } catch (error) {
-      console.error("TrenchTalk notification setup/test failed:", error);
-      setPushMessage(error.message || "Could not verify notification delivery.");
-      return false;
-    } finally {
-      setPushBusy(false);
-    }
+    setPushBusy(true); setPushMessage("");
+    try { await enablePushNotifications(); setPushEnabled(true); setPushMessage("Notifications are enabled on this device."); }
+    catch (error) { setPushMessage(error.message || "Could not enable notifications."); }
+    finally { setPushBusy(false); }
   }
 
   // Firebase authentication.
@@ -2087,7 +2052,7 @@ useEffect(() => {
 
               key={item.id}
 
-              className={`tt-nav-item ${
+              className={`tt-nav-item ${item.mobileOnly ? "tt-mobile-create-nav" : ""} ${
 
                 activePage === item.id ? "active" : ""
 
@@ -2146,14 +2111,6 @@ useEffect(() => {
 
           ))}
 
-          <button
-            type="button"
-            className={`tt-nav-item tt-mobile-create-nav ${activePage === "create" ? "active" : ""}`}
-            onClick={() => { setActivePage("create"); setMobileSidebarOpen(false); setCreateMenuOpen(false); }}
-          >
-            <span className="tt-nav-icon" aria-hidden="true">＋</span>
-            <span className="tt-nav-label">Create</span>
-          </button>
         </nav>
 
 
@@ -2666,18 +2623,13 @@ useEffect(() => {
       {pushPromptOpen && user && typeof Notification !== "undefined" && Notification.permission === "default" && (
         <div className="tt-push-prompt-backdrop" role="presentation">
           <section className="tt-push-prompt" role="dialog" aria-modal="true" aria-labelledby="tt-push-prompt-title">
-            <div className="tt-push-prompt-icon" aria-hidden="true">
-              <svg viewBox="0 0 64 64" role="img">
-                <path d="M11 9.5h36a5 5 0 0 1 5 5v31L40 35H11a5 5 0 0 1-5-5V14.5a5 5 0 0 1 5-5Z" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" />
-                <path d="M17 20h24M17 28h24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
-              </svg>
-            </div>
+            <div className="tt-push-prompt-icon">♧</div>
             <span className="tt-eyebrow">STAY IN THE LOOP</span>
             <h2 id="tt-push-prompt-title">Turn on notifications?</h2>
             <p>Get alerts when someone messages you, follows you or sends a friend request — even when TrenchTalk isn't open.</p>
             {pushMessage && <p className="tt-push-prompt-error" role="alert">{pushMessage}</p>}
-            <button type="button" className="tt-push-prompt-enable" disabled={pushBusy} onClick={async () => { const connected = await handleEnablePush(); if (connected && Notification.permission === "granted") { setPushPromptOpen(false); try { localStorage.removeItem("tt-push-prompt-dismissed-until"); } catch {} } }}>
-              {pushBusy ? "Connecting…" : "Enable notifications"}
+            <button type="button" className="tt-push-prompt-enable" disabled={pushBusy} onClick={async () => { await handleEnablePush(); if (Notification.permission === "granted") { setPushPromptOpen(false); try { localStorage.removeItem("tt-push-prompt-dismissed-until"); } catch {} } }}>
+              {pushBusy ? "Enabling…" : "Enable notifications"}
             </button>
             <button type="button" className="tt-push-prompt-later" onClick={dismissPushPrompt}>Not now</button>
           </section>
