@@ -78,8 +78,3 @@ export async function onRequestPost({ request, env }) {
     return jsonResponse({ error: "Push delivery failed." }, 500);
   }
 }
-
-
-export async function onRequestGet() {
-  return jsonResponse({ ok: true, endpoint: "TrenchTalk push API", method: "POST" });
-}
