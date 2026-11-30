@@ -15,7 +15,19 @@ async function googleAccessToken(serviceAccount) {
   if (!response.ok) throw new Error(data.error_description || "Google authentication failed");
   return data.access_token;
 }
-
+export async function onRequestGet() {
+  return new Response(
+    JSON.stringify({
+      success: true,
+      message: "TrenchTalk Push API is running"
+    }),
+    {
+      headers: {
+        "Content-Type": "application/json"
+      }
+    }
+  );
+}
 export async function onRequestPost({ request, env }) {
   try {
     if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return jsonResponse({ error: "Missing FIREBASE_SERVICE_ACCOUNT_JSON secret." }, 500);
