@@ -656,6 +656,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(typeof Notification !== "undefined" && Notification.permission === "granted");
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
+  const [pushPromptOpen, setPushPromptOpen] = useState(false);
   const [messageContacts, setMessageContacts] = useState([]);
   const [relationshipStats, setRelationshipStats] = useState({ followers: 0, following: 0, friends: 0 });
   const [profileFriends, setProfileFriends] = useState([]);
@@ -1010,6 +1011,35 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     }).then(fn => { unsubscribe = fn; }).catch(error => console.warn("Foreground push listener unavailable:", error));
     return () => unsubscribe?.();
   }, [user?.uid]);
+
+  // Check notification state on each signed-in visit. Browsers do not allow
+  // the native permission prompt to be opened automatically, so when permission
+  // is still undecided we show an in-app prompt and request permission only
+  // after the user taps Enable. Existing grants are silently registered/refreshed.
+  useEffect(() => {
+    if (!user?.uid || typeof Notification === "undefined") return;
+    let cancelled = false;
+    if (Notification.permission === "granted") {
+      enablePushNotifications().then(() => {
+        if (!cancelled) setPushEnabled(true);
+      }).catch(error => console.warn("Could not refresh push registration:", error));
+      return () => { cancelled = true; };
+    }
+    if (Notification.permission === "default") {
+      let dismissedUntil = 0;
+      try { dismissedUntil = Number(localStorage.getItem("tt-push-prompt-dismissed-until") || 0); } catch {}
+      if (Date.now() >= dismissedUntil) {
+        const timer = window.setTimeout(() => { if (!cancelled) setPushPromptOpen(true); }, 1200);
+        return () => { cancelled = true; window.clearTimeout(timer); };
+      }
+    }
+    return () => { cancelled = true; };
+  }, [user?.uid]);
+
+  function dismissPushPrompt() {
+    try { localStorage.setItem("tt-push-prompt-dismissed-until", String(Date.now() + 30 * 24 * 60 * 60 * 1000)); } catch {}
+    setPushPromptOpen(false);
+  }
 
   async function handleEnablePush() {
     setPushBusy(true); setPushMessage("");
@@ -2438,8 +2468,9 @@ useEffect(() => {
                   <h1>Notifications</h1>
 
                   <p>See what's happening around you.</p>
-                  <button type="button" className="tt-push-enable" onClick={handleEnablePush} disabled={pushBusy || pushEnabled}>{pushBusy ? "Enabling…" : pushEnabled ? "Notifications enabled" : "Enable device notifications"}</button>
-                  {pushMessage && <p className="tt-push-status" role="status">{pushMessage}</p>}
+                  {typeof Notification !== "undefined" && Notification.permission === "denied" && (
+                    <p className="tt-push-status" role="status">Notifications are blocked in your browser settings. Allow them for trenchtalk.live to receive alerts.</p>
+                  )}
 
                 </div>
 
@@ -2586,6 +2617,22 @@ useEffect(() => {
         <button type="button" role="menuitem" disabled><b>♧</b><span><strong>Create a community</strong><small>Coming soon</small></span></button>
         <button type="button" role="menuitem" disabled><b>◈</b><span><strong>Create a coin room</strong><small>Coming soon</small></span></button>
       </div>}
+
+      {pushPromptOpen && user && typeof Notification !== "undefined" && Notification.permission === "default" && (
+        <div className="tt-push-prompt-backdrop" role="presentation">
+          <section className="tt-push-prompt" role="dialog" aria-modal="true" aria-labelledby="tt-push-prompt-title">
+            <div className="tt-push-prompt-icon">♧</div>
+            <span className="tt-eyebrow">STAY IN THE LOOP</span>
+            <h2 id="tt-push-prompt-title">Turn on notifications?</h2>
+            <p>Get alerts when someone messages you, follows you or sends a friend request — even when TrenchTalk isn't open.</p>
+            {pushMessage && <p className="tt-push-prompt-error" role="alert">{pushMessage}</p>}
+            <button type="button" className="tt-push-prompt-enable" disabled={pushBusy} onClick={async () => { await handleEnablePush(); if (Notification.permission === "granted") { setPushPromptOpen(false); try { localStorage.removeItem("tt-push-prompt-dismissed-until"); } catch {} } }}>
+              {pushBusy ? "Enabling…" : "Enable notifications"}
+            </button>
+            <button type="button" className="tt-push-prompt-later" onClick={dismissPushPrompt}>Not now</button>
+          </section>
+        </div>
+      )}
 
       {accountModalOpen && (
         <div className="tt-account-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !accountBusy) setAccountModalOpen(false); }}>

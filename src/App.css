@@ -4365,3 +4365,57 @@ button, input, textarea, select { font: inherit; }
 @media (prefers-reduced-motion:no-preference) {
   .tt-sidebar, .tt-sidebar-backdrop, .tt-nav-item, .tt-mobile-dock-item, .tt-mobile-create, .tt-mobile-top-button { transition:all .2s ease; }
 }
+
+
+/* =========================================================
+   FINAL RESPONSIVE FIXES — BRAND ORDER, MESSAGES, PUSH PROMPT
+   ========================================================= */
+.tt-dashboard > .tt-sidebar > .tt-brand { order: 1 !important; }
+.tt-dashboard > .tt-sidebar > .tt-profile-area { order: 2 !important; }
+
+/* Messaging layout: constrain every column and media attachment. */
+.ttdm-shell {
+  display: grid;
+  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+  width: 100%; max-width: 100%; min-width: 0;
+  height: min(760px, calc(100dvh - 150px)); min-height: 480px;
+  overflow: hidden; border: 1px solid var(--border); border-radius: 18px;
+  background: var(--surface);
+}
+.ttdm-sidebar, .ttdm-chat, .ttdm-message-scroll, .ttdm-message-body { min-width: 0; max-width: 100%; }
+.ttdm-chat { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.ttdm-message-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 18px; }
+.ttdm-message { display: flex; align-items: flex-start; gap: 10px; max-width: 100%; min-width: 0; }
+.ttdm-message-body { flex: 0 1 auto; width: fit-content; max-width: min(78%, 620px); overflow-wrap: anywhere; }
+.ttdm-message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ttdm-attachment { display: block; width: auto; max-width: min(100%, 420px); margin-top: 8px; overflow: hidden; border-radius: 12px; }
+.ttdm-attachment a { display: block; max-width: 100%; }
+.ttdm-attachment img, .ttdm-attachment video { display: block; width: auto; max-width: 100%; max-height: 360px; height: auto; object-fit: contain; border-radius: 12px; }
+.ttdm-composer { flex: 0 0 auto; min-width: 0; max-width: 100%; }
+
+.tt-push-prompt-backdrop { position: fixed; inset: 0; z-index: 5000; display: grid; place-items: center; padding: 20px; background: rgba(12, 25, 16, .58); backdrop-filter: blur(5px); }
+.tt-push-prompt { width: min(100%, 420px); padding: 30px; border: 1px solid rgba(52,77,53,.16); border-radius: 22px; background: #f7f8f1; color: #263827; box-shadow: 0 24px 80px rgba(0,0,0,.28); text-align: center; }
+.tt-push-prompt-icon { display: grid; place-items: center; width: 58px; height: 58px; margin: 0 auto 18px; border-radius: 18px; background: #e4eadc; color: #344d35; font-size: 28px; }
+.tt-push-prompt .tt-eyebrow { color: #829d4b; font-size: 10px; font-weight: 800; letter-spacing: .18em; }
+.tt-push-prompt h2 { margin: 10px 0; color: #263827; font: 700 26px/1.15 var(--display); }
+.tt-push-prompt p { margin: 0 0 22px; color: #6d7d66; font-size: 14px; line-height: 1.6; }
+.tt-push-prompt .tt-push-prompt-error { margin: 12px 0; color: #a33d35; }
+.tt-push-prompt-enable, .tt-push-prompt-later { display: block; width: 100%; min-height: 48px; border-radius: 12px; font-weight: 800; }
+.tt-push-prompt-enable { border: 0; background: #344d35; color: #fff; }
+.tt-push-prompt-enable:disabled { opacity: .65; }
+.tt-push-prompt-later { margin-top: 8px; border: 0; background: transparent; color: #6d7d66; }
+
+@media (max-width: 750px) {
+  .tt-dashboard > .tt-sidebar > .tt-brand { order: 1 !important; }
+  .tt-dashboard > .tt-sidebar > .tt-profile-area { order: 2 !important; margin-top: 0 !important; }
+  .ttdm-shell { display: flex !important; position: relative; width: 100% !important; height: calc(100dvh - 185px) !important; min-height: 420px !important; max-height: 760px; border-radius: 16px; }
+  .ttdm-sidebar { flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; overflow-y: auto; }
+  .ttdm-chat { flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; }
+  .ttdm-chat:not(.mobile-open) { display: none !important; }
+  .ttdm-chat.mobile-open { display: flex !important; }
+  .ttdm-message-scroll { padding: 12px !important; }
+  .ttdm-message-body { max-width: 84% !important; }
+  .ttdm-attachment { max-width: min(100%, 280px) !important; }
+  .ttdm-attachment img, .ttdm-attachment video { max-height: 260px !important; }
+  .tt-push-prompt { padding: 25px 21px; }
+}
