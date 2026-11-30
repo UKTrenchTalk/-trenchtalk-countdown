@@ -44,13 +44,13 @@ const navigation = [
 
   { id: "explore", icon: "⌕", label: "Explore" },
 
+  { id: "create", icon: "＋", label: "Create", mobileOnly: true },
+
   { id: "notifications", icon: notificationsIcon, label: "Notifications", image: true },
 
   { id: "messages", icon: messagesIcon, label: "Messages", image: true },
 
   { id: "communities", icon: communitiesIcon, label: "Communities", image: true },
-
-  { id: "create", icon: "＋", label: "Create", mobileOnly: true },
 
 ];
 

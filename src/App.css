@@ -4932,3 +4932,35 @@ button, input, textarea, select { font: inherit; }
   .ttdm-jump-latest { right: 14px !important; bottom: 76px !important; min-height: 38px !important; }
   .ttdm-message-body { max-width: min(84%, 560px) !important; }
 }
+
+
+/* Mobile sidebar navigation: ensure Create is visible and all icons are clear white. */
+.tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon {
+  color: #ffffff !important;
+}
+.tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon img {
+  filter: brightness(0) invert(1) !important;
+}
+@media (max-width: 750px) {
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation > button.tt-mobile-create-nav {
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon {
+    flex: 0 0 34px !important;
+    width: 34px !important;
+    min-width: 34px !important;
+    height: 34px !important;
+    font-size: 32px !important;
+    line-height: 1 !important;
+    color: #ffffff !important;
+  }
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon img {
+    display: block !important;
+    width: 30px !important;
+    height: 30px !important;
+    object-fit: contain !important;
+    filter: brightness(0) invert(1) !important;
+  }
+}
