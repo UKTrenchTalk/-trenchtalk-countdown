@@ -2110,6 +2110,16 @@ useEffect(() => {
 
       <main className="tt-main">
 
+        <div className="tt-mobile-top-actions" aria-label="Quick actions">
+          <button type="button" className="tt-mobile-top-button tt-mobile-top-notifications" onClick={() => navigate("notifications")} aria-label="Notifications">
+            <img src={notificationsIcon} alt="" />
+            {friendRequests.length > 0 && <i className="tt-mobile-top-unread" />}
+          </button>
+          <button type="button" className="tt-mobile-top-button tt-mobile-top-profile" onClick={() => navigate("profile")} aria-label="My profile">
+            {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : <span>{username[0]?.toUpperCase() || "T"}</span>}
+          </button>
+        </div>
+
 
 
 
@@ -2500,6 +2510,29 @@ useEffect(() => {
         </div>
 
       </main>
+
+      <nav className="tt-mobile-dock" aria-label="Mobile navigation">
+        <button type="button" className={`tt-mobile-dock-item ${activePage === "home" ? "active" : ""}`} onClick={() => navigate("home")} aria-label="Home">
+          <img src={homeIcon} alt="" /><span>Home</span>
+        </button>
+        <button type="button" className={`tt-mobile-dock-item ${activePage === "explore" ? "active" : ""}`} onClick={() => navigate("explore")} aria-label="Explore">
+          <span className="tt-mobile-glyph">⌕</span><span>Explore</span>
+        </button>
+        <button type="button" className="tt-mobile-create" onClick={() => setCreateMenuOpen((open) => !open)} aria-label="Create" aria-expanded={createMenuOpen}>
+          <span>＋</span>
+        </button>
+        <button type="button" className={`tt-mobile-dock-item ${activePage === "messages" ? "active" : ""}`} onClick={() => navigate("messages")} aria-label="Messages">
+          <img src={messagesIcon} alt="" /><span>Messages</span>
+        </button>
+        <button type="button" className={`tt-mobile-dock-item ${activePage === "communities" ? "active" : ""}`} onClick={() => navigate("communities")} aria-label="Communities">
+          <img src={communitiesIcon} alt="" /><span>Communities</span>
+        </button>
+      </nav>
+      {createMenuOpen && <div className="tt-mobile-create-menu" role="menu">
+        <button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); openPost(); }}><b>✎</b><span><strong>Create a post</strong><small>Share with your community</small></span></button>
+        <button type="button" role="menuitem" disabled><b>♧</b><span><strong>Create a community</strong><small>Coming soon</small></span></button>
+        <button type="button" role="menuitem" disabled><b>◈</b><span><strong>Create a coin room</strong><small>Coming soon</small></span></button>
+      </div>}
 
       {accountModalOpen && (
         <div className="tt-account-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !accountBusy) setAccountModalOpen(false); }}>

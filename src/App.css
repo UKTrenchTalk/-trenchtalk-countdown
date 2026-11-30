@@ -4228,185 +4228,97 @@ html, body, #root { min-height: 100%; background: var(--background); }
 .ttdm-message-picker button{width:30px;height:30px;font-size:17px}
 @media(max-width:760px){.ttdm-message-body{max-width:calc(100% - 44px)}.ttdm-message.mine{flex-direction:row}.ttdm-message.mine .ttdm-message-body{margin-left:0}}
 
-/* ==========================================================
-   TRENCHTALK MOBILE REFRESH — compact, deliberate app layout
-   Desktop styles remain unchanged. Mobile only.
-   ========================================================== */
-@media (max-width: 750px) {
-  :root {
-    --tt-mobile-ink: #203326;
-    --tt-mobile-muted: #71806d;
-    --tt-mobile-line: rgba(47, 72, 49, .12);
-    --tt-mobile-paper: #eef2e8;
-    --tt-mobile-card: #f7f8f2;
-    --tt-mobile-green: #304b35;
-  }
+/* Discord-style message context menu */
+.ttdm-message-tools{display:none!important}
+.ttdm-message{cursor:context-menu}
+.ttdm-context-backdrop{position:fixed;inset:0;z-index:10000;background:transparent}
+.ttdm-context-menu{position:fixed;z-index:10001;width:230px;padding:7px;background:#17291c;border:1px solid rgba(255,255,255,.12);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.28);color:#f2f6ec;animation:ttdm-menu-in .12s ease-out}
+.ttdm-context-reactions{display:flex;justify-content:space-between;gap:3px;padding:3px 3px 8px;margin-bottom:5px;border-bottom:1px solid rgba(255,255,255,.13)}
+.ttdm-context-reactions button{width:31px;height:31px;border:0;border-radius:7px;background:transparent;font-size:18px;cursor:pointer}
+.ttdm-context-reactions button:hover{background:rgba(255,255,255,.14);transform:scale(1.08)}
+.ttdm-context-menu>button{display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;border:0;border-radius:7px;background:transparent;color:#edf3e8;text-align:left;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.ttdm-context-menu>button span{width:17px;color:#c5d7bd;text-align:center}
+.ttdm-context-menu>button:hover{background:rgba(255,255,255,.12)}
+.ttdm-context-menu>button.danger{color:#ffaaa0}
+.ttdm-context-menu>button.danger span{color:#ffaaa0}
+@keyframes ttdm-menu-in{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 
-  html, body, #root { background: #e8eee1 !important; }
-  body { color: var(--tt-mobile-ink); }
 
-  .tt-dashboard {
-    background: #e8eee1 !important;
-    padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
-  }
+/* Push notification controls */
+.tt-push-enable { margin-top: 12px; border: 0; border-radius: 10px; padding: 10px 15px; background: var(--forest, #344d35); color: white; font: inherit; font-weight: 700; cursor: pointer; }
+.tt-push-enable:disabled { opacity: .65; cursor: default; }
+.tt-push-status { margin-top: 8px; font-size: 13px; }
+.tt-nav-icon { position: relative; }
+.tt-nav-unread-dot { position: absolute; top: -3px; right: -5px; width: 9px; height: 9px; border-radius: 50%; background: #e53935; box-shadow: 0 0 0 2px var(--sidebar, #cbd7bf); }
 
-  /* A cleaner floating bottom dock with stronger active state. */
-  .tt-dashboard > .tt-sidebar {
-    height: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
-    padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)) !important;
-    border-top: 1px solid rgba(46, 70, 47, .10) !important;
-    background: rgba(247, 249, 242, .96) !important;
-    box-shadow: 0 -10px 34px rgba(31, 51, 34, .10) !important;
-  }
-  .tt-dashboard > .tt-sidebar > nav.tt-navigation { gap: 5px !important; }
-  .tt-dashboard > .tt-sidebar > nav.tt-navigation > button.tt-nav-item,
-  .tt-dashboard > .tt-sidebar > nav.tt-navigation > button.tt-nav-item:last-child {
-    border-radius: 15px !important;
-    gap: 5px !important;
-    color: #788675 !important;
-    transition: background .18s ease, color .18s ease, transform .18s ease;
-  }
-  .tt-dashboard > .tt-sidebar > nav.tt-navigation > button.tt-nav-item.active {
-    background: #e1ead7 !important;
-    color: #29432e !important;
-    box-shadow: inset 0 0 0 1px rgba(57, 85, 53, .07) !important;
-  }
-  .tt-dashboard > .tt-sidebar .tt-nav-icon,
-  .tt-dashboard > .tt-sidebar .tt-nav-icon img,
-  .tt-dashboard > .tt-sidebar .tt-nav-icon svg { width: 22px !important; height: 22px !important; }
-  .tt-dashboard > .tt-sidebar .tt-nav-label {
-    font-size: 10px !important;
-    font-weight: 650 !important;
-    letter-spacing: -.01em;
-  }
-
-  /* Content spacing: avoid the oversized, washed-out canvas. */
-  .tt-dashboard > .tt-main { background: #e8eee1 !important; }
-  .tt-dashboard > .tt-main > .tt-page {
-    padding: 12px 14px 24px !important;
-  }
-  .tt-feed, .tt-standard-page, .tt-explore { max-width: 100% !important; }
-
-  .tt-feed-tabs {
-    margin: -12px -14px 14px !important;
-    padding: 0 14px !important;
-    gap: 24px !important;
-    border-bottom: 1px solid var(--tt-mobile-line);
-    background: rgba(232, 238, 225, .94) !important;
-  }
-  .tt-feed-tabs button {
-    min-height: 48px !important;
-    font-size: 13px !important;
-    font-weight: 700 !important;
-    color: #73816d;
-  }
-
-  .tt-composer {
-    margin: 0 0 13px !important;
-    padding: 14px !important;
-    border: 1px solid rgba(47, 72, 49, .10) !important;
-    border-radius: 18px !important;
-    background: var(--tt-mobile-card) !important;
-    box-shadow: 0 5px 18px rgba(37, 57, 38, .045) !important;
-  }
-  .tt-composer-main { gap: 10px !important; }
-  .tt-composer .tt-avatar { width: 38px !important; height: 38px !important; }
-  .tt-composer textarea {
-    min-height: 66px !important;
-    padding: 5px 0 !important;
-    color: var(--tt-mobile-ink) !important;
-    font-size: 15px !important;
-    line-height: 1.45 !important;
-  }
-  .tt-composer textarea::placeholder { color: #879482 !important; }
-  .tt-composer-footer {
-    min-height: 40px !important;
-    padding-top: 8px !important;
-    border-top: 1px solid rgba(47, 72, 49, .08);
-  }
-  .tt-composer-footer button {
-    min-width: 76px !important;
-    min-height: 36px !important;
-    border-radius: 999px !important;
-    background: #304b35 !important;
-    color: #f7f8f2 !important;
-    font-size: 12px !important;
-    font-weight: 700 !important;
-  }
-
-  .tt-empty-feed {
-    min-height: 0 !important;
-    padding: 32px 18px !important;
-    border: 1px dashed rgba(58, 82, 54, .20) !important;
-    border-radius: 18px !important;
-    background: rgba(247, 249, 242, .55) !important;
-    box-shadow: none !important;
-  }
-  .tt-empty-feed h2 { margin: 15px 0 7px !important; font-size: 19px !important; }
-  .tt-empty-feed p { font-size: 13px !important; line-height: 1.55 !important; }
-
-  .tt-page-heading { margin: 8px 0 18px !important; }
-  .tt-page-heading h1 { font-size: 29px !important; letter-spacing: -.045em !important; }
-  .tt-eyebrow { letter-spacing: .17em !important; font-size: 10px !important; }
-
-  /* Messages should feel like a native inbox, not a giant card floating in space. */
-  .ttdm-shell {
-    width: calc(100% + 28px) !important;
-    height: calc(100dvh - 166px) !important;
-    min-height: 430px !important;
-    margin: -2px -14px 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    overflow: hidden !important;
-  }
-  .ttdm-sidebar {
-    padding: 18px 14px 14px !important;
-    border: 0 !important;
-    background: transparent !important;
-  }
-  .ttdm-sidebar > * { max-width: 100%; }
-  .ttdm-chat-list, .ttdm-contacts, .ttdm-conversation-list { gap: 5px !important; }
-  .ttdm-contact, .ttdm-conversation, .tt-message-contact {
-    border-radius: 15px !important;
-    background: rgba(247, 249, 242, .82) !important;
-    border: 1px solid rgba(47, 72, 49, .07) !important;
-  }
-  .ttdm-chat-head {
-    min-height: 60px !important;
-    padding: 10px 14px !important;
-    border-bottom: 1px solid var(--tt-mobile-line) !important;
-    background: rgba(247, 249, 242, .94) !important;
-  }
-  .ttdm-message-scroll { padding: 16px 12px !important; }
-  .ttdm-composer {
-    margin: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
-    padding: 8px 10px !important;
-    border-radius: 17px !important;
-    background: #f8f9f4 !important;
-    box-shadow: 0 4px 16px rgba(30, 48, 31, .07) !important;
-  }
-
-  /* All page cards share one restrained surface treatment. */
-  .tt-notification-card,
-  .tt-discovery-card,
-  .tt-discovery-post,
-  .tt-token-card,
-  .tt-message-contact {
-    border-radius: 16px !important;
-    border-color: rgba(47, 72, 49, .10) !important;
-    box-shadow: 0 3px 12px rgba(37, 57, 38, .035) !important;
-  }
-
-  button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
-  button { touch-action: manipulation; }
+/* TrenchTalk mobile dock refresh: dark forest navigation with a raised lime create action. */
+.tt-mobile-dock,.tt-mobile-create-menu{display:none}
+@media (max-width:750px){
+  .tt-dashboard{padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))!important}
+  .tt-dashboard>.tt-sidebar{display:none!important}
+  .tt-mobile-dock{position:fixed;z-index:1100;left:0;right:0;bottom:0;display:grid;grid-template-columns:1fr 1fr 1.12fr 1fr 1fr;align-items:center;gap:2px;height:calc(72px + env(safe-area-inset-bottom,0px));padding:6px 9px calc(7px + env(safe-area-inset-bottom,0px));background:#263f2d;border-top:1px solid rgba(255,255,255,.09);box-shadow:0 -10px 28px rgba(18,37,23,.2)}
+  .tt-mobile-dock-item{position:relative;display:flex;min-width:0;height:100%;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;border-radius:13px;background:transparent;color:#dce7d5;font:700 10px/1 var(--body);-webkit-tap-highlight-color:transparent}
+  .tt-mobile-dock-item.active{background:rgba(255,255,255,.09);color:#fff}
+  .tt-mobile-dock-item img{width:21px;height:21px;object-fit:contain;filter:brightness(0) invert(1);opacity:.88}
+  .tt-mobile-dock-item.active img{opacity:1}
+  .tt-mobile-glyph{height:22px;font-size:26px;line-height:20px;font-weight:400}
+  .tt-mobile-create{display:flex;align-items:center;justify-content:center;justify-self:center;width:54px;height:54px;margin-top:-24px;border:4px solid #263f2d;border-radius:19px;background:var(--green,#d4fb0c);color:#243b27;box-shadow:0 7px 18px rgba(0,0,0,.23);font-size:34px;font-weight:500;line-height:1}
+  .tt-mobile-create:active{transform:scale(.94)}
+  .tt-mobile-profile-avatar{display:flex;align-items:center;justify-content:center;width:23px;height:23px;overflow:hidden;border:1.5px solid rgba(255,255,255,.65);border-radius:50%;background:#dce7d5;color:#263f2d;font-size:11px;font-weight:800}
+  .tt-mobile-profile-avatar img{width:100%;height:100%;object-fit:cover}
+  .tt-mobile-unread{position:absolute;top:9px;right:calc(50% - 15px);width:7px;height:7px;border:1.5px solid #263f2d;border-radius:50%;background:#ff625f}
+  .tt-mobile-create-menu{position:fixed;z-index:1101;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));display:flex;width:min(300px,calc(100vw - 32px));flex-direction:column;gap:4px;padding:9px;transform:translateX(-50%);border:1px solid rgba(38,63,45,.12);border-radius:18px;background:#f5f7ef;box-shadow:0 14px 44px rgba(16,35,20,.22)}
+  .tt-mobile-create-menu button{display:flex;align-items:center;gap:12px;padding:12px;border:0;border-radius:12px;background:transparent;color:#263f2d;text-align:left}
+  .tt-mobile-create-menu button:disabled{opacity:.48}
+  .tt-mobile-create-menu button>b{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#e3ebd9;font-size:19px}
+  .tt-mobile-create-menu button span{display:flex;flex-direction:column;gap:3px}
+  .tt-mobile-create-menu button strong{font-size:13px}.tt-mobile-create-menu button small{font-size:11px;color:#71806d}
+  /* Profile pages use the full phone canvas rather than desktop two-column settings layouts. */
+  .tt-public-view,.ttpe-layout{width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important;padding:14px 13px 22px!important;box-sizing:border-box}
+  .tt-public-view-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .tt-public-profile-card{width:100%!important;max-width:100%!important;overflow:hidden;border-radius:19px!important}
+  .tt-public-profile-banner{min-height:118px!important;max-height:190px!important}
+  .tt-public-profile-content{position:relative;padding:0 16px 18px!important}
+  .tt-public-profile-avatar{width:86px!important;height:86px!important;margin-top:-42px!important;border-width:4px!important}
+  .tt-public-profile-identity{min-width:0!important;margin-top:9px!important}
+  .tt-public-profile-identity h2{font-size:clamp(22px,6vw,29px)!important;line-height:1.12!important;overflow-wrap:anywhere}
+  .tt-public-profile-identity p{font-size:13px!important;line-height:1.55!important;overflow-wrap:anywhere}
+  .tt-profile-stats{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px!important;margin-top:17px!important}
+  .tt-profile-stat{min-width:0!important;padding:10px 3px!important;border-radius:11px!important}
+  .tt-profile-stat strong{font-size:17px!important}.tt-profile-stat span{font-size:9px!important;white-space:normal!important}
+  .tt-public-profile-tabs{display:flex!important;gap:5px!important;overflow-x:auto!important;padding:12px 0!important;scrollbar-width:none}
+  .tt-public-profile-tabs button{flex:0 0 auto!important;padding:9px 12px!important;font-size:12px!important}
+  .tt-profile-friends-grid{grid-template-columns:1fr!important;gap:9px!important}
+  .tt-profile-friend-card{min-width:0!important;padding:12px!important}
+  .ttpe-layout{display:flex!important;flex-direction:column!important;gap:12px!important}
+  .ttpe-sidebar{width:100%!important;min-width:0!important;display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;gap:7px!important;padding:12px!important;border-radius:15px!important}
+  .ttpe-sidebar-heading,.ttpe-sidebar-divider,.ttpe-sidebar-account,.ttpe-saved-accounts,.ttpe-sidebar-actions{display:none!important}
+  .ttpe-nav-item{flex:1 1 135px!important;min-width:0!important;justify-content:center!important;padding:11px 9px!important;border-radius:11px!important;font-size:12px!important}
+  .ttpe-main,.ttpe-content,.ttpe-editor-main{width:100%!important;min-width:0!important;max-width:100%!important;padding:0!important}
+  .ttpe-layout input,.ttpe-layout textarea,.ttpe-layout select{max-width:100%!important;font-size:16px!important}
 }
 
-@media (max-width: 390px) {
-  .tt-dashboard > .tt-main > .tt-page { padding-right: 11px !important; padding-left: 11px !important; }
-  .tt-feed-tabs { margin-right: -11px !important; margin-left: -11px !important; padding-right: 11px !important; padding-left: 11px !important; }
-  .tt-dashboard > .tt-sidebar { padding-right: 6px !important; padding-left: 6px !important; }
-  .tt-dashboard > .tt-sidebar > nav.tt-navigation { gap: 2px !important; }
-  .tt-dashboard > .tt-sidebar .tt-nav-label { font-size: 9px !important; }
+
+/* Mobile navigation: keep the familiar bottom dock, with quick actions above. */
+.tt-mobile-top-actions { display: none; }
+@media (max-width: 750px) {
+  .tt-dashboard { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important; }
+  .tt-mobile-top-actions {
+    display: flex; align-items: center; justify-content: flex-end; gap: 11px;
+    width: 100%; min-height: 54px; padding: 8px 18px;
+    background: rgba(233,238,226,.96); border-bottom: 1px solid rgba(52,77,53,.09);
+  }
+  .tt-mobile-top-button { position: relative; display: grid; place-items: center;
+    width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%;
+    background: #dce6d3; color: #263f2d; overflow: hidden; }
+  .tt-mobile-top-button img { width: 19px; height: 19px; object-fit: contain; }
+  .tt-mobile-top-profile { border: 2px solid #b9d85a; background: #344d35; color: white; font: 800 14px var(--body); }
+  .tt-mobile-top-profile img { width: 100%; height: 100%; object-fit: cover; }
+  .tt-mobile-top-unread { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px;
+    border: 1.5px solid #dce6d3; border-radius: 50%; background: #ff625f; }
+  .tt-mobile-dock { grid-template-columns: repeat(5,minmax(0,1fr)) !important; }
+  .tt-mobile-dock-item { min-width: 0; padding-inline: 1px !important; }
+  .tt-mobile-dock-item span:last-child { font-size: 9px !important; letter-spacing: -.02em; }
+  .tt-mobile-dock-item img { width: 21px; height: 21px; }
+  .tt-mobile-create { background: var(--green,#d4fb0c) !important; border-color: #263f2d !important; }
 }
