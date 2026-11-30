@@ -4228,25 +4228,185 @@ html, body, #root { min-height: 100%; background: var(--background); }
 .ttdm-message-picker button{width:30px;height:30px;font-size:17px}
 @media(max-width:760px){.ttdm-message-body{max-width:calc(100% - 44px)}.ttdm-message.mine{flex-direction:row}.ttdm-message.mine .ttdm-message-body{margin-left:0}}
 
-/* Discord-style message context menu */
-.ttdm-message-tools{display:none!important}
-.ttdm-message{cursor:context-menu}
-.ttdm-context-backdrop{position:fixed;inset:0;z-index:10000;background:transparent}
-.ttdm-context-menu{position:fixed;z-index:10001;width:230px;padding:7px;background:#17291c;border:1px solid rgba(255,255,255,.12);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.28);color:#f2f6ec;animation:ttdm-menu-in .12s ease-out}
-.ttdm-context-reactions{display:flex;justify-content:space-between;gap:3px;padding:3px 3px 8px;margin-bottom:5px;border-bottom:1px solid rgba(255,255,255,.13)}
-.ttdm-context-reactions button{width:31px;height:31px;border:0;border-radius:7px;background:transparent;font-size:18px;cursor:pointer}
-.ttdm-context-reactions button:hover{background:rgba(255,255,255,.14);transform:scale(1.08)}
-.ttdm-context-menu>button{display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;border:0;border-radius:7px;background:transparent;color:#edf3e8;text-align:left;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
-.ttdm-context-menu>button span{width:17px;color:#c5d7bd;text-align:center}
-.ttdm-context-menu>button:hover{background:rgba(255,255,255,.12)}
-.ttdm-context-menu>button.danger{color:#ffaaa0}
-.ttdm-context-menu>button.danger span{color:#ffaaa0}
-@keyframes ttdm-menu-in{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* ==========================================================
+   TRENCHTALK MOBILE REFRESH — compact, deliberate app layout
+   Desktop styles remain unchanged. Mobile only.
+   ========================================================== */
+@media (max-width: 750px) {
+  :root {
+    --tt-mobile-ink: #203326;
+    --tt-mobile-muted: #71806d;
+    --tt-mobile-line: rgba(47, 72, 49, .12);
+    --tt-mobile-paper: #eef2e8;
+    --tt-mobile-card: #f7f8f2;
+    --tt-mobile-green: #304b35;
+  }
 
+  html, body, #root { background: #e8eee1 !important; }
+  body { color: var(--tt-mobile-ink); }
 
-/* Push notification controls */
-.tt-push-enable { margin-top: 12px; border: 0; border-radius: 10px; padding: 10px 15px; background: var(--forest, #344d35); color: white; font: inherit; font-weight: 700; cursor: pointer; }
-.tt-push-enable:disabled { opacity: .65; cursor: default; }
-.tt-push-status { margin-top: 8px; font-size: 13px; }
-.tt-nav-icon { position: relative; }
-.tt-nav-unread-dot { position: absolute; top: -3px; right: -5px; width: 9px; height: 9px; border-radius: 50%; background: #e53935; box-shadow: 0 0 0 2px var(--sidebar, #cbd7bf); }
+  .tt-dashboard {
+    background: #e8eee1 !important;
+    padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* A cleaner floating bottom dock with stronger active state. */
+  .tt-dashboard > .tt-sidebar {
+    height: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)) !important;
+    border-top: 1px solid rgba(46, 70, 47, .10) !important;
+    background: rgba(247, 249, 242, .96) !important;
+    box-shadow: 0 -10px 34px rgba(31, 51, 34, .10) !important;
+  }
+  .tt-dashboard > .tt-sidebar > nav.tt-navigation { gap: 5px !important; }
+  .tt-dashboard > .tt-sidebar > nav.tt-navigation > button.tt-nav-item,
+  .tt-dashboard > .tt-sidebar > nav.tt-navigation > button.tt-nav-item:last-child {
+    border-radius: 15px !important;
+    gap: 5px !important;
+    color: #788675 !important;
+    transition: background .18s ease, color .18s ease, transform .18s ease;
+  }
+  .tt-dashboard > .tt-sidebar > nav.tt-navigation > button.tt-nav-item.active {
+    background: #e1ead7 !important;
+    color: #29432e !important;
+    box-shadow: inset 0 0 0 1px rgba(57, 85, 53, .07) !important;
+  }
+  .tt-dashboard > .tt-sidebar .tt-nav-icon,
+  .tt-dashboard > .tt-sidebar .tt-nav-icon img,
+  .tt-dashboard > .tt-sidebar .tt-nav-icon svg { width: 22px !important; height: 22px !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-label {
+    font-size: 10px !important;
+    font-weight: 650 !important;
+    letter-spacing: -.01em;
+  }
+
+  /* Content spacing: avoid the oversized, washed-out canvas. */
+  .tt-dashboard > .tt-main { background: #e8eee1 !important; }
+  .tt-dashboard > .tt-main > .tt-page {
+    padding: 12px 14px 24px !important;
+  }
+  .tt-feed, .tt-standard-page, .tt-explore { max-width: 100% !important; }
+
+  .tt-feed-tabs {
+    margin: -12px -14px 14px !important;
+    padding: 0 14px !important;
+    gap: 24px !important;
+    border-bottom: 1px solid var(--tt-mobile-line);
+    background: rgba(232, 238, 225, .94) !important;
+  }
+  .tt-feed-tabs button {
+    min-height: 48px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #73816d;
+  }
+
+  .tt-composer {
+    margin: 0 0 13px !important;
+    padding: 14px !important;
+    border: 1px solid rgba(47, 72, 49, .10) !important;
+    border-radius: 18px !important;
+    background: var(--tt-mobile-card) !important;
+    box-shadow: 0 5px 18px rgba(37, 57, 38, .045) !important;
+  }
+  .tt-composer-main { gap: 10px !important; }
+  .tt-composer .tt-avatar { width: 38px !important; height: 38px !important; }
+  .tt-composer textarea {
+    min-height: 66px !important;
+    padding: 5px 0 !important;
+    color: var(--tt-mobile-ink) !important;
+    font-size: 15px !important;
+    line-height: 1.45 !important;
+  }
+  .tt-composer textarea::placeholder { color: #879482 !important; }
+  .tt-composer-footer {
+    min-height: 40px !important;
+    padding-top: 8px !important;
+    border-top: 1px solid rgba(47, 72, 49, .08);
+  }
+  .tt-composer-footer button {
+    min-width: 76px !important;
+    min-height: 36px !important;
+    border-radius: 999px !important;
+    background: #304b35 !important;
+    color: #f7f8f2 !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+  }
+
+  .tt-empty-feed {
+    min-height: 0 !important;
+    padding: 32px 18px !important;
+    border: 1px dashed rgba(58, 82, 54, .20) !important;
+    border-radius: 18px !important;
+    background: rgba(247, 249, 242, .55) !important;
+    box-shadow: none !important;
+  }
+  .tt-empty-feed h2 { margin: 15px 0 7px !important; font-size: 19px !important; }
+  .tt-empty-feed p { font-size: 13px !important; line-height: 1.55 !important; }
+
+  .tt-page-heading { margin: 8px 0 18px !important; }
+  .tt-page-heading h1 { font-size: 29px !important; letter-spacing: -.045em !important; }
+  .tt-eyebrow { letter-spacing: .17em !important; font-size: 10px !important; }
+
+  /* Messages should feel like a native inbox, not a giant card floating in space. */
+  .ttdm-shell {
+    width: calc(100% + 28px) !important;
+    height: calc(100dvh - 166px) !important;
+    min-height: 430px !important;
+    margin: -2px -14px 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+  }
+  .ttdm-sidebar {
+    padding: 18px 14px 14px !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+  .ttdm-sidebar > * { max-width: 100%; }
+  .ttdm-chat-list, .ttdm-contacts, .ttdm-conversation-list { gap: 5px !important; }
+  .ttdm-contact, .ttdm-conversation, .tt-message-contact {
+    border-radius: 15px !important;
+    background: rgba(247, 249, 242, .82) !important;
+    border: 1px solid rgba(47, 72, 49, .07) !important;
+  }
+  .ttdm-chat-head {
+    min-height: 60px !important;
+    padding: 10px 14px !important;
+    border-bottom: 1px solid var(--tt-mobile-line) !important;
+    background: rgba(247, 249, 242, .94) !important;
+  }
+  .ttdm-message-scroll { padding: 16px 12px !important; }
+  .ttdm-composer {
+    margin: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 8px 10px !important;
+    border-radius: 17px !important;
+    background: #f8f9f4 !important;
+    box-shadow: 0 4px 16px rgba(30, 48, 31, .07) !important;
+  }
+
+  /* All page cards share one restrained surface treatment. */
+  .tt-notification-card,
+  .tt-discovery-card,
+  .tt-discovery-post,
+  .tt-token-card,
+  .tt-message-contact {
+    border-radius: 16px !important;
+    border-color: rgba(47, 72, 49, .10) !important;
+    box-shadow: 0 3px 12px rgba(37, 57, 38, .035) !important;
+  }
+
+  button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
+  button { touch-action: manipulation; }
+}
+
+@media (max-width: 390px) {
+  .tt-dashboard > .tt-main > .tt-page { padding-right: 11px !important; padding-left: 11px !important; }
+  .tt-feed-tabs { margin-right: -11px !important; margin-left: -11px !important; padding-right: 11px !important; padding-left: 11px !important; }
+  .tt-dashboard > .tt-sidebar { padding-right: 6px !important; padding-left: 6px !important; }
+  .tt-dashboard > .tt-sidebar > nav.tt-navigation { gap: 2px !important; }
+  .tt-dashboard > .tt-sidebar .tt-nav-label { font-size: 9px !important; }
+}
