@@ -613,6 +613,7 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true);
 
 const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const createMenuRef = useRef(null);
 
   const [showLogin, setShowLogin] = useState(false);
@@ -2141,6 +2142,9 @@ useEffect(() => {
       <main className="tt-main">
 
         <div className="tt-mobile-top-actions" aria-label="Mobile header">
+          <button type="button" className="tt-mobile-menu-toggle" onClick={() => setMobileMenuOpen((open) => !open)} aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileMenuOpen}>
+            <span></span><span></span><span></span>
+          </button>
           <button type="button" className="tt-mobile-brand" onClick={() => navigate("home")} aria-label="TrenchTalk home">
             <img src="/logo2.png" alt="" />
             <span>TRENCH<span>TALK</span></span>
@@ -2156,9 +2160,27 @@ useEffect(() => {
           </div>
         </div>
 
+        {mobileMenuOpen && (
+          <div className="tt-mobile-menu-layer">
+            <button className="tt-mobile-menu-backdrop" type="button" aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)} />
+            <nav className="tt-mobile-menu-panel" aria-label="Main navigation">
+              <div className="tt-mobile-menu-heading">
+                <span>YOUR TRENCHTALK</span>
+                <button type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Close menu">×</button>
+              </div>
+              {navigation.filter((item) => item.id !== "bookmarks").map((item) => (
+                <button key={item.id} type="button" className={`tt-mobile-menu-item ${activePage === item.id ? "active" : ""}`} onClick={() => { navigate(item.id); setMobileMenuOpen(false); }}>
+                  <span className="tt-mobile-menu-icon">{item.image ? <img src={item.icon} alt="" /> : item.icon}</span>
+                  <span>{item.label}</span>
+                  {item.id === "messages" && unreadMessageCount > 0 && <i className="tt-mobile-menu-unread" />}
+                </button>
+              ))}
+              <button type="button" className="tt-mobile-menu-create" onClick={() => { setMobileMenuOpen(false); openPost(); }}>＋ Create a post</button>
+            </nav>
+          </div>
+        )}
 
-
-
+        <button type="button" className="tt-mobile-compose-fab" onClick={openPost} aria-label="Create a post">＋</button>
 
         <div className="tt-page">
 

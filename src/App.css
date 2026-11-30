@@ -4971,3 +4971,92 @@ html, body, #root { min-height: 100%; background: var(--background); }
     outline-offset: 3px !important;
   }
 }
+
+/* =========================================================
+   TRENCHTALK MOBILE REDESIGN — ORIGINAL BRAND, NEW STRUCTURE
+   Replaces the bottom dock with a branded app header and
+   temporary navigation drawer. Desktop styles are untouched.
+   ========================================================= */
+@media (max-width: 750px) {
+  :root {
+    --tt-mobile-bg: #d6dfcc;
+    --tt-mobile-paper: #f3f6ee;
+    --tt-mobile-panel: #e4eadc;
+    --tt-mobile-ink: #263827;
+    --tt-mobile-muted: #6d7d66;
+    --tt-mobile-line: rgba(38, 56, 39, .14);
+    --tt-mobile-forest: #263b29;
+    --tt-mobile-green: #344d35;
+    --tt-mobile-lime: #b9d85a;
+  }
+
+  html, body, #root { background: var(--tt-mobile-bg) !important; overflow-x: hidden !important; }
+  body { color: var(--tt-mobile-ink) !important; -webkit-font-smoothing: antialiased; }
+  .tt-dashboard { min-height: 100dvh !important; padding: 0 0 calc(88px + env(safe-area-inset-bottom, 0px)) !important; background: var(--tt-mobile-bg) !important; overflow: clip !important; }
+  .tt-dashboard > .tt-sidebar { display: none !important; }
+  .tt-dashboard > .tt-main { width: 100% !important; min-height: 100dvh !important; margin: 0 !important; padding: 0 !important; background: var(--tt-mobile-bg) !important; overflow: visible !important; }
+
+  /* Branded masthead: strong logo presence, not a tiny utility header. */
+  .tt-mobile-top-actions {
+    position: sticky !important; top: 0 !important; z-index: 120 !important;
+    display: flex !important; align-items: center !important; gap: 13px !important;
+    min-height: calc(78px + env(safe-area-inset-top, 0px)) !important;
+    padding: calc(9px + env(safe-area-inset-top, 0px)) 17px 9px !important;
+    background: #f3f6ee !important; border-bottom: 1px solid rgba(38,56,39,.13) !important;
+    box-shadow: 0 5px 18px rgba(38,56,39,.06) !important;
+  }
+  .tt-mobile-menu-toggle {
+    display: flex !important; flex: 0 0 42px !important; width: 42px !important; height: 42px !important;
+    flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 5px !important;
+    border: 1px solid rgba(38,56,39,.14) !important; border-radius: 13px !important; background: #e7edde !important;
+  }
+  .tt-mobile-menu-toggle span { display: block; width: 18px; height: 2px; border-radius: 2px; background: var(--tt-mobile-forest); }
+  .tt-mobile-brand { flex: 1 !important; justify-content: flex-start !important; gap: 11px !important; font-size: 22px !important; letter-spacing: -.06em !important; color: #263b29 !important; }
+  .tt-mobile-brand img { width: 49px !important; height: 49px !important; }
+  .tt-mobile-brand > span > span { color: #88a944 !important; }
+  .tt-mobile-header-actions { gap: 8px !important; }
+  .tt-mobile-top-button { width: 43px !important; height: 43px !important; border-radius: 14px !important; background: #e5ecdc !important; border: 1px solid rgba(38,56,39,.12) !important; }
+  .tt-mobile-top-button img { width: 21px !important; height: 21px !important; filter: none !important; }
+  .tt-mobile-top-profile { background: var(--tt-mobile-forest) !important; color: #fff !important; border: 2px solid #b9d85a !important; }
+
+  /* Main content is a clean editorial column, not a stretched desktop canvas. */
+  .tt-dashboard > .tt-main > .tt-page { width: 100% !important; max-width: 760px !important; margin: 0 auto !important; padding: 0 17px 44px !important; }
+  .tt-feed, .tt-standard-page, .tt-explore { width: 100% !important; min-width: 0 !important; }
+  .tt-feed-tabs { position: static !important; display: flex !important; gap: 24px !important; margin: 0 -17px 17px !important; padding: 0 19px !important; min-height: 58px !important; align-items: center !important; background: transparent !important; border-bottom: 1px solid var(--tt-mobile-line) !important; }
+  .tt-feed-tabs button { min-height: 58px !important; padding: 0 3px !important; border: 0 !important; border-bottom: 3px solid transparent !important; border-radius: 0 !important; background: transparent !important; color: #71806a !important; font-size: 14px !important; font-weight: 700 !important; }
+  .tt-feed-tabs button.selected, .tt-feed-tabs button.active { color: var(--tt-mobile-forest) !important; border-bottom-color: #9dbb4e !important; }
+
+  /* Composer becomes a compact, intentional publishing surface. */
+  .tt-composer { margin: 18px 0 20px !important; padding: 17px !important; border: 1px solid rgba(38,56,39,.12) !important; border-radius: 19px !important; background: #f1f5eb !important; box-shadow: 0 8px 24px rgba(38,56,39,.055) !important; }
+  .tt-composer textarea, .tt-composer input { background: transparent !important; color: var(--tt-mobile-ink) !important; }
+  .tt-composer textarea { min-height: 76px !important; }
+  .tt-composer button[type="submit"] { min-height: 42px !important; border-radius: 12px !important; background: var(--tt-mobile-forest) !important; color: #fff !important; }
+
+  /* Cards and empty states return to the original light brand palette. */
+  .tt-post-card, .tt-feed-card, .tt-empty-state, .tt-empty, .tt-notification-card,
+  .tt-message-contact, .tt-discovery-card, .tt-public-profile-card {
+    border-color: rgba(38,56,39,.13) !important; border-radius: 18px !important;
+    background: #edf2e6 !important; box-shadow: 0 7px 22px rgba(38,56,39,.045) !important;
+  }
+  .tt-dashboard h1, .tt-dashboard h2, .tt-dashboard h3 { color: #263b29; }
+  .tt-dashboard p { color: var(--tt-mobile-muted); }
+
+  /* No permanent bottom bar. Navigation is a temporary drawer. */
+  .tt-mobile-menu-layer { position: fixed !important; inset: 0 !important; z-index: 1000 !important; }
+  .tt-mobile-menu-backdrop { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; border: 0 !important; background: rgba(16,31,19,.42) !important; backdrop-filter: blur(2px); }
+  .tt-mobile-menu-panel { position: absolute !important; top: 0 !important; bottom: 0 !important; left: 0 !important; display: flex !important; flex-direction: column !important; gap: 5px !important; width: min(82vw, 330px) !important; padding: calc(18px + env(safe-area-inset-top,0px)) 17px calc(22px + env(safe-area-inset-bottom,0px)) !important; background: #eaf0e3 !important; border-right: 1px solid rgba(38,56,39,.16) !important; box-shadow: 18px 0 55px rgba(17,35,20,.2) !important; animation: ttDrawerIn .2s ease-out both; }
+  .tt-mobile-menu-heading { display: flex !important; align-items: center !important; justify-content: space-between !important; padding: 8px 5px 22px !important; color: #71806a !important; font-size: 10px !important; font-weight: 800 !important; letter-spacing: .16em !important; }
+  .tt-mobile-menu-heading button { width: 34px !important; height: 34px !important; border: 0 !important; border-radius: 10px !important; background: #dce6d2 !important; color: #263b29 !important; font-size: 24px !important; }
+  .tt-mobile-menu-item { display: flex !important; align-items: center !important; gap: 14px !important; width: 100% !important; min-height: 53px !important; padding: 0 13px !important; border: 0 !important; border-radius: 13px !important; background: transparent !important; color: #405842 !important; text-align: left !important; font-size: 14px !important; font-weight: 700 !important; }
+  .tt-mobile-menu-item.active { background: #d8e4cb !important; color: #263b29 !important; }
+  .tt-mobile-menu-icon { display: grid !important; place-items: center !important; width: 25px !important; height: 25px !important; }
+  .tt-mobile-menu-icon img { width: 22px !important; height: 22px !important; object-fit: contain !important; }
+  .tt-mobile-menu-unread { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: #d74a43; }
+  .tt-mobile-menu-create { margin-top: auto !important; min-height: 49px !important; border: 0 !important; border-radius: 13px !important; background: var(--tt-mobile-forest) !important; color: white !important; font-weight: 800 !important; }
+  .tt-mobile-compose-fab { position: fixed !important; right: 19px !important; bottom: calc(22px + env(safe-area-inset-bottom,0px)) !important; z-index: 90 !important; display: grid !important; place-items: center !important; width: 58px !important; height: 58px !important; border: 4px solid #eaf0e3 !important; border-radius: 19px !important; background: #b9d85a !important; color: #263b29 !important; font-size: 34px !important; line-height: 1 !important; box-shadow: 0 8px 24px rgba(38,59,41,.24) !important; }
+
+  /* Prevent legacy mobile dock styles from reappearing later in the cascade. */
+  .tt-dashboard > .tt-sidebar { display: none !important; }
+  .tt-dashboard { padding-bottom: calc(92px + env(safe-area-inset-bottom,0px)) !important; }
+}
+@keyframes ttDrawerIn { from { transform: translateX(-18px); opacity: .7; } to { transform: translateX(0); opacity: 1; } }
