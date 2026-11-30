@@ -613,7 +613,6 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true);
 
 const [createMenuOpen, setCreateMenuOpen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const createMenuRef = useRef(null);
 
   const [showLogin, setShowLogin] = useState(false);
@@ -621,6 +620,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
   const [activePage, setActivePage] = useState("home");
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const [postText, setPostText] = useState("");
 
@@ -1951,13 +1951,13 @@ useEffect(() => {
 
       {/* SIDEBAR */}
 
-      <aside className="tt-sidebar">
+      <aside className={`tt-sidebar ${mobileSidebarOpen ? "tt-sidebar-open" : ""}`} aria-label="Main navigation">
 
         <div className="tt-profile-area">
           <button
             type="button"
             className="tt-profile-button"
-            onClick={() => navigate("profile")}
+            onClick={() => { navigate("profile"); setMobileSidebarOpen(false); }}
             aria-label="Open my profile"
           >
             <Avatar
@@ -1976,7 +1976,7 @@ useEffect(() => {
 
           className="tt-brand"
 
-          onClick={() => navigate("home")}
+          onClick={() => { navigate("home"); setMobileSidebarOpen(false); }}
 
         >
 
@@ -2020,7 +2020,7 @@ useEffect(() => {
 
               }`}
 
-              onClick={() => navigate(item.id)}
+              onClick={() => { navigate(item.id); setMobileSidebarOpen(false); }}
 
             >
 
@@ -2135,52 +2135,47 @@ useEffect(() => {
 
       </aside>
 
-
+      {mobileSidebarOpen && (
+        <button
+          type="button"
+          className="tt-sidebar-backdrop"
+          aria-label="Close navigation"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
 
       {/* MAIN CONTENT */}
 
       <main className="tt-main">
 
         <div className="tt-mobile-top-actions" aria-label="Mobile header">
-          <button type="button" className="tt-mobile-menu-toggle" onClick={() => setMobileMenuOpen((open) => !open)} aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileMenuOpen}>
+          <button
+            type="button"
+            className="tt-mobile-menu-button"
+            onClick={() => setMobileSidebarOpen(true)}
+            aria-label="Open navigation"
+            aria-expanded={mobileSidebarOpen}
+          >
             <span></span><span></span><span></span>
           </button>
-          <button type="button" className="tt-mobile-brand" onClick={() => navigate("home")} aria-label="TrenchTalk home">
+          <button type="button" className="tt-mobile-brand" onClick={() => { navigate("home"); setMobileSidebarOpen(false); }} aria-label="TrenchTalk home">
             <img src="/logo2.png" alt="" />
             <span>TRENCH<span>TALK</span></span>
           </button>
           <div className="tt-mobile-header-actions">
-            <button type="button" className="tt-mobile-top-button tt-mobile-top-notifications" onClick={() => navigate("notifications")} aria-label="Notifications">
+            <button type="button" className="tt-mobile-top-button tt-mobile-top-notifications" onClick={() => { navigate("notifications"); setMobileSidebarOpen(false); }} aria-label="Notifications">
               <img src={notificationsIcon} alt="" />
               {friendRequests.length > 0 && <i className="tt-mobile-top-unread" />}
             </button>
-            <button type="button" className="tt-mobile-top-button tt-mobile-top-profile" onClick={() => navigate("profile")} aria-label="My profile">
+            <button type="button" className="tt-mobile-top-button tt-mobile-top-profile" onClick={() => { navigate("profile"); setMobileSidebarOpen(false); }} aria-label="My profile">
               {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : <span>{username[0]?.toUpperCase() || "T"}</span>}
             </button>
           </div>
         </div>
 
-        {mobileMenuOpen && (
-          <div className="tt-mobile-menu-layer">
-            <button className="tt-mobile-menu-backdrop" type="button" aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)} />
-            <nav className="tt-mobile-menu-panel" aria-label="Main navigation">
-              <div className="tt-mobile-menu-heading">
-                <span>YOUR TRENCHTALK</span>
-                <button type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Close menu">×</button>
-              </div>
-              {navigation.filter((item) => item.id !== "bookmarks").map((item) => (
-                <button key={item.id} type="button" className={`tt-mobile-menu-item ${activePage === item.id ? "active" : ""}`} onClick={() => { navigate(item.id); setMobileMenuOpen(false); }}>
-                  <span className="tt-mobile-menu-icon">{item.image ? <img src={item.icon} alt="" /> : item.icon}</span>
-                  <span>{item.label}</span>
-                  {item.id === "messages" && unreadMessageCount > 0 && <i className="tt-mobile-menu-unread" />}
-                </button>
-              ))}
-              <button type="button" className="tt-mobile-menu-create" onClick={() => { setMobileMenuOpen(false); openPost(); }}>＋ Create a post</button>
-            </nav>
-          </div>
-        )}
 
-        <button type="button" className="tt-mobile-compose-fab" onClick={openPost} aria-label="Create a post">＋</button>
+
+
 
         <div className="tt-page">
 
