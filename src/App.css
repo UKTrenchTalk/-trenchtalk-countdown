@@ -4900,3 +4900,35 @@ button, input, textarea, select { font: inherit; }
     display: none !important;
   }
 }
+
+/* Direct messages: latest-message affordance and refined scroll behaviour. */
+.ttdm-chat { position: relative !important; }
+.ttdm-message-scroll { scroll-behavior: smooth; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.ttdm-jump-latest {
+  position: absolute !important;
+  right: 22px !important;
+  bottom: 82px !important;
+  z-index: 8 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  min-height: 40px !important;
+  padding: 0 15px !important;
+  border: 1px solid rgba(52,77,53,.18) !important;
+  border-radius: 999px !important;
+  background: #344d35 !important;
+  color: #f7f8f1 !important;
+  box-shadow: 0 8px 24px rgba(26,48,30,.22) !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  cursor: pointer !important;
+  animation: ttdm-jump-in .16s ease-out both;
+}
+.ttdm-jump-latest span { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #c5f45b; color: #203b25; font-size: 16px; line-height: 1; }
+.ttdm-jump-latest:hover { transform: translateY(-2px); background: #243f2b !important; }
+@keyframes ttdm-jump-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 750px) {
+  .ttdm-jump-latest { right: 14px !important; bottom: 76px !important; min-height: 38px !important; }
+  .ttdm-message-body { max-width: min(84%, 560px) !important; }
+}
