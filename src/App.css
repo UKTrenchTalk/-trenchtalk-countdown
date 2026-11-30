@@ -4242,3 +4242,11 @@ html, body, #root { min-height: 100%; background: var(--background); }
 .ttdm-context-menu>button.danger{color:#ffaaa0}
 .ttdm-context-menu>button.danger span{color:#ffaaa0}
 @keyframes ttdm-menu-in{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+
+/* Push notification controls */
+.tt-push-enable { margin-top: 12px; border: 0; border-radius: 10px; padding: 10px 15px; background: var(--forest, #344d35); color: white; font: inherit; font-weight: 700; cursor: pointer; }
+.tt-push-enable:disabled { opacity: .65; cursor: default; }
+.tt-push-status { margin-top: 8px; font-size: 13px; }
+.tt-nav-icon { position: relative; }
+.tt-nav-unread-dot { position: absolute; top: -3px; right: -5px; width: 9px; height: 9px; border-radius: 50%; background: #e53935; box-shadow: 0 0 0 2px var(--sidebar, #cbd7bf); }

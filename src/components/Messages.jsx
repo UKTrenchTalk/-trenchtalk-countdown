@@ -3,13 +3,14 @@ import {
   addDoc, collection, deleteDoc, doc, getDoc, limit, onSnapshot, orderBy,
   query, serverTimestamp, setDoc, updateDoc, where, increment
 } from "firebase/firestore";
-import { db } from "../firebase";
+import { db } from "../firebase.js";
+import { sendPushNotification } from "../pushNotifications.js";
 
 const CLOUDINARY_CLOUD_NAME = "uv53gojj";
 const CLOUDINARY_UPLOAD_PRESET = "trenchtalk_uploads";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "✅"];
+const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "🎉"];
 
 function stamp(value) {
   const date = value?.toDate ? value.toDate() : value ? new Date(value) : null;
@@ -224,6 +225,7 @@ export default function Messages({ user, profile, contacts = [] }) {
         setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp() }, { merge: true }),
         setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
       ]);
+      sendPushNotification(activeUid, "New message", `${profile?.displayName || user.displayName || "Someone"}: ${text.slice(0, 120)}`, "/?page=messages", "message").catch(error => console.warn("Message push failed:", error));
       setDraft(""); setReplyTo(null);
       deleteDoc(doc(db, "conversations", id, "typing", user.uid)).catch(() => {});
     } catch (err) { console.error("Send message failed:", err); setError(err.message || "Message could not be sent."); }

@@ -2,8 +2,7 @@ import { getMessaging, getToken, isSupported, onMessage } from "firebase/messagi
 import { doc, setDoc, serverTimestamp, deleteDoc } from "firebase/firestore";
 import { auth, db, app } from "./firebase.js";
 
-// Public Firebase Web Push certificate. This is not a secret.
-const VAPID_KEY = "BAKQPNkEdfjhNx1nBBBJZaEoK3iOjFNZ4LC8f_D9kCa7cqh8mFexV6ij_JW5UaJLJB4mOWhVRrlBYanMrfkMmaU";
+export const VAPID_KEY = "BAKQPNkEdfjhNx1nBBBJZaEoK3iOjFNZ4LC8f_D9kCa7cqh8mFexV6ij_JW5UaJLJB4mOWhVRrlBYanMrfkMmaU";
 
 export async function enablePushNotifications() {
   if (!(await isSupported())) throw new Error("Push notifications are not supported by this browser.");
@@ -11,8 +10,7 @@ export async function enablePushNotifications() {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error("Notification permission was not granted.");
   const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
-  const messaging = getMessaging(app);
-  const token = await getToken(messaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration });
+  const token = await getToken(getMessaging(app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration });
   if (!token) throw new Error("Firebase did not return a device token.");
   await setDoc(doc(db, "users", auth.currentUser.uid, "pushTokens", encodeURIComponent(token)), {
     token, platform: /iPhone|iPad|iPod/i.test(navigator.userAgent) ? "ios" : "web",
@@ -29,4 +27,17 @@ export async function disablePushNotifications(token) {
 export async function listenForForegroundPush(callback) {
   if (!(await isSupported())) return () => {};
   return onMessage(getMessaging(app), callback);
+}
+
+export async function sendPushNotification(targetUid, title, body, url = "/", type = "general") {
+  if (!auth.currentUser || !targetUid || targetUid === auth.currentUser.uid) return;
+  const idToken = await auth.currentUser.getIdToken();
+  const response = await fetch("/api/push", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${idToken}` },
+    body: JSON.stringify({ targetUid, title, body, url, type })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || `Push request failed (${response.status}).`);
+  return result;
 }

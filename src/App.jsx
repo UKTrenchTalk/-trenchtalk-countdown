@@ -6,6 +6,7 @@ import { collection, doc, getDoc, getDocs, limit, query, setDoc, deleteDoc, serv
 import Messages from "./components/Messages.jsx";
 
 import { auth, db, googleProvider } from "./firebase.js";
+import { enablePushNotifications, listenForForegroundPush, sendPushNotification } from "./pushNotifications.js";
 
 import Countdown from "./countdown.jsx";
 
@@ -651,6 +652,9 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [accountError, setAccountError] = useState("");
   const [socialState, setSocialState] = useState({ following: false, friendStatus: "none", busy: false, error: "" });
   const [friendRequests, setFriendRequests] = useState([]);
+  const [pushEnabled, setPushEnabled] = useState(typeof Notification !== "undefined" && Notification.permission === "granted");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState("");
   const [messageContacts, setMessageContacts] = useState([]);
   const [relationshipStats, setRelationshipStats] = useState({ followers: 0, following: 0, friends: 0 });
   const [profileFriends, setProfileFriends] = useState([]);
@@ -853,7 +857,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     } else {
       batch.delete(followingRef); batch.delete(followerRef);
     }
-    try { await batch.commit(); await refreshSocialState(target); }
+    try { await batch.commit(); if (shouldFollow) sendPushNotification(them, "New follower", `${profile?.displayName || user.displayName || "Someone"} started following you.`, "/?page=notifications", "follow").catch(error => console.warn("Follow push failed:", error)); await refreshSocialState(target); }
     catch (error) { console.error("Follow update failed:", error); setSocialState(current => ({ ...current, busy: false, error: error.message || "Follow update failed." })); }
   }
 
@@ -866,6 +870,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     const payload = { fromUid: me, toUid: them, fromName: profile?.displayName || user.displayName || user.email?.split("@")[0] || "Member", fromUsername: profile?.username || "", fromAvatarUrl: profile?.avatarUrl || "", toName: target.displayName || target.username || "Member", createdAt: serverTimestamp() };
     try {
       await Promise.all([setDoc(outgoing, payload), setDoc(incoming, payload)]);
+      sendPushNotification(them, "Friend request", `${payload.fromName} sent you a friend request.`, "/?page=notifications", "friend_request").catch(error => console.warn("Friend request push failed:", error));
       await refreshSocialState(target);
     } catch (error) { console.error("Friend request failed:", error); setSocialState(current => ({ ...current, busy: false, error: error.message || "Could not send request." })); }
   }
@@ -992,6 +997,25 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     repairOwnFriendInbox();
     return () => { cancelled = true; };
   }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    let unsubscribe;
+    listenForForegroundPush(payload => {
+      const title = payload.notification?.title || "TrenchTalk";
+      const body = payload.notification?.body || "You have a new notification.";
+      setPushMessage(`${title}: ${body}`);
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification(title, { body });
+    }).then(fn => { unsubscribe = fn; }).catch(error => console.warn("Foreground push listener unavailable:", error));
+    return () => unsubscribe?.();
+  }, [user?.uid]);
+
+  async function handleEnablePush() {
+    setPushBusy(true); setPushMessage("");
+    try { await enablePushNotifications(); setPushEnabled(true); setPushMessage("Notifications are enabled on this device."); }
+    catch (error) { setPushMessage(error.message || "Could not enable notifications."); }
+    finally { setPushBusy(false); }
+  }
 
   // Firebase authentication.
 
@@ -2003,6 +2027,7 @@ useEffect(() => {
                 ) : (
                   item.icon
                 )}
+                {item.id === "notifications" && friendRequests.length > 0 && <span className="tt-nav-unread-dot" aria-label={`${friendRequests.length} pending friend requests`} />}
               </span>
 
 
@@ -2350,6 +2375,8 @@ useEffect(() => {
                   <h1>Notifications</h1>
 
                   <p>See what's happening around you.</p>
+                  <button type="button" className="tt-push-enable" onClick={handleEnablePush} disabled={pushBusy || pushEnabled}>{pushBusy ? "Enabling…" : pushEnabled ? "Notifications enabled" : "Enable device notifications"}</button>
+                  {pushMessage && <p className="tt-push-status" role="status">{pushMessage}</p>}
 
                 </div>
 
