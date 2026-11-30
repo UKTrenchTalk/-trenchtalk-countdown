@@ -1,4 +1,3 @@
-```javascript
 export async function enablePushNotifications() {
   if (!(await isSupported())) {
     throw new Error("Push notifications are not supported by this browser.");
@@ -51,4 +50,3 @@ export async function enablePushNotifications() {
 
   return token;
 }
-```
