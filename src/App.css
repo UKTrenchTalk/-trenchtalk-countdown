@@ -4934,33 +4934,56 @@ button, input, textarea, select { font: inherit; }
 }
 
 
-/* Mobile sidebar navigation: ensure Create is visible and all icons are clear white. */
-.tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon {
-  color: #ffffff !important;
+/* TrenchTalk follow-up fixes: notification count and smoother mobile drawer. */
+.tt-nav-notification-badge {
+  position: absolute !important;
+  top: -8px !important;
+  right: -12px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 19px !important;
+  height: 19px !important;
+  padding: 0 5px !important;
+  border: 2px solid #e9eddf !important;
+  border-radius: 999px !important;
+  background: #e53935 !important;
+  color: #fff !important;
+  font-size: 10px !important;
+  font-weight: 850 !important;
+  line-height: 1 !important;
+  box-shadow: 0 2px 6px rgba(0,0,0,.2) !important;
+  pointer-events: none !important;
 }
-.tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon img {
-  filter: brightness(0) invert(1) !important;
-}
+
 @media (max-width: 750px) {
-  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation > button.tt-mobile-create-nav {
-    display: flex !important;
-    visibility: visible !important;
-    opacity: 1 !important;
+  .tt-dashboard > aside.tt-sidebar {
+    transition: transform 220ms cubic-bezier(.22,.72,.24,1), visibility 220ms linear !important;
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    contain: paint;
   }
-  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon {
-    flex: 0 0 34px !important;
-    width: 34px !important;
-    min-width: 34px !important;
-    height: 34px !important;
-    font-size: 32px !important;
-    line-height: 1 !important;
-    color: #ffffff !important;
+  .tt-sidebar-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    transition: opacity 180ms ease !important;
   }
-  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon img {
-    display: block !important;
-    width: 30px !important;
-    height: 30px !important;
-    object-fit: contain !important;
-    filter: brightness(0) invert(1) !important;
+  .tt-mobile-brand,
+  .tt-dashboard > aside.tt-sidebar > .tt-brand {
+    -webkit-tap-highlight-color: transparent !important;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    outline: none !important;
+  }
+  .tt-mobile-brand:focus,
+  .tt-mobile-brand:focus-visible,
+  .tt-dashboard > aside.tt-sidebar > .tt-brand:focus,
+  .tt-dashboard > aside.tt-sidebar > .tt-brand:focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: inherit !important;
   }
 }

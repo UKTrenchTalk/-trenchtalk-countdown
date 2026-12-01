@@ -44,13 +44,13 @@ const navigation = [
 
   { id: "explore", icon: "⌕", label: "Explore" },
 
-  { id: "create", icon: "＋", label: "Create", mobileOnly: true },
-
   { id: "notifications", icon: notificationsIcon, label: "Notifications", image: true },
 
   { id: "messages", icon: messagesIcon, label: "Messages", image: true },
 
   { id: "communities", icon: communitiesIcon, label: "Communities", image: true },
+
+  { id: "create", icon: "＋", label: "Create", mobileOnly: true },
 
 ];
 
@@ -893,6 +893,8 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
       // Discord-style DM list entry: accepting a request creates a conversation
       // contact for both users immediately, even before either sends a message.
       const conversationId = [user.uid, other].sort().join("_");
+      // Keep inbox documents within the Firestore rules schema. The display
+      // metadata is permitted here so the contact list can render immediately.
       batch.set(doc(db, "users", user.uid, "conversations", other), {
         uid: other,
         displayName: request.fromName || "Member",
@@ -901,7 +903,8 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
         conversationId,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        lastMessage: ""
+        lastMessage: "",
+        unreadCount: 0
       });
       batch.set(doc(db, "users", other, "conversations", user.uid), {
         uid: user.uid,
@@ -911,7 +914,8 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
         conversationId,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        lastMessage: ""
+        lastMessage: "",
+        unreadCount: 0
       });
     }
     try { await batch.commit(); setFriendRequests(current => current.filter(item => item.uid !== other)); }
@@ -2004,7 +2008,7 @@ useEffect(() => {
 
 
         <button
-
+          type="button"
           className="tt-brand"
 
           onClick={() => {
@@ -2068,7 +2072,11 @@ useEffect(() => {
                 ) : (
                   item.icon
                 )}
-                {item.id === "notifications" && friendRequests.length > 0 && <span className="tt-nav-unread-dot" aria-label={`${friendRequests.length} pending friend requests`} />}
+                {item.id === "notifications" && friendRequests.length > 0 && (
+                  <span className="tt-nav-notification-badge" aria-label={`${friendRequests.length} unread notifications`}>
+                    {friendRequests.length > 99 ? "99+" : friendRequests.length}
+                  </span>
+                )}
                 {item.id === "messages" && unreadMessageCount > 0 && (
                   <span
                     className="tt-nav-message-badge"
