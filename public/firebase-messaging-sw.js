@@ -19,8 +19,8 @@ messaging.onBackgroundMessage((payload) => {
   const body = data.body || payload.notification?.body || "You have a new notification.";
   const options = {
     body,
-    icon: "/trenchtalk-notification.svg",
-    badge: "/trenchtalk-notification.svg",
+  icon: "/trenchtalk-notification.png",
+badge: "/trenchtalk-notification.png",
     tag: data.type ? `trenchtalk-${data.type}` : "trenchtalk-notification",
     renotify: true,
     data: { url: data.url || "/", type: data.type || "general" }
