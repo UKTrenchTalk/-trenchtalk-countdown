@@ -8,7 +8,6 @@ import { sendPushNotification } from "../pushNotifications.js";
 
 const CLOUDINARY_CLOUD_NAME = "uv53gojj";
 const CLOUDINARY_UPLOAD_PRESET = "trenchtalk_uploads";
-const shellRef = useRef(null);
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "🎉"];
 
@@ -28,6 +27,7 @@ function fileKind(file) {
 }
 
 export default function Messages({ user, profile, contacts = [] }) {
+  const shellRef = useRef(null);
   const [activeUid, setActiveUid] = useState("");
   const [messages, setMessages] = useState([]);
   const [conversationReady, setConversationReady] = useState(false);
