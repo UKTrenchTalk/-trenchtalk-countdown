@@ -5077,3 +5077,26 @@ button, input, textarea, select { font: inherit; }
     width:29px !important; height:29px !important; max-width:29px !important; max-height:29px !important;
   }
 }
+
+
+/* Mobile messaging correction: stable chat canvas, keyboard-aware composer only. */
+@media (max-width: 750px) {
+  .ttdm-shell { height:calc(100vh - 165px) !important; min-height:480px !important; max-height:none !important; }
+  .ttdm-chat { position:relative !important; overflow:hidden !important; }
+  .ttdm-message-scroll { padding-bottom:112px !important; }
+  .ttdm-composer { position:absolute !important; z-index:20 !important; right:10px !important; bottom:var(--ttdm-keyboard-offset,0px) !important; left:10px !important; margin:0 !important; }
+  .ttdm-composer-hint { display:none !important; }
+  .ttdm-context-backdrop { position:fixed !important; inset:0 !important; z-index:7000 !important; background:transparent !important; pointer-events:none !important; }
+  .ttdm-context-menu { position:fixed !important; top:auto !important; right:auto !important; bottom:auto !important; left:auto !important; min-width:210px !important; width:min(238px,calc(100vw - 16px)) !important; padding:8px !important; border-radius:14px !important; background:#fff !important; box-shadow:0 12px 34px rgba(18,35,21,.24) !important; pointer-events:auto !important; }
+  .ttdm-context-reactions { justify-content:space-between !important; padding:4px 2px 9px !important; }
+  .ttdm-context-reactions button { min-width:34px !important; min-height:38px !important; font-size:22px !important; }
+  .ttdm-context-menu > button { min-height:42px !important; font-size:14px !important; }
+  .ttdm-message, .ttdm-message-body, .ttdm-message-text { -webkit-touch-callout:none !important; -webkit-user-select:none !important; user-select:none !important; }
+  .ttdm-message { touch-action:pan-y !important; }
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation > button.tt-mobile-create-nav { display:flex !important; visibility:visible !important; opacity:1 !important; }
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon { flex:0 0 38px !important; width:38px !important; height:38px !important; color:#fff !important; font-size:32px !important; line-height:1 !important; }
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon img,
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon svg { width:35px !important; height:35px !important; max-width:35px !important; max-height:35px !important; object-fit:contain !important; filter:brightness(0) invert(1) !important; }
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation > button.tt-nav-item { min-height:64px !important; gap:17px !important; }
+  .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-label { color:#fff !important; }
+}

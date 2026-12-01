@@ -44,7 +44,6 @@ export default function Messages({ user, profile, contacts = [] }) {
   const [filePreview, setFilePreview] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
   const bottomRef = useRef(null);
-  const shellRef = useRef(null);
   const touchHoldTimer = useRef(null);
   const typingTimer = useRef(null);
   const fileInput = useRef(null);
@@ -52,9 +51,30 @@ export default function Messages({ user, profile, contacts = [] }) {
   const conversationId = useMemo(() => activeUid && user?.uid ? [user.uid, activeUid].sort().join("_") : "", [user?.uid, activeUid]);
   const filteredContacts = contacts.filter(c => `${c.displayName || ""} ${c.username || ""}`.toLowerCase().includes(searchTerm.toLowerCase()));
 
-  // Android/iOS virtual keyboards resize VisualViewport before the layout
-  // viewport. Mirror that height onto the chat shell to keep the composer
-  // pinned directly above the keyboard instead of leaving a blank gap.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const syncKeyboard = () => {
+      const focused = document.activeElement?.closest?.(".ttdm-composer");
+      const offset = focused && viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0;
+      document.documentElement.style.setProperty("--ttdm-keyboard-offset", `${Math.round(offset)}px`);
+    };
+    const onFocusOut = () => setTimeout(syncKeyboard, 80);
+    viewport?.addEventListener("resize", syncKeyboard);
+    viewport?.addEventListener("scroll", syncKeyboard);
+    window.addEventListener("resize", syncKeyboard);
+    document.addEventListener("focusin", syncKeyboard);
+    document.addEventListener("focusout", onFocusOut);
+    syncKeyboard();
+    return () => {
+      viewport?.removeEventListener("resize", syncKeyboard);
+      viewport?.removeEventListener("scroll", syncKeyboard);
+      window.removeEventListener("resize", syncKeyboard);
+      document.removeEventListener("focusin", syncKeyboard);
+      document.removeEventListener("focusout", onFocusOut);
+    };
+  }, []);
+
+
   useEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
@@ -232,6 +252,15 @@ export default function Messages({ user, profile, contacts = [] }) {
     return id;
   }, [user?.uid, activeUid]);
 
+  // Initialise the deterministic conversation document when an accepted friend is opened.
+  useEffect(() => {
+    if (!activeUid || !user?.uid) return;
+    ensureConversation().catch(err => {
+      console.error("Could not initialise conversation:", err);
+      setError(`Could not initialise this conversation: ${err.code || err.message}`);
+    });
+  }, [ensureConversation, activeUid, user?.uid]);
+
   async function updateTyping(value) {
     setDraft(value);
     if (!conversationId || !user?.uid || !conversationReady) return;
@@ -342,7 +371,7 @@ export default function Messages({ user, profile, contacts = [] }) {
     const x = point.clientX;
     const y = point.clientY;
     touchHoldTimer.current = setTimeout(() => {
-      openMessageMenu({ preventDefault() {}, stopPropagation() {}, clientX: x, clientY: y }, message);
+      openMessageMenu({ preventDefault() {}, stopPropagation() {}, clientX: x, clientY: y, currentTarget: event.currentTarget }, message);
     }, 480);
   }
   function cancelMessagePress() { clearTimeout(touchHoldTimer.current); }
@@ -352,10 +381,14 @@ export default function Messages({ user, profile, contacts = [] }) {
     event.stopPropagation();
     const menuWidth = 238;
     const menuHeight = message.senderUid === user.uid ? 190 : 150;
+    const target = event.currentTarget?.getBoundingClientRect?.();
+    const anchorX = target ? target.left + target.width / 2 : event.clientX;
+    const anchorY = target ? target.top : event.clientY;
+    const placeAbove = anchorY > menuHeight + 28;
     setContextMenu({
       message,
-      x: Math.max(8, Math.min(event.clientX, window.innerWidth - menuWidth - 8)),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight - 8))
+      x: Math.max(8, Math.min(anchorX - menuWidth / 2, window.innerWidth - menuWidth - 8)),
+      y: Math.max(8, Math.min(placeAbove ? anchorY - menuHeight - 10 : (target ? target.bottom + 10 : anchorY), window.innerHeight - menuHeight - 8))
     });
   }
 
@@ -364,7 +397,7 @@ export default function Messages({ user, profile, contacts = [] }) {
     setContextMenu(null);
   }
 
-  return <section ref={shellRef} className="ttdm-shell">
+  return <section className="ttdm-shell">
     <aside className="ttdm-sidebar">
       <div className="ttdm-sidebar-head"><div><span className="tt-eyebrow">YOUR INBOX</span><h1>Messages</h1></div><span className="ttdm-count">{contacts.length}</span></div>
       <label className="ttdm-search"><span>⌕</span><input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Find a friend" /></label>
