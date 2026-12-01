@@ -44,14 +44,35 @@ export default function Messages({ user, profile, contacts = [] }) {
   const [filePreview, setFilePreview] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
   const bottomRef = useRef(null);
-  const messageScrollRef = useRef(null);
-  const stickToBottomRef = useRef(true);
-  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const shellRef = useRef(null);
+  const touchHoldTimer = useRef(null);
   const typingTimer = useRef(null);
   const fileInput = useRef(null);
   const activeContact = contacts.find(c => c.uid === activeUid) || null;
   const conversationId = useMemo(() => activeUid && user?.uid ? [user.uid, activeUid].sort().join("_") : "", [user?.uid, activeUid]);
   const filteredContacts = contacts.filter(c => `${c.displayName || ""} ${c.username || ""}`.toLowerCase().includes(searchTerm.toLowerCase()));
+
+  // Android/iOS virtual keyboards resize VisualViewport before the layout
+  // viewport. Mirror that height onto the chat shell to keep the composer
+  // pinned directly above the keyboard instead of leaving a blank gap.
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const viewport = window.visualViewport;
+    const syncViewport = () => {
+      const height = viewport?.height || window.innerHeight;
+      shell.style.setProperty("--ttdm-vh", `${Math.round(height)}px`);
+    };
+    syncViewport();
+    viewport?.addEventListener("resize", syncViewport);
+    viewport?.addEventListener("scroll", syncViewport);
+    window.addEventListener("resize", syncViewport);
+    return () => {
+      viewport?.removeEventListener("resize", syncViewport);
+      viewport?.removeEventListener("scroll", syncViewport);
+      window.removeEventListener("resize", syncViewport);
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeUid && contacts.length) setActiveUid(contacts[0].uid);
@@ -65,8 +86,6 @@ export default function Messages({ user, profile, contacts = [] }) {
     setMessages([]);
     setTypingUsers([]);
     setConversationReady(false);
-    setShowJumpToLatest(false);
-    stickToBottomRef.current = true;
     setError("");
     if (!conversationId || !user?.uid) return;
 
@@ -102,9 +121,20 @@ export default function Messages({ user, profile, contacts = [] }) {
     const messagesRef = collection(db, "conversations", conversationId, "messages");
     const q = query(messagesRef, orderBy("createdAt", "asc"), limit(200));
     const unsubscribe = onSnapshot(q, snapshot => {
-      setMessages(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+      const incoming = snapshot.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
+      const incomingIds = new Set(incoming.map(item => item.id));
+      setMessages(current => {
+        // Keep locally-rendered outgoing messages visible until the server
+        // query includes their document (including while timestamps resolve).
+        const pending = current.filter(item => item.optimistic && !incomingIds.has(item.id));
+        return [...incoming, ...pending].sort((a, b) => {
+          const at = a.createdAt?.toMillis?.() ?? new Date(a.createdAt || 0).getTime();
+          const bt = b.createdAt?.toMillis?.() ?? new Date(b.createdAt || 0).getTime();
+          return at - bt;
+        });
+      });
       setDoc(doc(db, "users", user.uid, "conversations", activeUid), {
-        uid: activeUid, conversationId, unreadCount: 0
+        uid: activeUid, unreadCount: 0
       }, { merge: true }).catch(err => console.warn("Could not clear DM unread count:", err));
       snapshot.docs.forEach(messageDoc => {
         const data = messageDoc.data();
@@ -121,30 +151,7 @@ export default function Messages({ user, profile, contacts = [] }) {
     return unsubscribe;
   }, [conversationId, user?.uid, activeUid, conversationReady]);
 
-  useEffect(() => {
-    // On a new conversation, start at the latest message. After that, only
-    // follow incoming messages when the reader was already near the bottom.
-    if (stickToBottomRef.current) {
-      requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }));
-    }
-    const node = messageScrollRef.current;
-    if (node) setShowJumpToLatest(node.scrollHeight - node.scrollTop - node.clientHeight > 180);
-  }, [messages.length, activeUid]);
-
-  function handleMessageScroll() {
-    const node = messageScrollRef.current;
-    if (!node) return;
-    const distance = node.scrollHeight - node.scrollTop - node.clientHeight;
-    const nearBottom = distance < 140;
-    stickToBottomRef.current = nearBottom;
-    setShowJumpToLatest(!nearBottom);
-  }
-
-  function jumpToLatest() {
-    stickToBottomRef.current = true;
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    setShowJumpToLatest(false);
-  }
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.length, activeUid]);
 
   useEffect(() => {
     if (!conversationId || !user?.uid || !conversationReady) {
@@ -161,7 +168,7 @@ export default function Messages({ user, profile, contacts = [] }) {
     return unsubscribe;
   }, [conversationId, user?.uid, conversationReady]);
 
-  useEffect(() => () => clearTimeout(typingTimer.current), []);
+  useEffect(() => () => { clearTimeout(typingTimer.current); clearTimeout(touchHoldTimer.current); }, []);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -225,17 +232,6 @@ export default function Messages({ user, profile, contacts = [] }) {
     return id;
   }, [user?.uid, activeUid]);
 
-  // Create the deterministic parent document as soon as an accepted friend is
-  // opened. This means the parent listener and child message listeners have a
-  // real participant document to authorise against before the first send.
-  useEffect(() => {
-    if (!activeUid || !user?.uid) return;
-    ensureConversation().catch(err => {
-      console.error("Could not initialise conversation:", err);
-      setError(`Could not initialise this conversation: ${err.code || err.message}`);
-    });
-  }, [ensureConversation, activeUid, user?.uid]);
-
   async function updateTyping(value) {
     setDraft(value);
     if (!conversationId || !user?.uid || !conversationReady) return;
@@ -251,28 +247,41 @@ export default function Messages({ user, profile, contacts = [] }) {
     event?.preventDefault();
     if (!draft.trim() || !activeUid || sending) return;
     setSending(true); setError("");
+    const text = draft.trim();
+    let optimisticId = "";
     try {
       const id = await ensureConversation();
-      const text = draft.trim();
-      const messageRef = await addDoc(collection(db, "conversations", id, "messages"), {
-        senderUid: user.uid, senderName: profile?.displayName || user.displayName || user.email?.split("@")[0] || "Member",
-        senderAvatarUrl: profile?.avatarUrl || user.photoURL || "", text, type: "text", createdAt: serverTimestamp(),
-        readBy: [user.uid], ...(replyTo ? { replyTo: { id: replyTo.id, text: replyTo.text || replyTo.attachment?.name || "Attachment", senderName: replyTo.senderName || "Member" } } : {})
+      const senderName = profile?.displayName || user.displayName || user.email?.split("@")[0] || "Member";
+      const messageRef = doc(collection(db, "conversations", id, "messages"));
+      optimisticId = messageRef.id;
+      const optimisticMessage = {
+        id: optimisticId, senderUid: user.uid, senderName,
+        senderAvatarUrl: profile?.avatarUrl || user.photoURL || "",
+        text, type: "text", createdAt: new Date(), readBy: [user.uid],
+        ...(replyTo ? { replyTo: { id: replyTo.id, text: replyTo.text || replyTo.attachment?.name || "Attachment", senderName: replyTo.senderName || "Member" } } : {}),
+        optimistic: true
+      };
+      // Render immediately. The live Firestore snapshot replaces this local
+      // copy when the server confirms the write.
+      setMessages(current => [...current.filter(item => item.id !== optimisticId), optimisticMessage]);
+      setDraft(""); setReplyTo(null);
+      await setDoc(messageRef, {
+        senderUid: user.uid, senderName,
+        senderAvatarUrl: profile?.avatarUrl || user.photoURL || "",
+        text, type: "text", createdAt: serverTimestamp(),
+        readBy: [user.uid], ...(optimisticMessage.replyTo ? { replyTo: optimisticMessage.replyTo } : {})
       });
       await updateDoc(doc(db, "conversations", id), { lastMessage: text.slice(0, 180), lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
-      // Inbox previews are secondary metadata. Do not report a successful
-      // message write as failed just because a preview/unread counter update
-      // is rejected by a legacy inbox document's rules.
-      const inboxWrites = await Promise.allSettled([
-        setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp(), unreadCount: 0 }, { merge: true }),
+      await Promise.all([
+        setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp() }, { merge: true }),
         setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
       ]);
-      inboxWrites.forEach((result, index) => { if (result.status === "rejected") console.warn(`Inbox metadata write ${index + 1} failed:`, result.reason); });
-      sendPushNotification(activeUid, "New message", `${profile?.displayName || user.displayName || "Someone"}: ${text.slice(0, 120)}`, "/?page=messages", "message").catch(error => console.warn("Message push failed:", error));
-      setDraft(""); setReplyTo(null);
+      sendPushNotification(activeUid, "New message", `${senderName}: ${text.slice(0, 120)}`, "/?page=messages", "message").catch(error => console.warn("Message push failed:", error));
       deleteDoc(doc(db, "conversations", id, "typing", user.uid)).catch(() => {});
-    } catch (err) { console.error("Send message failed:", err); setError(err.message || "Message could not be sent."); }
-    finally { setSending(false); }
+    } catch (err) {
+      if (optimisticId) setMessages(current => current.filter(item => item.id !== optimisticId));
+      console.error("Send message failed:", err); setError(err.message || "Message could not be sent.");
+    } finally { setSending(false); }
   }
 
   async function sendAttachment(file) {
@@ -300,14 +309,10 @@ export default function Messages({ user, profile, contacts = [] }) {
         createdAt: serverTimestamp(), readBy: [user.uid]
       });
       await updateDoc(doc(db, "conversations", id), { lastMessage: kind === "image" ? "📷 Image" : kind === "video" ? "🎬 Video" : `📎 ${file.name}`, lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
-      const attachmentPreview = kind === "image" ? "📷 Image" : kind === "video" ? "🎬 Video" : `📎 ${file.name}`;
-      const inboxWrites = await Promise.allSettled([
-        setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: attachmentPreview, updatedAt: serverTimestamp(), unreadCount: 0 }, { merge: true }),
-        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: attachmentPreview, updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
+      await Promise.all([
+        setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${file.name}`, updatedAt: serverTimestamp() }, { merge: true }),
+        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${file.name}`, updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
       ]);
-      inboxWrites.forEach((result, index) => { if (result.status === "rejected") console.warn(`Attachment inbox metadata write ${index + 1} failed:`, result.reason); });
-      sendPushNotification(activeUid, "New message", `${profile?.displayName || user.displayName || "Someone"} sent ${kind === "image" ? "an image" : kind === "video" ? "a video" : "an attachment"}.`, "/?page=messages", "message")
-        .catch(error => console.warn("Attachment push failed:", error));
     } catch (err) { console.error("Attachment upload failed:", err); setError(err.message || "Attachment upload failed."); }
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
   }
@@ -330,6 +335,18 @@ export default function Messages({ user, profile, contacts = [] }) {
     catch (err) { setError("Could not update reaction."); }
   }
 
+  function startMessagePress(event, message) {
+    if (event.pointerType === "mouse") return;
+    clearTimeout(touchHoldTimer.current);
+    const point = event.touches?.[0] || event;
+    const x = point.clientX;
+    const y = point.clientY;
+    touchHoldTimer.current = setTimeout(() => {
+      openMessageMenu({ preventDefault() {}, stopPropagation() {}, clientX: x, clientY: y }, message);
+    }, 480);
+  }
+  function cancelMessagePress() { clearTimeout(touchHoldTimer.current); }
+
   function openMessageMenu(event, message) {
     event.preventDefault();
     event.stopPropagation();
@@ -347,7 +364,7 @@ export default function Messages({ user, profile, contacts = [] }) {
     setContextMenu(null);
   }
 
-  return <section className="ttdm-shell">
+  return <section ref={shellRef} className="ttdm-shell">
     <aside className="ttdm-sidebar">
       <div className="ttdm-sidebar-head"><div><span className="tt-eyebrow">YOUR INBOX</span><h1>Messages</h1></div><span className="ttdm-count">{contacts.length}</span></div>
       <label className="ttdm-search"><span>⌕</span><input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Find a friend" /></label>
@@ -359,11 +376,11 @@ export default function Messages({ user, profile, contacts = [] }) {
     <main className={`ttdm-chat ${mobileChatOpen ? "mobile-open" : ""}`}>
       {activeContact ? <>
         <header className="ttdm-chat-head"><button className="ttdm-mobile-back" onClick={() => setMobileChatOpen(false)}>‹</button><Avatar contact={activeContact} /><div><strong>{activeContact.displayName || activeContact.username || "TrenchTalk member"}</strong><small>{activeContact.username ? `@${activeContact.username}` : "Friend"}</small></div><span className="ttdm-encrypted-label">DIRECT MESSAGE</span></header>
-        <div className="ttdm-message-scroll" ref={messageScrollRef} onScroll={handleMessageScroll}>
-          <div className="ttdm-welcome"><Avatar contact={activeContact} size="large" /><h2>{activeContact.displayName || activeContact.username || "Your friend"}</h2><p>This is the beginning of your direct message history.</p></div>
+        <div className="ttdm-message-scroll">
+          {messages.length === 0 && <div className="ttdm-welcome"><Avatar contact={activeContact} size="large" /><h2>{activeContact.displayName || activeContact.username || "Your friend"}</h2><p>This is the beginning of your direct message history.</p><span className="ttdm-welcome-hint">Send a message to get the conversation started</span></div>}
           {messages.map(message => {
             const mine = message.senderUid === user.uid;
-            return <article key={message.id} onContextMenu={event => openMessageMenu(event, message)} className={`ttdm-message ${mine ? "mine" : "theirs"}`}>
+            return <article key={message.id} onContextMenu={event => openMessageMenu(event, message)} onTouchStart={event => startMessagePress(event, message)} onTouchMove={cancelMessagePress} onTouchEnd={cancelMessagePress} onTouchCancel={cancelMessagePress} className={`ttdm-message ${mine ? "mine" : "theirs"}`}>
               <Avatar contact={{ displayName: message.senderName, avatarUrl: message.senderAvatarUrl }} />
               <div className="ttdm-message-body"><div className="ttdm-message-meta"><strong>{mine ? "You" : (message.senderName || activeContact.displayName || "Friend")}</strong><time>{stamp(message.createdAt)}</time>{message.edited && <small>edited</small>}</div>
                 {message.replyTo && <div className="ttdm-reply-quote"><b>{message.replyTo.senderName}</b><span>{message.replyTo.text}</span></div>}
@@ -379,7 +396,6 @@ export default function Messages({ user, profile, contacts = [] }) {
           {typingUsers.length > 0 && <div className="ttdm-typing">{activeContact.displayName || "Your friend"} is typing…</div>}
           <div ref={bottomRef} />
         </div>
-        {showJumpToLatest && <button type="button" className="ttdm-jump-latest" onClick={jumpToLatest} aria-label="Jump to latest message"><span>↓</span> Latest message</button>}
         {replyTo && <div className="ttdm-replying"><span>Replying to <b>{replyTo.senderName || "message"}</b></span><button onClick={() => setReplyTo(null)}>×</button></div>}
         {error && <div className="ttdm-error" role="alert">{error}</div>}
         {contextMenu && <div className="ttdm-context-backdrop" onClick={() => setContextMenu(null)}>
