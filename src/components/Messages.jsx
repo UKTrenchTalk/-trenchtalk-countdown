@@ -8,7 +8,7 @@ import { sendPushNotification } from "../pushNotifications.js";
 
 const CLOUDINARY_CLOUD_NAME = "uv53gojj";
 const CLOUDINARY_UPLOAD_PRESET = "trenchtalk_uploads";
-
+const shellRef = useRef(null);
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "🎉"];
 
@@ -397,7 +397,7 @@ export default function Messages({ user, profile, contacts = [] }) {
     setContextMenu(null);
   }
 
-  return <section className="ttdm-shell">
+  return <section ref={shellRef} className="ttdm-shell">
     <aside className="ttdm-sidebar">
       <div className="ttdm-sidebar-head"><div><span className="tt-eyebrow">YOUR INBOX</span><h1>Messages</h1></div><span className="ttdm-count">{contacts.length}</span></div>
       <label className="ttdm-search"><span>⌕</span><input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Find a friend" /></label>
