@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import "../TrenchTalk_account_profile.css";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import { uploadProfileImage } from "../Services/cloudinaryService";

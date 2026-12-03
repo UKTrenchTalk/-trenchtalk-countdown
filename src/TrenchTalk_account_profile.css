@@ -14,3 +14,79 @@
 .tt-account-saved-select { min-width:0; flex:1; display:flex; align-items:center; gap:10px; padding:0; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; }
 .tt-account-remove { width:30px; height:30px; border:0; border-radius:7px; background:transparent; color:#a34b43; font-size:20px; cursor:pointer; }
 .tt-account-remove:hover { background:rgba(163,75,67,.1); }
+
+
+/* Saved-account cards used by ProfileEditor. */
+.ttpe-saved-account {
+  appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  padding: 8px;
+  border: 1px solid var(--border, #bac8ae);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .24);
+  color: var(--text, #263827);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease;
+}
+.ttpe-saved-account:hover {
+  background: rgba(80, 110, 65, .08);
+  border-color: var(--forest-light, #526d49);
+}
+.ttpe-saved-account-avatar {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-dark, #c6d4b8);
+  font-size: 12px;
+  font-weight: 800;
+}
+.ttpe-saved-account-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ttpe-saved-account-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+}
+.ttpe-saved-account-copy strong,
+.ttpe-saved-account-copy small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ttpe-saved-account-copy strong { font-size: 12px; }
+.ttpe-saved-account-copy small { font-size: 10px; opacity: .65; }
+.ttpe-saved-account-remove {
+  width: 27px;
+  height: 27px;
+  flex: 0 0 27px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #a34b43;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ttpe-saved-account-remove:hover { background: rgba(163, 75, 67, .1); }

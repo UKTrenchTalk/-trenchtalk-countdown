@@ -1,4 +1,5 @@
 import { useState } from "react";
+import "../TrenchTalk_account_profile.css";
 
 function ProfileCard({ profile, displayName, username, relationshipStats = {} }) {
   const accent = profile?.accentColor || "#b9d85a";
