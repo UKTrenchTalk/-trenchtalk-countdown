@@ -1,5 +1,4 @@
 import { useState } from "react";
-import "../TrenchTalk_account_profile.css";
 
 function ProfileCard({ profile, displayName, username, relationshipStats = {} }) {
   const accent = profile?.accentColor || "#b9d85a";
@@ -85,6 +84,8 @@ export default function ProfilePage({
         <div className="ttpe-sidebar-heading">USER SETTINGS</div>
         <button type="button" className="ttpe-nav-item active" onClick={() => onNavigate("profile")}><span className="ttpe-nav-icon">◉</span>My Profile</button>
         <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile-customisation")}><span className="ttpe-nav-icon">✳</span>Profile Customisation</button>
+        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile-settings")}><span className="ttpe-nav-icon">⚙</span>Settings</button>
+        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("wallet")}><span className="ttpe-nav-icon">◈</span>Wallet</button>
         <div className="ttpe-sidebar-divider" />
         <div className="ttpe-sidebar-account"><div className="ttpe-sidebar-avatar">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : displayName[0]?.toUpperCase()}</div><div className="ttpe-sidebar-account-info"><strong>{displayName}</strong><span>@{username}</span></div></div>
         <div className="ttpe-saved-accounts">

@@ -22,6 +22,7 @@ import "./App.css";
 
 import ProfileEditor from "./components/ProfileEditor.jsx";
 import ProfilePage from "./components/ProfilePage.jsx";
+import ProfileSettings from "./components/ProfileSettings.jsx";
 import homeIcon from "./assets/Home.png";
 import notificationsIcon from "./assets/notifications.png";
 import messagesIcon from "./assets/messages.png";
@@ -2604,6 +2605,19 @@ useEffect(() => {
               onFriendRequest={() => handleFriendRequest(viewingPublicProfile)}
               relationshipStats={relationshipStats}
               friends={profileFriends}
+            />
+          )}
+
+          {(activePage === "profile-settings" || activePage === "wallet") && (
+            <ProfileSettings
+              page={activePage}
+              user={user}
+              profile={profile}
+              onNavigate={navigate}
+              onLogout={handleLogout}
+              savedAccounts={savedAccounts}
+              onAddAccount={() => openAccountManager()}
+              onSelectAccount={selectRememberedAccount}
             />
           )}
 

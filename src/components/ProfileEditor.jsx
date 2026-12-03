@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import "../TrenchTalk_account_profile.css";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import { uploadProfileImage } from "../Services/cloudinaryService";
@@ -228,6 +227,14 @@ export default function ProfileEditor({
         >
           <span className="ttpe-nav-icon">✳</span>
           Profile Customisation
+        </button>
+        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate?.("profile-settings")}>
+          <span className="ttpe-nav-icon">⚙</span>
+          Settings
+        </button>
+        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate?.("wallet")}>
+          <span className="ttpe-nav-icon">◈</span>
+          Wallet
         </button>
 
         <div className="ttpe-sidebar-divider" />
