@@ -5135,3 +5135,12 @@ button, input, textarea, select { font: inherit; }
   background: var(--ss-panel, #f4f6ee);
   cursor: pointer;
 }
+
+/* Advanced account-synced theme customisation */
+.tt-settings-theme-actions{display:flex;justify-content:flex-end;margin-top:12px;padding-top:12px;border-top:1px solid var(--ss-line)}
+.tt-settings-advanced-heading{display:flex;flex-direction:column;gap:4px;margin:18px 0 4px;padding-top:15px;border-top:1px solid var(--ss-line)}
+.tt-settings-advanced-heading strong{font-size:12px;color:var(--ss-text)}
+.tt-settings-advanced-heading span{font-size:10px;color:var(--ss-muted)}
+.tt-dashboard{background:var(--background)!important}
+.tt-dashboard main,.tt-dashboard .tt-main,.tt-dashboard .tt-content,.tt-dashboard .tt-main-content{background-color:var(--background)}
+.tt-dashboard .tt-card,.tt-dashboard .tt-panel,.tt-dashboard .tt-content-card{background-color:var(--surface)}

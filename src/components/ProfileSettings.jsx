@@ -40,6 +40,7 @@ const DEFAULTS = {
   timeFormat: "24-hour", dateFormat: "DD/MM/YYYY", syncTheme: true,
   applyThemeToProfiles: false, theme: "sage", appIcon: "default", themePreview: false,
   customColours: false, sidebarColor: "#1d3b26", tabColor: "#f4f6ee", tabTextColor: "#203a27",
+  pageBackgroundColor: "#e9eddf", panelBackgroundColor: "#f4f6ee", accentColor: "#c5ff4a", primaryTextColor: "#203a27",
   marketingOptIn: false, ageGroup: "Not specified"
 };
 
@@ -193,6 +194,9 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
           <div className="tt-settings-theme-grid">{[["sage","Sage"],["forest","Forest"],["midnight","Midnight"],["light","Light"],["lime","Lime"],["ocean","Ocean"],["plum","Plum"],["sand","Sand"],["rose","Rose"],["mono","Monochrome"]].map(([id,label]) => <button type="button" key={id} className={`tt-settings-theme theme-${id} ${settings.theme === id ? "selected" : ""}`} onClick={() => update("theme", id)} aria-pressed={settings.theme === id}><span /><strong>{label}</strong>{settings.theme === id && <i>✓</i>}</button>)}</div>
           <div className="tt-settings-theme-preview"><div className={`tt-settings-preview-window theme-${settings.theme}`}><div className="preview-sidebar"><b>TT</b><i /><i /><i /></div><div className="preview-content"><b>TrenchTalk</b><span /><span /><span /></div></div><div><strong>Theme preview</strong><p>{settings.theme.charAt(0).toUpperCase() + settings.theme.slice(1)} theme selected. Your selection is saved to your TrenchTalk account.</p></div></div>
           <SettingRow title="Preview theme" description="Preview your selection before applying it."><Toggle checked={settings.themePreview} onChange={value => update("themePreview", value)} label="Preview theme" /></SettingRow>
+          <div className="tt-settings-theme-actions">
+            <button type="button" className="tt-settings-action is-danger" onClick={() => { setSettings(current => ({ ...current, theme: DEFAULTS.theme, customColours: DEFAULTS.customColours, sidebarColor: DEFAULTS.sidebarColor, tabColor: DEFAULTS.tabColor, tabTextColor: DEFAULTS.tabTextColor, pageBackgroundColor: DEFAULTS.pageBackgroundColor, panelBackgroundColor: DEFAULTS.panelBackgroundColor, accentColor: DEFAULTS.accentColor, primaryTextColor: DEFAULTS.primaryTextColor })); actionMessage("Appearance reset to the default Sage theme."); }}>Reset to default</button>
+          </div>
         </Panel>
         <Panel title="Theme preferences">{toggle("syncTheme", "Sync theme across my devices", "Keep your appearance preference consistent across devices when account sync is available.")}{toggle("applyThemeToProfiles", "Apply theme to other users' profiles", "Use your selected theme when viewing other members' profiles where supported.")}</Panel>
         <Panel title="Interface colours" description="Override the sidebar and navigation tab colours. These choices sync with your account.">
@@ -201,6 +205,11 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
             <SettingRow title="Sidebar colour" description="Choose the background colour of the main navigation sidebar."><input className="tt-settings-color-input" type="color" value={settings.sidebarColor || "#1d3b26"} onChange={e => update("sidebarColor", e.target.value)} aria-label="Sidebar colour" /></SettingRow>
             <SettingRow title="Tab colour" description="Choose the background colour of navigation tabs and active tab surfaces."><input className="tt-settings-color-input" type="color" value={settings.tabColor || "#f4f6ee"} onChange={e => update("tabColor", e.target.value)} aria-label="Tab colour" /></SettingRow>
             <SettingRow title="Tab text colour" description="Choose the text and icon colour used on navigation tabs."><input className="tt-settings-color-input" type="color" value={settings.tabTextColor || "#203a27"} onChange={e => update("tabTextColor", e.target.value)} aria-label="Tab text colour" /></SettingRow>
+            <div className="tt-settings-advanced-heading"><strong>Advanced theme colours</strong><span>Fine-tune the wider interface.</span></div>
+            <SettingRow title="Page background" description="Main application background colour."><input className="tt-settings-color-input" type="color" value={settings.pageBackgroundColor || "#e9eddf"} onChange={e => update("pageBackgroundColor", e.target.value)} aria-label="Page background colour" /></SettingRow>
+            <SettingRow title="Panels and cards" description="Background colour for content panels and cards."><input className="tt-settings-color-input" type="color" value={settings.panelBackgroundColor || "#f4f6ee"} onChange={e => update("panelBackgroundColor", e.target.value)} aria-label="Panel background colour" /></SettingRow>
+            <SettingRow title="Accent colour" description="Highlights, buttons and selected interface elements."><input className="tt-settings-color-input" type="color" value={settings.accentColor || "#c5ff4a"} onChange={e => update("accentColor", e.target.value)} aria-label="Accent colour" /></SettingRow>
+            <SettingRow title="Primary text" description="Main text colour across themed surfaces."><input className="tt-settings-color-input" type="color" value={settings.primaryTextColor || "#203a27"} onChange={e => update("primaryTextColor", e.target.value)} aria-label="Primary text colour" /></SettingRow>
           </>}
         </Panel>
       </>;

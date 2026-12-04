@@ -1169,24 +1169,32 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   useEffect(() => {
     const root = document.documentElement;
     const palettes = {
-      sage: ["#1d3b26", "#f4f6ee", "#203a27"],
-      forest: ["#102719", "#e7eee4", "#183522"],
-      midnight: ["#111827", "#202938", "#f1f5f9"],
-      light: ["#e5e9df", "#ffffff", "#203a27"],
-      lime: ["#263b12", "#f0f6df", "#263b12"],
-      ocean: ["#123b4a", "#e6f2f4", "#153a48"],
-      plum: ["#3b2442", "#f2eaf4", "#3b2442"],
-      sand: ["#59452c", "#f5efe3", "#493b29"],
-      rose: ["#512d3a", "#f7eaf0", "#512d3a"],
-      mono: ["#202020", "#eeeeee", "#202020"]
+      sage: { sidebar:"#1d3b26", tabs:"#f4f6ee", tabText:"#203a27", page:"#e9eddf", panel:"#f4f6ee", accent:"#c5ff4a", text:"#203a27" },
+      forest: { sidebar:"#102719", tabs:"#e7eee4", tabText:"#183522", page:"#dce7d7", panel:"#edf3e9", accent:"#c5ff4a", text:"#183522" },
+      midnight: { sidebar:"#111a14", tabs:"#252d27", tabText:"#f1f5ee", page:"#171d19", panel:"#252d27", accent:"#9fca70", text:"#f1f5ee" },
+      light: { sidebar:"#e5ecdf", tabs:"#ffffff", tabText:"#203a27", page:"#f5f7f1", panel:"#ffffff", accent:"#8eae68", text:"#203a27" },
+      lime: { sidebar:"#263b12", tabs:"#f0f6df", tabText:"#263b12", page:"#eaf3d6", panel:"#f5f9e9", accent:"#9cce36", text:"#263b12" },
+      ocean: { sidebar:"#123b4a", tabs:"#e6f2f4", tabText:"#153a48", page:"#dcebed", panel:"#eff7f7", accent:"#6ba8a2", text:"#153a48" },
+      plum: { sidebar:"#3b2442", tabs:"#f2eaf4", tabText:"#3b2442", page:"#eee5ef", panel:"#f8f2f8", accent:"#987b9d", text:"#3b2442" },
+      sand: { sidebar:"#59452c", tabs:"#f5efe3", tabText:"#493b29", page:"#eee5d4", panel:"#faf6ed", accent:"#c7a875", text:"#493b29" },
+      rose: { sidebar:"#512d3a", tabs:"#f7eaf0", tabText:"#512d3a", page:"#f1e2df", panel:"#fbf3f1", accent:"#c98f83", text:"#512d3a" },
+      mono: { sidebar:"#202020", tabs:"#eeeeee", tabText:"#202020", page:"#e4e5e1", panel:"#f5f5f3", accent:"#737a70", text:"#202020" }
     };
     const prefs = appPreferences || {};
-    const [sidebar, tabs, tabText] = prefs.customColours
-      ? [prefs.sidebarColor || "#1d3b26", prefs.tabColor || "#f4f6ee", prefs.tabTextColor || "#203a27"]
-      : (palettes[prefs.theme] || palettes.sage);
+    const palette = palettes[prefs.theme] || palettes.sage;
+    const sidebar = prefs.customColours ? (prefs.sidebarColor || palette.sidebar) : palette.sidebar;
+    const tabs = prefs.customColours ? (prefs.tabColor || palette.tabs) : palette.tabs;
+    const tabText = prefs.customColours ? (prefs.tabTextColor || palette.tabText) : palette.tabText;
     root.style.setProperty("--tt-user-sidebar", sidebar);
     root.style.setProperty("--tt-user-tabs", tabs);
     root.style.setProperty("--tt-user-tab-text", tabText);
+    root.style.setProperty("--background", prefs.customColours ? (prefs.pageBackgroundColor || palette.page) : palette.page);
+    root.style.setProperty("--body", prefs.customColours ? (prefs.pageBackgroundColor || palette.page) : palette.page);
+    root.style.setProperty("--surface", prefs.customColours ? (prefs.panelBackgroundColor || palette.panel) : palette.panel);
+    root.style.setProperty("--surface-light", prefs.customColours ? (prefs.panelBackgroundColor || palette.panel) : palette.panel);
+    root.style.setProperty("--accent", prefs.customColours ? (prefs.accentColor || palette.accent) : palette.accent);
+    root.style.setProperty("--green", prefs.customColours ? (prefs.accentColor || palette.accent) : palette.accent);
+    root.style.setProperty("--text", prefs.customColours ? (prefs.primaryTextColor || palette.text) : palette.text);
     root.dataset.ttTheme = prefs.theme || "sage";
     root.dataset.ttCustomColours = prefs.customColours ? "true" : "false";
   }, [appPreferences]);
