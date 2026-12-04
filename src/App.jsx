@@ -610,6 +610,7 @@ function App() {
   const [user, setUser] = useState(null);
 
   const [profile, setProfile] = useState(null);
+  const [appPreferences, setAppPreferences] = useState(null);
 
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -1151,6 +1152,44 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   }, []);
 
 
+
+  // Keep account-level appearance preferences live across devices. Firestore is
+  // the source of truth; CSS variables apply them across the whole application.
+  useEffect(() => {
+    if (!user?.uid) {
+      setAppPreferences(null);
+      return;
+    }
+    const preferencesRef = doc(db, "users", user.uid, "preferences", "app");
+    return onSnapshot(preferencesRef, (snapshot) => {
+      setAppPreferences(snapshot.exists() ? snapshot.data() : {});
+    }, (error) => console.error("Appearance preference sync failed:", error));
+  }, [user?.uid]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const palettes = {
+      sage: ["#1d3b26", "#f4f6ee", "#203a27"],
+      forest: ["#102719", "#e7eee4", "#183522"],
+      midnight: ["#111827", "#202938", "#f1f5f9"],
+      light: ["#e5e9df", "#ffffff", "#203a27"],
+      lime: ["#263b12", "#f0f6df", "#263b12"],
+      ocean: ["#123b4a", "#e6f2f4", "#153a48"],
+      plum: ["#3b2442", "#f2eaf4", "#3b2442"],
+      sand: ["#59452c", "#f5efe3", "#493b29"],
+      rose: ["#512d3a", "#f7eaf0", "#512d3a"],
+      mono: ["#202020", "#eeeeee", "#202020"]
+    };
+    const prefs = appPreferences || {};
+    const [sidebar, tabs, tabText] = prefs.customColours
+      ? [prefs.sidebarColor || "#1d3b26", prefs.tabColor || "#f4f6ee", prefs.tabTextColor || "#203a27"]
+      : (palettes[prefs.theme] || palettes.sage);
+    root.style.setProperty("--tt-user-sidebar", sidebar);
+    root.style.setProperty("--tt-user-tabs", tabs);
+    root.style.setProperty("--tt-user-tab-text", tabText);
+    root.dataset.ttTheme = prefs.theme || "sage";
+    root.dataset.ttCustomColours = prefs.customColours ? "true" : "false";
+  }, [appPreferences]);
 
   // Live token services.
 

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
+import { db } from "../firebase.js";
 import "./ProfileSettings.css";
 
 const STORAGE_KEY = "tt-profile-settings-v1";
@@ -37,6 +39,7 @@ const DEFAULTS = {
   startup: false, compactMode: false, language: "English (UK)", timezone: "Europe/London",
   timeFormat: "24-hour", dateFormat: "DD/MM/YYYY", syncTheme: true,
   applyThemeToProfiles: false, theme: "sage", appIcon: "default", themePreview: false,
+  customColours: false, sidebarColor: "#1d3b26", tabColor: "#f4f6ee", tabTextColor: "#203a27",
   marketingOptIn: false, ageGroup: "Not specified"
 };
 
@@ -70,6 +73,7 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
   const [activeSection, setActiveSection] = useState("account-info");
   const [settings, setSettings] = useState(loadSettings);
   const [notice, setNotice] = useState("");
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [showPasswordPanel, setShowPasswordPanel] = useState(false);
   const [showMfaPanel, setShowMfaPanel] = useState(false);
   const [showDevices, setShowDevices] = useState(false);
@@ -78,7 +82,41 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
   const email = user?.email || "No email available";
   const activeItem = useMemo(() => GROUPS.flatMap(group => group.items).find(item => item[0] === activeSection), [activeSection]);
 
-  useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch {} }, [settings]);
+  // Load the signed-in user's preferences from Firestore so they follow the account
+  // between desktop, mobile and other browsers. Local storage is only a fast cache.
+  useEffect(() => {
+    if (!user?.uid) { setSettings(loadSettings()); setSettingsLoaded(true); return; }
+    setSettingsLoaded(false);
+    const ref = doc(db, "users", user.uid, "preferences", "app");
+    const unsubscribe = onSnapshot(ref, (snapshot) => {
+      const remote = snapshot.exists() ? snapshot.data() : {};
+      const merged = { ...DEFAULTS, ...remote };
+      setSettings(merged);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(merged)); } catch {}
+      setSettingsLoaded(true);
+    }, (error) => {
+      console.error("Could not load synced preferences:", error);
+      setSettings(loadSettings());
+      setSettingsLoaded(true);
+      setNotice("Could not sync settings. Using this device's saved preferences.");
+    });
+    return unsubscribe;
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!settingsLoaded || !user?.uid) return;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch {}
+    const ref = doc(db, "users", user.uid, "preferences", "app");
+    const timer = setTimeout(() => {
+      setDoc(ref, { ...settings, updatedAt: serverTimestamp() }, { merge: true })
+        .catch((error) => {
+          console.error("Could not save preferences:", error);
+          setNotice("Settings could not be saved to your account. Check Firestore rules.");
+        });
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [settings, settingsLoaded, user?.uid]);
+
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(""), 3200); return () => clearTimeout(timer); }, [notice]);
 
   function update(key, value) { setSettings(current => ({ ...current, [key]: value })); }
@@ -153,10 +191,18 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
         </Panel>
         <Panel title="Colour themes" description="Select a theme for your TrenchTalk interface.">
           <div className="tt-settings-theme-grid">{[["sage","Sage"],["forest","Forest"],["midnight","Midnight"],["light","Light"],["lime","Lime"],["ocean","Ocean"],["plum","Plum"],["sand","Sand"],["rose","Rose"],["mono","Monochrome"]].map(([id,label]) => <button type="button" key={id} className={`tt-settings-theme theme-${id} ${settings.theme === id ? "selected" : ""}`} onClick={() => update("theme", id)} aria-pressed={settings.theme === id}><span /><strong>{label}</strong>{settings.theme === id && <i>✓</i>}</button>)}</div>
-          <div className="tt-settings-theme-preview"><div className={`tt-settings-preview-window theme-${settings.theme}`}><div className="preview-sidebar"><b>TT</b><i /><i /><i /></div><div className="preview-content"><b>TrenchTalk</b><span /><span /><span /></div></div><div><strong>Theme preview</strong><p>{settings.theme.charAt(0).toUpperCase() + settings.theme.slice(1)} theme selected. Your selection is saved on this device.</p></div></div>
+          <div className="tt-settings-theme-preview"><div className={`tt-settings-preview-window theme-${settings.theme}`}><div className="preview-sidebar"><b>TT</b><i /><i /><i /></div><div className="preview-content"><b>TrenchTalk</b><span /><span /><span /></div></div><div><strong>Theme preview</strong><p>{settings.theme.charAt(0).toUpperCase() + settings.theme.slice(1)} theme selected. Your selection is saved to your TrenchTalk account.</p></div></div>
           <SettingRow title="Preview theme" description="Preview your selection before applying it."><Toggle checked={settings.themePreview} onChange={value => update("themePreview", value)} label="Preview theme" /></SettingRow>
         </Panel>
         <Panel title="Theme preferences">{toggle("syncTheme", "Sync theme across my devices", "Keep your appearance preference consistent across devices when account sync is available.")}{toggle("applyThemeToProfiles", "Apply theme to other users' profiles", "Use your selected theme when viewing other members' profiles where supported.")}</Panel>
+        <Panel title="Interface colours" description="Override the sidebar and navigation tab colours. These choices sync with your account.">
+          {toggle("customColours", "Use custom interface colours", "Turn on separate colours for the sidebar and navigation tabs.")}
+          {settings.customColours && <>
+            <SettingRow title="Sidebar colour" description="Choose the background colour of the main navigation sidebar."><input className="tt-settings-color-input" type="color" value={settings.sidebarColor || "#1d3b26"} onChange={e => update("sidebarColor", e.target.value)} aria-label="Sidebar colour" /></SettingRow>
+            <SettingRow title="Tab colour" description="Choose the background colour of navigation tabs and active tab surfaces."><input className="tt-settings-color-input" type="color" value={settings.tabColor || "#f4f6ee"} onChange={e => update("tabColor", e.target.value)} aria-label="Tab colour" /></SettingRow>
+            <SettingRow title="Tab text colour" description="Choose the text and icon colour used on navigation tabs."><input className="tt-settings-color-input" type="color" value={settings.tabTextColor || "#203a27"} onChange={e => update("tabTextColor", e.target.value)} aria-label="Tab text colour" /></SettingRow>
+          </>}
+        </Panel>
       </>;
       case "accessibility": return <>
         <SectionHeading title="Accessibility" description="Adjust TrenchTalk to make it more comfortable to use." />
