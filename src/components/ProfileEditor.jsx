@@ -233,7 +233,7 @@ export default function ProfileEditor({
           Settings
         </button>
         <button type="button" className="ttpe-nav-item" onClick={() => onNavigate?.("wallet")}>
-          <span className="ttpe-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3.75 6.5A2.75 2.75 0 0 1 6.5 3.75h12A1.75 1.75 0 0 1 20.25 5.5v1.25h.5A2.25 2.25 0 0 1 23 9v9a2.25 2.25 0 0 1-2.25 2.25H6.5A2.75 2.75 0 0 1 3.75 17.5v-11Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/><path d="M3.9 7.25h15.85M16 13h5.75" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/><circle cx="17.1" cy="13" r=".9" fill="currentColor"/></svg></span>
+          <span className="ttpe-nav-icon">◈</span>
           Wallet
         </button>
 
@@ -255,20 +255,12 @@ export default function ProfileEditor({
         </div>
 
         <div className="ttpe-saved-accounts">
-          <div className="ttpe-sidebar-heading">SAVED ACCOUNTS</div>
           {Array.from(new Map(savedAccounts.filter(item => item?.uid && item.uid !== user?.uid).map(item => [item.uid, item])).values()).map(item => (
-            <div className="ttpe-saved-account-row" key={item.uid}>
-              <button type="button" className="ttpe-saved-account-select" onClick={() => onSelectAccount?.(item)}>
-                <span className="ttpe-saved-account-avatar">
-                  {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : (item.displayName || item.email || "T")[0].toUpperCase()}
-                </span>
-                <span className="ttpe-saved-account-copy">
-                  <strong>{item.displayName || item.email}</strong>
-                  <small>{item.email}</small>
-                </span>
-              </button>
-              <button type="button" className="ttpe-saved-account-remove" aria-label={`Remove ${item.email} from saved accounts`} onClick={() => window.dispatchEvent(new CustomEvent("tt-remove-saved-account", { detail: item.uid }))}>×</button>
-            </div>
+            <button type="button" key={item.uid} className={`ttpe-saved-account ${item.uid === user?.uid ? "is-active" : ""}`} onClick={() => onSelectAccount?.(item)}>
+              <span className="ttpe-saved-account-avatar">{item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : (item.displayName || item.email || "T")[0].toUpperCase()}</span>
+              <span className="ttpe-saved-account-copy"><strong>{item.displayName || item.email}</strong><small>@{item.username || item.email?.split("@")[0] || "member"}</small></span>
+              {item.uid !== user?.uid && <span className="ttpe-saved-account-remove" onClick={(event) => { event.stopPropagation(); window.dispatchEvent(new CustomEvent("tt-remove-saved-account", { detail: item.uid })); }}>×</span>}
+            </button>
           ))}
         </div>
         <div className="ttpe-sidebar-actions">

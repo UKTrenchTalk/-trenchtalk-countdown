@@ -5107,3 +5107,160 @@ button, input, textarea, select { font: inherit; }
 .ttpe-placeholder-card { padding: 28px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
 .ttpe-placeholder-card h2 { margin: 0 0 8px; font-family: var(--display); font-size: 21px; }
 .ttpe-placeholder-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+
+
+/* =========================================================
+   PROFILE AVATAR + SAVED ACCOUNT FIX — DEC 2026
+   These selectors match the actual JSX in App.jsx,
+   ProfileEditor.jsx and ProfilePage.jsx.
+   ========================================================= */
+
+/* Keep every profile image clipped to its avatar circle. */
+.tt-dashboard .tt-avatar,
+.ttpe-sidebar-avatar,
+.ttpe-saved-account-avatar,
+.tt-account-saved-avatar {
+  position: relative !important;
+  display: grid !important;
+  place-items: center !important;
+  overflow: hidden !important;
+  flex: 0 0 auto !important;
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 50% !important;
+}
+
+.tt-dashboard .tt-avatar img,
+.ttpe-sidebar-avatar img,
+.ttpe-saved-account-avatar img,
+.tt-account-saved-avatar img {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  max-width: none !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: inherit !important;
+}
+
+/* The profile editor renders .ttpe-saved-account (not
+   .ttpe-saved-account-select). Style the real button. */
+.ttpe-saved-accounts {
+  display: grid !important;
+  gap: 7px !important;
+  min-width: 0 !important;
+  margin-top: 18px !important;
+  padding-top: 15px !important;
+  border-top: 1px solid var(--border, #dce3d5) !important;
+}
+
+.ttpe-saved-account {
+  display: flex !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 62px !important;
+  align-items: center !important;
+  gap: 11px !important;
+  padding: 9px 11px !important;
+  border: 1px solid var(--border, #dce3d5) !important;
+  border-radius: 11px !important;
+  background: rgba(255,255,255,.42) !important;
+  color: var(--text, #263827) !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  box-shadow: none !important;
+}
+
+.ttpe-saved-account:hover {
+  background: rgba(197,255,74,.13) !important;
+  border-color: var(--accent, #b9d85a) !important;
+}
+
+.ttpe-saved-account-avatar {
+  width: 38px !important;
+  height: 38px !important;
+  flex: 0 0 38px !important;
+  background: #d5e2c7 !important;
+  color: #263827 !important;
+}
+
+.ttpe-saved-account-copy {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  text-align: left !important;
+}
+
+.ttpe-saved-account-copy strong,
+.ttpe-saved-account-copy small {
+  display: block !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  text-align: left !important;
+}
+
+.ttpe-saved-account-copy strong { font-size: 13px !important; font-weight: 750 !important; }
+.ttpe-saved-account-copy small { color: var(--muted, #71816d) !important; font-size: 11px !important; }
+
+.ttpe-saved-account-remove {
+  display: grid !important;
+  width: 28px !important;
+  height: 28px !important;
+  flex: 0 0 28px !important;
+  place-items: center !important;
+  margin-left: auto !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: #a34b43 !important;
+  font-size: 20px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+}
+
+.ttpe-saved-account-remove:hover { background: rgba(163,75,67,.1) !important; }
+
+/* Profile-page remembered accounts use a different button class. */
+.ttpe-saved-account-row { min-width: 0 !important; margin: 6px 0 !important; }
+.ttpe-saved-account-select {
+  display: flex !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 9px 10px !important;
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: inherit !important;
+  text-align: left !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  box-shadow: none !important;
+}
+.ttpe-saved-account-select:hover { background: rgba(80,110,65,.08) !important; }
+.ttpe-saved-account-select > span:last-child { display: flex !important; flex: 1 1 auto !important; min-width: 0 !important; flex-direction: column !important; gap: 3px !important; }
+.ttpe-saved-account-select strong,
+.ttpe-saved-account-select small { display: block !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+.ttpe-saved-account-select strong { font-size: 12px !important; }
+.ttpe-saved-account-select small { color: var(--muted, #71816d) !important; font-size: 10px !important; }
+
+/* Remembered accounts in the add/switch modal. */
+.tt-account-saved-avatar {
+  width: 40px !important;
+  height: 40px !important;
+  flex: 0 0 40px !important;
+  background: #c5d4b7 !important;
+}
+
+@media (max-width: 750px) {
+  .ttpe-saved-account { min-height: 58px !important; padding: 8px !important; }
+  .ttpe-saved-account-avatar { width: 36px !important; height: 36px !important; flex-basis: 36px !important; }
+}
