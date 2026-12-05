@@ -5249,3 +5249,90 @@ button, input, textarea, select { font: inherit; }
     margin: 0 !important;
   }
 }
+
+
+/* PROFILE SETTINGS: responsive layout correction (v2)
+   Use unscoped component selectors: the previous override depended on
+   an outer dashboard selector that is not present in this rendered tree. */
+@media (min-width: 751px) and (max-width: 1100px) {
+  .ttpe-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 18px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    padding: 18px 16px 42px !important;
+    margin: 0 !important;
+  }
+  .ttpe-layout > .ttpe-sidebar {
+    position: static !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    gap: 8px !important;
+    padding: 0 !important;
+  }
+  .ttpe-layout > .ttpe-sidebar > .ttpe-sidebar-heading:first-child {
+    flex: 0 0 100% !important;
+    margin: 0 0 2px !important;
+  }
+  .ttpe-layout > .ttpe-sidebar > .ttpe-nav-item {
+    flex: 1 1 145px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    min-height: 43px !important;
+    justify-content: flex-start !important;
+    padding: 9px 11px !important;
+    white-space: nowrap !important;
+  }
+  .ttpe-layout .ttpe-sidebar-divider { display: none !important; }
+  .ttpe-layout .ttpe-sidebar-account { flex: 1 1 220px !important; min-width: 0 !important; margin: 5px 0 0 !important; }
+  .ttpe-layout .ttpe-saved-accounts {
+    flex: 1 1 260px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 5px 0 0 !important;
+    padding: 10px 0 0 !important;
+    border-top: 1px solid var(--border) !important;
+  }
+  .ttpe-layout .ttpe-saved-account-row { display: flex !important; width: 100% !important; min-width: 0 !important; margin: 0 0 6px !important; }
+  .ttpe-layout .ttpe-saved-account-select {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex: 1 1 auto !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 10px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 48px !important;
+    padding: 7px 10px !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
+    background: var(--surface) !important;
+    color: var(--text) !important;
+    font: inherit !important;
+    text-align: left !important;
+    cursor: pointer !important;
+  }
+  .ttpe-layout .ttpe-saved-account-avatar { flex: 0 0 34px !important; width: 34px !important; height: 34px !important; overflow: hidden !important; border-radius: 50% !important; }
+  .ttpe-layout .ttpe-saved-account-avatar img { display: block !important; width: 100% !important; height: 100% !important; object-fit: cover !important; }
+  .ttpe-layout .ttpe-saved-account-select > span:last-child { display: flex !important; flex: 1 1 auto !important; flex-direction: column !important; min-width: 0 !important; overflow: hidden !important; text-align: left !important; }
+  .ttpe-layout .ttpe-saved-account-select strong,
+  .ttpe-layout .ttpe-saved-account-select small { display: block !important; max-width: 100% !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; text-align: left !important; }
+  .ttpe-layout .ttpe-sidebar-actions { flex: 1 1 220px !important; min-width: 0 !important; display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; gap: 7px !important; margin: 5px 0 0 !important; }
+  .ttpe-layout .ttpe-sidebar-actions button { flex: 1 1 145px !important; width: auto !important; min-width: 0 !important; }
+  .ttpe-layout > .ttpe-main { display: block !important; width: 100% !important; max-width: 100% !important; min-width: 0 !important; margin: 0 !important; }
+}
