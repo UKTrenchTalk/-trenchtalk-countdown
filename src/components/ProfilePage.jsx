@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Icon from "./Icon.jsx";
 
 function ProfileCard({ profile, displayName, username, relationshipStats = {} }) {
   const accent = profile?.accentColor || "#b9d85a";
@@ -52,7 +53,7 @@ export default function ProfilePage({
     return (
       <main className="tt-public-view">
         <div className="tt-public-view-heading">
-          <button type="button" className="tt-public-back" onClick={() => onNavigate("explore")}>← Back to Explore</button>
+          <button type="button" className="tt-public-back" onClick={() => onNavigate("explore")}><Icon name="back" size={16} /> Back to Explore</button>
           <span className="tt-eyebrow">PUBLIC PROFILE</span>
         </div>
         <ProfileCard profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} />
@@ -82,10 +83,10 @@ export default function ProfilePage({
     <div className="ttpe-layout">
       <aside className="ttpe-sidebar">
         <div className="ttpe-sidebar-heading">USER SETTINGS</div>
-        <button type="button" className="ttpe-nav-item active" onClick={() => onNavigate("profile")}><span className="ttpe-nav-icon">◉</span>My Profile</button>
-        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile-customisation")}><span className="ttpe-nav-icon">✳</span>Profile Customisation</button>
-        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile-settings")}><span className="ttpe-nav-icon">⚙</span>Settings</button>
-        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("wallet")}><span className="ttpe-nav-icon">◈</span>Wallet</button>
+        <button type="button" className="ttpe-nav-item active" onClick={() => onNavigate("profile")}><span className="ttpe-nav-icon"><Icon name="user" size={18} /></span>My Profile</button>
+        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile-customisation")}><span className="ttpe-nav-icon"><Icon name="sparkle" size={18} /></span>Profile Customisation</button>
+        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile-settings")}><span className="ttpe-nav-icon"><Icon name="settings" size={18} /></span>Settings</button>
+        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("wallet")}><span className="ttpe-nav-icon"><Icon name="wallet" size={18} /></span>Wallet</button>
         <div className="ttpe-sidebar-divider" />
         <div className="ttpe-sidebar-account"><div className="ttpe-sidebar-avatar">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : displayName[0]?.toUpperCase()}</div><div className="ttpe-sidebar-account-info"><strong>{displayName}</strong><span>@{username}</span></div></div>
         <div className="ttpe-saved-accounts">
@@ -100,7 +101,7 @@ export default function ProfilePage({
           ))}
         </div>
         <div className="ttpe-sidebar-actions">
-          <button type="button" className="ttpe-add-account" onClick={() => onAddAccount?.()}><span>+</span><span className="ttpe-add-account-label">Add another account</span></button>
+          <button type="button" className="ttpe-add-account" onClick={() => onAddAccount?.()}><span><Icon name="plus" size={16} /></span><span className="ttpe-add-account-label">Add another account</span></button>
           <button type="button" className="ttpe-logout-button" onClick={onLogout}>Log out</button>
         </div>
       </aside>
@@ -122,6 +123,10 @@ export default function ProfilePage({
           <div className="tt-public-profile-tabs" role="tablist" aria-label="Profile content">{["Posts", "Reposts", "Communities", "Friends"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
           {activeTab === "Friends" ? (friends.length ? <div className="tt-profile-friends-grid">{friends.map(friend => <article className="tt-profile-friend-card" key={friend.uid}><div className="tt-profile-friend-avatar">{friend.avatarUrl ? <img src={friend.avatarUrl} alt="" /> : (friend.displayName || friend.username || "T")[0].toUpperCase()}</div><div><strong>{friend.displayName || friend.username || "TrenchTalk member"}</strong><span>{friend.username ? `@${friend.username}` : "Friend"}</span></div></article>)}</div> : <div className="tt-profile-empty"><span>♧</span><h2>No friends yet</h2><p>When you accept friend requests, your friends will appear here.</p></div>) : <div className="tt-profile-empty"><span>{activeTab === "Communities" ? "◈" : "▤"}</span><h2>No {activeTab.toLowerCase()} yet</h2><p>{activeTab === "Communities" ? "Communities this member joins will appear here." : "When you share something on TrenchTalk, it will appear here."}</p><button type="button" onClick={() => onNavigate("explore")}>Explore TrenchTalk</button></div>}
         </section>
+        <div className="ttpe-mobile-actions">
+          <button type="button" className="ttpe-add-account" onClick={() => onAddAccount?.()}><Icon name="plus" size={16} /> Add another account</button>
+          <button type="button" className="ttpe-logout-button" onClick={onLogout}><Icon name="logout" size={16} /> Log out</button>
+        </div>
       </main>
     </div>
   );

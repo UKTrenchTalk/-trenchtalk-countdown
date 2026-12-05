@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import { uploadProfileImage } from "../Services/cloudinaryService";
+import Icon from "./Icon.jsx";
 
 const DEFAULT_ACCENT = "#b9d85a";
 
@@ -216,7 +217,7 @@ export default function ProfileEditor({
           className="ttpe-nav-item"
           onClick={() => onNavigate?.("profile")}
         >
-          <span className="ttpe-nav-icon">◉</span>
+          <span className="ttpe-nav-icon"><Icon name="user" size={18} /></span>
           My Profile
         </button>
 
@@ -225,15 +226,15 @@ export default function ProfileEditor({
           className="ttpe-nav-item active"
           onClick={() => onNavigate?.("profile-customisation")}
         >
-          <span className="ttpe-nav-icon">✳</span>
+          <span className="ttpe-nav-icon"><Icon name="sparkle" size={18} /></span>
           Profile Customisation
         </button>
         <button type="button" className="ttpe-nav-item" onClick={() => onNavigate?.("profile-settings")}>
-          <span className="ttpe-nav-icon">⚙</span>
+          <span className="ttpe-nav-icon"><Icon name="settings" size={18} /></span>
           Settings
         </button>
         <button type="button" className="ttpe-nav-item" onClick={() => onNavigate?.("wallet")}>
-          <span className="ttpe-nav-icon">◈</span>
+          <span className="ttpe-nav-icon"><Icon name="wallet" size={18} /></span>
           Wallet
         </button>
 
@@ -269,7 +270,7 @@ export default function ProfileEditor({
             className="ttpe-add-account"
             onClick={() => onAddAccount?.()}
           >
-            <span>+</span>
+            <span><Icon name="plus" size={16} /></span>
             <span className="ttpe-add-account-label">
               Add another account
             </span>
@@ -395,7 +396,8 @@ export default function ProfileEditor({
 
           <section className="ttpe-settings-group">
 
-            <div className="ttpe-section-heading">
+            <div className="ttpe-section-heading has-icon">
+              <span className="ttpe-section-icon"><Icon name="user" size={18} /></span>
               <div>
                 <h2>Identity</h2>
                 <p>Your public name and account details.</p>
@@ -457,7 +459,8 @@ export default function ProfileEditor({
 
           <section className="ttpe-settings-group">
 
-            <div className="ttpe-section-heading">
+            <div className="ttpe-section-heading has-icon">
+              <span className="ttpe-section-icon"><Icon name="sparkle" size={18} /></span>
               <div>
                 <h2>Profile artwork</h2>
                 <p>Upload and position your profile images.</p>
@@ -546,7 +549,8 @@ export default function ProfileEditor({
 
           <section className="ttpe-settings-group">
 
-            <div className="ttpe-section-heading">
+            <div className="ttpe-section-heading has-icon">
+              <span className="ttpe-section-icon"><Icon name="settings" size={18} /></span>
               <div>
                 <h2>Appearance</h2>
                 <p>Fine-tune your profile's visual identity.</p>
@@ -633,7 +637,8 @@ export default function ProfileEditor({
 
           <section className="ttpe-settings-group">
 
-            <div className="ttpe-section-heading">
+            <div className="ttpe-section-heading has-icon">
+              <span className="ttpe-section-icon"><Icon name="pen" size={18} /></span>
               <div>
                 <h2>Decorations & links</h2>
                 <p>Add a little personality to your profile.</p>
@@ -730,6 +735,10 @@ export default function ProfileEditor({
           </div>
 
         </form>
+              <div className="ttpe-mobile-actions">
+          <button type="button" className="ttpe-add-account" onClick={() => onAddAccount?.()}><Icon name="plus" size={16} /> Add another account</button>
+          <button type="button" className="ttpe-logout-button" onClick={onLogout}><Icon name="logout" size={16} /> Log out</button>
+        </div>
       </main>
     </div>
   );
