@@ -5221,4 +5221,34 @@ button, input, textarea, select { font: inherit; }
   .ttpe-saved-account-select {
     min-height: 54px;
   }
+
+
+/* FIX: SIDEBAR PROFILE AVATAR DIMENSIONS */
+
+.tt-profile-button .tt-avatar {
+  width: 52px !important;
+  height: 52px !important;
+  min-width: 52px !important;
+  min-height: 52px !important;
+  max-width: 52px !important;
+  max-height: 52px !important;
+  flex: 0 0 52px !important;
+  aspect-ratio: 1 / 1 !important;
+  overflow: hidden !important;
+  border-radius: 50% !important;
+}
+
+.tt-profile-button .tt-avatar img {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: 50% !important;
+}
+
+
+
 }
