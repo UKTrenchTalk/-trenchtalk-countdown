@@ -49,7 +49,7 @@ const navigation = [
 const mobileTabs = [
   { id: "home", icon: "home", label: "Home" },
   { id: "explore", icon: "search", label: "Explore" },
-  { id: "create", icon: "plus", label: "Create" },
+  { id: "communities", icon: "users", label: "Groups" },
   { id: "notifications", icon: "bell", label: "Alerts" },
   { id: "messages", icon: "mail", label: "Messages" },
 ];
@@ -2600,6 +2600,13 @@ useEffect(() => {
         </div>
 
       </main>
+
+      {/* Phone floating compose button (X-style) */}
+      {["home", "explore", "communities", "notifications", "profile"].includes(activePage) && (
+        <button type="button" className="tt-fab" aria-label="Create a post" onClick={() => { setMobileSidebarOpen(false); navigate("create"); }}>
+          <Icon name="plus" size={26} stroke={2.4} />
+        </button>
+      )}
 
       {/* Phone bottom tab bar */}
       <nav className="tt-tabbar" aria-label="Primary">

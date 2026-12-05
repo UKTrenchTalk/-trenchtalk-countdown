@@ -187,7 +187,8 @@ body {
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
-.tt-dashboard :focus-visible { outline: 2px solid var(--tt-focus); outline-offset: 2px; }
+.tt-dashboard :focus-visible { outline: 2px solid color-mix(in srgb, var(--tt-text) 45%, transparent); outline-offset: 2px; }
+.tt-dashboard :is(input, textarea, select):focus-visible { outline: none; }
 .tt-icon { display: block; flex: 0 0 auto; }
 
 .tt-loading {
@@ -1305,8 +1306,6 @@ button:disabled { cursor: not-allowed; }
   .tt-public-profile-content, .ttpe-preview-content { padding: 0 16px 16px; gap: 10px; }
   .tt-public-profile-avatar, .ttpe-avatar { width: 88px; height: 88px; margin-top: -44px; font-size: 32px; }
   .tt-public-profile-identity h2, .ttpe-preview-identity h2 { font-size: 23px; }
-  .tt-profile-stats { gap: 6px; }
-  .tt-profile-stat { flex: 1 1 calc(50% - 6px); justify-content: center; }
   .ttpe-settings-group { padding: 16px; }
   .ttpe-save-row { bottom: calc(var(--tt-tabbar-h) + 10px + env(safe-area-inset-bottom)); flex-direction: column; align-items: stretch; text-align: center; }
   .ttpe-save-button { min-height: 46px; }
@@ -1408,10 +1407,12 @@ button:disabled { cursor: not-allowed; }
 .tt-public-profile-avatar, .ttpe-avatar { box-shadow: 0 6px 18px -6px rgb(0 0 0 / .35); }
 .tt-public-profile-identity h2 { font-size: clamp(22px, 3vw, 30px); }
 .tt-public-profile-badge { margin-top: 12px; }
-.tt-profile-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.tt-profile-stat { flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; text-align: center; border: 1px solid color-mix(in srgb, var(--profile-border, var(--tt-border)) 70%, transparent); background: var(--tt-hover); }
-.tt-profile-stat strong { font-size: 19px; line-height: 1.1; }
-.tt-profile-stat span { font-size: 11.5px; letter-spacing: .3px; text-transform: uppercase; }
+.tt-profile-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding-top: 14px; }
+.tt-profile-stat { display: inline-flex; flex-direction: row; align-items: baseline; gap: 5px; padding: 2px 0; border: 0; border-radius: 6px; background: none; text-align: left; }
+.tt-profile-stat strong { font-family: var(--tt-font); font-size: 15px; font-weight: 800; line-height: 1.2; color: var(--tt-text); }
+.tt-profile-stat span { font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--tt-text-muted); }
+button.tt-profile-stat, a.tt-profile-stat { cursor: pointer; }
+button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoration: underline; }
 .tt-profile-links a { transition: transform .12s ease, background-color .12s ease; }
 .tt-profile-links a:hover { transform: translateY(-1px); }
 
@@ -1438,12 +1439,6 @@ button:disabled { cursor: not-allowed; }
 
 @media (max-width: 750px) {
   .tt-public-profile-card .tt-public-profile-banner { min-height: 120px; }
-  .tt-profile-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .tt-profile-stat { padding: 8px 2px; }
-  .tt-profile-stats, .tt-public-profile-badge { width: 100%; }
-  .tt-public-profile-badge { width: auto; }
-  .tt-profile-stat strong { font-size: 16px; }
-  .tt-profile-stat span { font-size: 10px; letter-spacing: 0; }
   .tt-public-profile-content, .ttpe-preview-content { flex-direction: column; align-items: flex-start; }
   .tt-public-profile-identity, .ttpe-preview-identity { flex-basis: auto; width: 100%; padding-top: 0; }
   .tt-profile-page-heading { flex-wrap: wrap; }
@@ -1456,3 +1451,123 @@ button:disabled { cursor: not-allowed; }
   .ttpe-banner-button, .ttpe-avatar-button { min-height: 40px; }
   .ttpe-mobile-actions { padding-bottom: calc(var(--tt-tabbar-h) + 16px); }
 }
+
+/* =====================================================================
+   MOBILE APP PASS — X / Discord feel (≤750px). Kept last so it wins.
+   ===================================================================== */
+.tt-fab { display: none; }
+@media (max-width: 750px) {
+  :root { --tt-topbar-h: 54px; --tt-tabbar-h: 58px; }
+  body { -webkit-tap-highlight-color: transparent; }
+
+  /* top app bar: hairline, blurred, compact */
+  .tt-dashboard .tt-mobile-top-actions { border-bottom: .5px solid var(--tt-border-strong); background: color-mix(in srgb, var(--tt-bg) 78%, transparent); }
+  .tt-mobile-avatar .tt-avatar { width: 32px; height: 32px; flex-basis: 32px; }
+  .tt-mobile-brand .tt-brand-name { font-size: 15.5px; letter-spacing: .8px; }
+
+  /* bottom tab bar: surface colour, pill active indicator, labels */
+  .tt-dashboard .tt-tabbar {
+    background: color-mix(in srgb, var(--tt-surface) 92%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(16px); backdrop-filter: saturate(1.4) blur(16px);
+    border-top: .5px solid var(--tt-border-strong); box-shadow: none;
+  }
+  .tt-tabbar-item { gap: 2px; color: var(--tt-text-faint); font-size: 10.5px; font-weight: 600; }
+  .tt-tabbar-item.active { color: var(--tt-text); font-weight: 800; }
+  .tt-tabbar-icon { width: 54px; height: 30px; border-radius: 999px; transition: background-color .18s ease, transform .12s ease; }
+  .tt-tabbar-item.active .tt-tabbar-icon { background: var(--tt-accent-soft); color: var(--tt-primary); }
+  :root[data-tt-theme="midnight"] .tt-tabbar-item.active .tt-tabbar-icon { color: var(--tt-accent); }
+  .tt-tabbar-item.active .tt-tabbar-icon::after { display: none; }
+  .tt-tabbar .tt-nav-badge { top: -3px; right: 6px; box-shadow: 0 0 0 2px var(--tt-surface); }
+
+  /* floating compose button */
+  .tt-fab {
+    position: fixed; z-index: 44; display: grid; place-items: center;
+    right: max(16px, env(safe-area-inset-right)); bottom: calc(var(--tt-tabbar-h) + 16px + env(safe-area-inset-bottom));
+    width: 56px; height: 56px; padding: 0; border: 0; border-radius: 18px;
+    background: var(--tt-accent); color: var(--tt-accent-ink);
+    box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--tt-accent) 75%, #000), 0 2px 6px rgb(0 0 0 / .18);
+    transition: transform .15s ease;
+  }
+  .tt-fab:active { transform: scale(.92); }
+  :root[data-tt-theme="light"] .tt-fab, :root[data-tt-theme="mono"] .tt-fab { background: var(--tt-primary); color: var(--tt-primary-ink); }
+  :root.tt-dm-chat-open .tt-fab { display: none; }
+
+  /* edge-to-edge feed like X: full-bleed rows with hairline dividers */
+  .tt-dashboard .tt-page:has(.tt-feed) { padding-left: 0; padding-right: 0; padding-top: 0; }
+  .tt-dashboard .tt-feed { gap: 0; }
+  .tt-dashboard .tt-feed > .tt-feed-tabs {
+    top: calc(var(--tt-topbar-h) + env(safe-area-inset-top)); margin: 0; padding: 0; border-radius: 0;
+    background: color-mix(in srgb, var(--tt-bg) 80%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    border-bottom: .5px solid var(--tt-border-strong); box-shadow: none;
+  }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button { position: relative; min-height: 48px; border-radius: 0; background: transparent !important; box-shadow: none !important; color: var(--tt-text-muted); font-weight: 600; }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button.selected, .tt-dashboard .tt-feed > .tt-feed-tabs button[aria-selected="true"] { color: var(--tt-text); font-weight: 800; }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button.selected::after, .tt-dashboard .tt-feed > .tt-feed-tabs button[aria-selected="true"]::after {
+    content: ""; position: absolute; left: 50%; bottom: 0; width: 56px; height: 4px; margin-left: -28px; border-radius: 4px 4px 0 0; background: var(--tt-primary);
+  }
+  :root[data-tt-theme="midnight"] .tt-dashboard .tt-feed > .tt-feed-tabs button[aria-selected="true"]::after, :root[data-tt-theme="midnight"] .tt-dashboard .tt-feed > .tt-feed-tabs button.selected::after { background: var(--tt-accent); }
+  .tt-dashboard .tt-feed .tt-composer, .tt-dashboard .tt-feed .tt-empty-feed {
+    border-radius: 0; border-width: 0 0 .5px; border-color: var(--tt-border-strong); box-shadow: none; margin: 0;
+  }
+  .tt-dashboard .tt-feed .tt-composer { padding: 14px 16px 12px; background: var(--tt-bg); }
+  .tt-dashboard .tt-feed .tt-empty-feed { background: transparent; padding: 48px 24px; }
+  .tt-discovery-posts { gap: 0; margin: 0 calc(-1 * max(12px, env(safe-area-inset-left))); }
+  .tt-discovery-post { border-radius: 0; border-width: 0 0 .5px; box-shadow: none; padding: 14px 16px; }
+  .tt-notification-card { border-radius: 0; border-width: 0 0 .5px; box-shadow: none; margin: 0 calc(-1 * max(12px, env(safe-area-inset-left))); padding: 14px 16px; }
+
+  /* page headings tighter, like native titles */
+  .tt-page-heading .tt-eyebrow, .tt-profile-page-heading .tt-eyebrow, .ttpe-header .ttpe-eyebrow { display: none; }
+  .tt-page-heading h1, .tt-profile-page-heading h1, .ttpe-header h1 { font-size: 24px; }
+  .tt-page-heading p, .tt-profile-page-heading p, .ttpe-header p { font-size: 13.5px; }
+
+  /* profile: full-bleed card, avatar overlapping banner, compact Edit pill */
+  .tt-profile-page-heading { flex-wrap: nowrap; align-items: center; }
+  .tt-profile-page-heading p { display: none; }
+  .tt-profile-page-heading .ttpe-save-button { width: auto; min-height: 36px; padding: 0 16px; font-size: 13.5px; background: transparent; color: var(--tt-text); box-shadow: inset 0 0 0 1px var(--tt-border-strong); }
+  .tt-profile-page > .tt-public-profile-card, .tt-public-view > .tt-public-profile-card { margin: 0 calc(-1 * max(12px, env(safe-area-inset-left))); border-radius: 0; border-width: .5px 0; box-shadow: none; }
+  .tt-public-profile-card .tt-public-profile-banner { min-height: 0; height: 128px !important; }
+  .tt-public-profile-content { padding: 0 16px 16px; gap: 8px; }
+  .tt-public-profile-avatar { width: 84px; height: 84px; margin-top: -42px; border-width: 4px; font-size: 30px; }
+  .tt-public-profile-badge { position: absolute; top: 12px; right: 16px; margin: 0; }
+  .tt-profile-stats { padding-top: 10px; gap: 4px 16px; }
+  .tt-public-profile-tabs { position: sticky; top: calc(var(--tt-topbar-h) + env(safe-area-inset-top)); z-index: 5; }
+  .ttpe-sidebar { margin: 0 calc(-1 * max(12px, env(safe-area-inset-left))); border-radius: 0; border-width: 0 0 .5px; box-shadow: none; padding: 6px 12px; background: var(--tt-bg); }
+
+  .tt-friend-request-copy { flex: 1 1 calc(100% - 60px); min-width: 0; }
+  .tt-friend-request-row > button { flex: 1 1 40%; }
+  .tt-profile-page > .tt-friend-requests { margin: 0 calc(-1 * max(12px, env(safe-area-inset-left))); border-radius: 0; border-width: 0 0 .5px; box-shadow: none; background: transparent; }
+  .tt-profile-page > .tt-friend-requests .tt-friend-request-row { background: var(--tt-surface); }
+  .tt-composer textarea { resize: none; }
+  /* settings + messages: consistent native list rows */
+  .tt-settings-nav-item, .ttdm-contact { min-height: 56px; }
+}
+@media (max-width: 380px) {
+  .tt-tabbar-icon { width: 46px; }
+  .tt-tabbar-item { font-size: 10px; }
+  .tt-mobile-brand .tt-brand-name { font-size: 14px; }
+  .tt-public-profile-identity h2 { font-size: 21px; }
+  .tt-profile-stat strong, .tt-profile-stat span { font-size: 13.5px; }
+  .tt-fab { width: 52px; height: 52px; border-radius: 16px; }
+}
+
+/* =====================================================================
+   TEXT FIELDS — calm, filled, no green boxes. Hairline neutral border,
+   focus = slightly lifted background + faint neutral ring (still visible
+   for keyboard users).
+   ===================================================================== */
+:root { --tt-field-bg: color-mix(in srgb, var(--tt-text) 5%, var(--tt-surface)); --tt-field-bg-focus: color-mix(in srgb, var(--tt-text) 8%, var(--tt-surface)); --tt-field-line: color-mix(in srgb, var(--tt-text) 9%, transparent); --tt-field-ring: 0 0 0 3px color-mix(in srgb, var(--tt-text) 10%, transparent); }
+.ttpe-field input:not([type="color"]):not([type="range"]), .ttpe-field textarea, .ttpe-field select,
+.tt-account-login-form input, .ttdm-edit-box input {
+  border: 1px solid var(--tt-field-line); background: var(--tt-field-bg); outline: none; box-shadow: none;
+}
+.tt-search, .ttdm-search, .ttdm-composer { border-color: var(--tt-field-line); background: var(--tt-field-bg); }
+.ttpe-field input:focus, .ttpe-field textarea:focus, .ttpe-field select:focus,
+.tt-account-login-form input:focus, .ttdm-edit-box input:focus,
+.tt-search:focus-within, .ttdm-search:focus-within, .ttdm-composer:focus-within {
+  border-color: var(--tt-field-line); background: var(--tt-field-bg-focus); box-shadow: var(--tt-field-ring);
+}
+.tt-composer { border-color: var(--tt-border); }
+.tt-composer:focus-within { border-color: var(--tt-border); box-shadow: var(--tt-shadow); }
+.tt-composer textarea, .tt-composer textarea:focus, .ttdm-composer textarea, .ttdm-composer textarea:focus,
+.tt-search input, .ttdm-search input { border: 0; outline: none; box-shadow: none; background: transparent; }
+@media (max-width: 750px) { .tt-dashboard .tt-feed .tt-composer:focus-within { box-shadow: none; } }
