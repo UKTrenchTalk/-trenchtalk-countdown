@@ -1,0 +1,482 @@
+// TrenchTalk wallet: connect Phantom / Solflare / Backpack, see balances, send.
+// Non-custodial: the user's own wallet signs everything. We never ask for or
+// store private keys or seed phrases, and nothing is written to Firestore.
+import "./polyfills.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConnectionProvider, WalletProvider, useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { WalletReadyState } from "@solana/wallet-adapter-base";
+import Icon from "../components/Icon.jsx";
+import {
+  RPC_URL, USING_PUBLIC_RPC, LAMPORTS_PER_SOL, parseAddress, shortAddress, toBaseUnits, fromBaseUnits,
+  loadPortfolio, loadActivity, buildTransfer, estimateSolFee, clearPriceCache,
+  solscanTx, solscanAccount, solscanToken
+} from "./solanaService.js";
+import "./Wallet.css";
+
+const KNOWN_WALLETS = [
+  {
+    name: "Phantom", colour: "#ab9ff2", install: "https://phantom.app/download",
+    deepLink: (url) => `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(window.location.origin)}`
+  },
+  {
+    name: "Solflare", colour: "#fc7227", install: "https://solflare.com/download",
+    deepLink: (url) => `https://solflare.com/ul/v1/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(window.location.origin)}`
+  },
+  { name: "Backpack", colour: "#e33e3f", install: "https://backpack.app/download", deepLink: null }
+];
+
+const isPhone = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const usd = (value) => {
+  const number = Number(value) || 0;
+  if (number > 0 && number < 0.01) return "<$0.01";
+  return number.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+};
+const amountText = (value, max = 6) => {
+  const number = Number(value) || 0;
+  if (number === 0) return "0";
+  if (number < 0.000001) return "<0.000001";
+  return number.toLocaleString(undefined, { maximumFractionDigits: number >= 1000 ? 2 : max });
+};
+const timeAgo = (ms) => {
+  if (!ms) return "Pending";
+  const seconds = Math.max(1, Math.round((Date.now() - ms) / 1000));
+  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)}h ago`;
+  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
+const friendlyError = (error) => {
+  const text = String(error?.message || error || "");
+  if (/reject|denied|cancel|declined/i.test(text)) return "You cancelled it in your wallet.";
+  if (/429|Too many requests/i.test(text)) return "The Solana network is busy (rate limited). Try again in a moment.";
+  if (/403|forbidden/i.test(text)) return "The Solana RPC refused the request. Add your own RPC URL (see setup).";
+  if (/insufficient|0x1\b/i.test(text)) return "Not enough balance to cover this and the network fee.";
+  if (/blockhash|expired/i.test(text)) return "The transaction expired before it was confirmed. Nothing was sent; try again.";
+  return text.slice(0, 180) || "Something went wrong.";
+};
+
+function TokenLogo({ asset, size = 40 }) {
+  const [broken, setBroken] = useState(false);
+  if (asset?.logo && !broken) {
+    return <img className="tt-wallet-logo" src={asset.logo} alt="" width={size} height={size} loading="lazy" onError={() => setBroken(true)} style={{ width: size, height: size }} />;
+  }
+  return <span className="tt-wallet-logo is-fallback" style={{ width: size, height: size }}>{(asset?.symbol || "?").slice(0, 3)}</span>;
+}
+
+function WalletBadge({ wallet, known, size = 40 }) {
+  const icon = wallet?.adapter?.icon;
+  if (icon) return <img className="tt-wallet-brand" src={icon} alt="" style={{ width: size, height: size }} />;
+  return <span className="tt-wallet-brand is-fallback" style={{ width: size, height: size, background: known?.colour }}>{(known?.name || wallet?.adapter?.name || "?")[0]}</span>;
+}
+
+function Sheet({ title, onClose, children, labelledBy }) {
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="tt-wallet-sheet-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="tt-wallet-sheet" role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+        <header className="tt-wallet-sheet-head">
+          <h2 id={labelledBy}>{title}</h2>
+          <button type="button" className="tt-wallet-icon-button" onClick={onClose} aria-label="Close"><Icon name="close" size={20} /></button>
+        </header>
+        <div className="tt-wallet-sheet-body">{children}</div>
+      </section>
+    </div>
+  );
+}
+
+/* ---------------------------------- Connect --------------------------------- */
+
+function ConnectSheet({ onClose }) {
+  const { wallets, select } = useWallet();
+  const phone = isPhone();
+  const detected = wallets.filter(item => item.readyState === WalletReadyState.Installed || item.readyState === WalletReadyState.Loadable);
+  const rows = [
+    ...KNOWN_WALLETS.map(known => ({ known, wallet: detected.find(item => item.adapter.name.toLowerCase().startsWith(known.name.toLowerCase())) })),
+    ...detected
+      .filter(item => !KNOWN_WALLETS.some(known => item.adapter.name.toLowerCase().startsWith(known.name.toLowerCase())))
+      .map(wallet => ({ known: null, wallet }))
+  ];
+  const pageUrl = typeof window !== "undefined" ? window.location.href : "";
+
+  return (
+    <Sheet title="Connect a wallet" onClose={onClose} labelledBy="tt-wallet-connect-title">
+      <p className="tt-wallet-muted">Pick your Solana wallet. You'll approve the connection in the wallet itself.</p>
+      <div className="tt-wallet-picker">
+        {rows.map(({ known, wallet }) => {
+          const name = known?.name || wallet.adapter.name;
+          if (wallet) {
+            return (
+              <button key={name} type="button" className="tt-wallet-pick" onClick={() => { select(wallet.adapter.name); onClose(); }}>
+                <WalletBadge wallet={wallet} known={known} />
+                <span className="tt-wallet-pick-text"><strong>{name}</strong><small>Detected</small></span>
+                <Icon name="chevron" size={18} />
+              </button>
+            );
+          }
+          const link = phone && known?.deepLink ? known.deepLink(pageUrl) : known?.install;
+          return (
+            <a key={name} className="tt-wallet-pick is-missing" href={link} target={phone && known?.deepLink ? "_self" : "_blank"} rel="noreferrer">
+              <WalletBadge known={known} />
+              <span className="tt-wallet-pick-text">
+                <strong>{name}</strong>
+                <small>{phone && known?.deepLink ? `Open TrenchTalk in the ${name} app` : phone ? "Get the app" : "Not installed. Get the extension"}</small>
+              </span>
+              <Icon name="chevron" size={18} />
+            </a>
+          );
+        })}
+      </div>
+      {phone && !detected.length && (
+        <p className="tt-wallet-note">On a phone browser, wallets can't connect directly. Opening in Phantom or Solflare loads TrenchTalk inside the wallet's own browser, where it connects in one tap.</p>
+      )}
+      <p className="tt-wallet-note"><Icon name="check" size={14} /> TrenchTalk never sees your private key or seed phrase and will never ask for it.</p>
+    </Sheet>
+  );
+}
+
+/* ----------------------------------- Send ----------------------------------- */
+
+function SendSheet({ assets, initialMint, onClose, onSent }) {
+  const { connection } = useConnection();
+  const { publicKey, sendTransaction } = useWallet();
+  const [mint, setMint] = useState(initialMint || assets[0]?.mint);
+  const [recipient, setRecipient] = useState("");
+  const [amount, setAmount] = useState("");
+  const [solFee, setSolFee] = useState(null);
+  const [step, setStep] = useState("form"); // form | review | pending | done | failed
+  const [review, setReview] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [signature, setSignature] = useState("");
+  const asset = assets.find(item => item.mint === mint) || assets[0];
+  const sol = assets.find(item => item.isSol);
+
+  useEffect(() => {
+    let live = true;
+    estimateSolFee(connection, publicKey).then(fee => { if (live) setSolFee(fee); }).catch(() => { if (live) setSolFee(10000); });
+    return () => { live = false; };
+  }, [connection, publicKey]);
+
+  const to = parseAddress(recipient);
+  const amountRaw = asset ? toBaseUnits(amount, asset.decimals) : null;
+  const self = to && publicKey && to.equals(publicKey);
+  let problem = "";
+  if (recipient && !to) problem = "That isn't a valid Solana address.";
+  else if (self) problem = "That's your own address.";
+  else if (amount && amountRaw == null) problem = `Use a number with up to ${asset?.decimals} decimal places.`;
+  else if (amountRaw != null && amountRaw <= 0n) problem = "Enter an amount above zero.";
+  else if (amountRaw != null && asset && amountRaw > asset.raw) problem = `You only have ${amountText(asset.uiAmount)} ${asset.symbol}.`;
+  else if (amountRaw != null && asset?.isSol && solFee != null && amountRaw + BigInt(solFee) > asset.raw) problem = "Leave enough SOL for the network fee (use Max).";
+  else if (!asset?.isSol && sol && solFee != null && sol.raw < BigInt(solFee)) problem = "You need a little SOL to pay the network fee.";
+  const canReview = to && !self && amountRaw != null && amountRaw > 0n && !problem;
+
+  const setMax = () => {
+    if (!asset) return;
+    if (asset.isSol) {
+      const fee = BigInt(solFee ?? 10000);
+      const max = asset.raw > fee ? asset.raw - fee : 0n;
+      setAmount(fromBaseUnits(max, 9));
+    } else {
+      setAmount(fromBaseUnits(asset.raw, asset.decimals));
+    }
+  };
+
+  const goReview = async () => {
+    setError(""); setBusy(true);
+    try {
+      const built = await buildTransfer(connection, { from: publicKey, to, asset, amountRaw });
+      const needSol = BigInt(built.fee + built.rentLamports) + (asset.isSol ? amountRaw : 0n);
+      if (sol && needSol > sol.raw) throw new Error(built.rentLamports
+        ? `The recipient doesn't have a ${asset.symbol} account yet, so this send also costs ${(built.rentLamports / LAMPORTS_PER_SOL).toFixed(5)} SOL to create it. You don't have enough SOL.`
+        : "Not enough SOL to cover this and the network fee.");
+      setReview(built); setStep("review");
+    } catch (err) { setError(friendlyError(err)); }
+    finally { setBusy(false); }
+  };
+
+  const confirmSend = async () => {
+    setError(""); setBusy(true);
+    let sentSig = "";
+    try {
+      // Rebuild with a fresh blockhash right before signing.
+      const built = await buildTransfer(connection, { from: publicKey, to, asset, amountRaw });
+      const sig = await sendTransaction(built.transaction, connection, { skipPreflight: false, maxRetries: 3 });
+      sentSig = sig;
+      setSignature(sig); setStep("pending"); setBusy(false);
+      const result = await connection.confirmTransaction({ signature: sig, blockhash: built.blockhash, lastValidBlockHeight: built.lastValidBlockHeight }, "confirmed");
+      if (result.value?.err) { setError("The network rejected the transaction."); setStep("failed"); }
+      else { setStep("done"); onSent?.(); }
+    } catch (err) {
+      setError(friendlyError(err));
+      setStep(sentSig ? "failed" : "review");
+      setBusy(false);
+    }
+  };
+
+  const usdValue = asset && amountRaw != null ? Number(fromBaseUnits(amountRaw, asset.decimals)) * (asset.price || 0) : 0;
+
+  return (
+    <Sheet title={step === "review" ? "Check and confirm" : step === "form" ? "Send" : "Transaction"} onClose={onClose} labelledBy="tt-wallet-send-title">
+      {step === "form" && (
+        <form className="tt-wallet-form" onSubmit={(event) => { event.preventDefault(); if (canReview && !busy) goReview(); }}>
+          <label className="tt-wallet-field">
+            <span>Asset</span>
+            <div className="tt-wallet-asset-select">
+              <TokenLogo asset={asset} size={28} />
+              <select value={mint} onChange={(event) => { setMint(event.target.value); setAmount(""); }}>
+                {assets.map(item => <option key={item.mint} value={item.mint}>{item.symbol} · {amountText(item.uiAmount)}</option>)}
+              </select>
+              <Icon name="down" size={16} />
+            </div>
+          </label>
+          <label className="tt-wallet-field">
+            <span>To</span>
+            <input value={recipient} onChange={(event) => setRecipient(event.target.value.trim())} placeholder="Solana address" autoComplete="off" autoCapitalize="off" spellCheck="false" inputMode="text" />
+          </label>
+          <label className="tt-wallet-field">
+            <span>Amount</span>
+            <div className="tt-wallet-amount">
+              <input value={amount} onChange={(event) => setAmount(event.target.value.replace(",", "."))} placeholder="0.00" inputMode="decimal" autoComplete="off" />
+              <span className="tt-wallet-amount-symbol">{asset?.symbol}</span>
+              <button type="button" className="tt-wallet-max" onClick={setMax}>Max</button>
+            </div>
+            <small className="tt-wallet-hint">
+              {asset?.price ? `≈ ${usd(usdValue)} · ` : ""}Balance {amountText(asset?.uiAmount)} {asset?.symbol}
+              {solFee != null && ` · Fee ≈ ${(solFee / LAMPORTS_PER_SOL).toFixed(6)} SOL`}
+            </small>
+          </label>
+          {(problem || error) && <p className="tt-wallet-error" role="alert">{problem || error}</p>}
+          <button type="submit" className="tt-wallet-primary" disabled={!canReview || busy}>{busy ? "Checking…" : "Review"}</button>
+        </form>
+      )}
+
+      {step === "review" && review && (
+        <div className="tt-wallet-review">
+          <div className="tt-wallet-review-amount">
+            <TokenLogo asset={asset} size={52} />
+            <strong>{amountText(fromBaseUnits(amountRaw, asset.decimals), asset.decimals)} {asset.symbol}</strong>
+            {asset.price > 0 && <span>≈ {usd(usdValue)}</span>}
+          </div>
+          <dl className="tt-wallet-review-rows">
+            <div><dt>To</dt><dd className="tt-wallet-mono">{to.toBase58()}</dd></div>
+            {!asset.isSol && <div><dt>Token</dt><dd><a href={solscanToken(asset.mint)} target="_blank" rel="noreferrer">{asset.name} · {shortAddress(asset.mint)}</a></dd></div>}
+            <div><dt>Network fee</dt><dd>{(review.fee / LAMPORTS_PER_SOL).toFixed(6)} SOL</dd></div>
+            {review.createsAccount && <div><dt>Account setup</dt><dd>{(review.rentLamports / LAMPORTS_PER_SOL).toFixed(5)} SOL <small>(one-off, creates their {asset.symbol} account)</small></dd></div>}
+            <div><dt>From</dt><dd className="tt-wallet-mono">{shortAddress(publicKey?.toBase58(), 6)}</dd></div>
+          </dl>
+          {review.warnings.map(text => <p key={text} className="tt-wallet-warning">{text}</p>)}
+          <p className="tt-wallet-note">Solana transfers can't be reversed. Your wallet will show the same details for you to approve.</p>
+          {error && <p className="tt-wallet-error" role="alert">{error}</p>}
+          <div className="tt-wallet-actions">
+            <button type="button" className="tt-wallet-secondary" onClick={() => { setStep("form"); setError(""); }} disabled={busy}>Back</button>
+            <button type="button" className="tt-wallet-primary" onClick={confirmSend} disabled={busy}>{busy ? "Waiting for wallet…" : "Confirm in wallet"}</button>
+          </div>
+        </div>
+      )}
+
+      {(step === "pending" || step === "done" || step === "failed") && (
+        <div className={`tt-wallet-status is-${step}`}>
+          <div className="tt-wallet-status-mark">{step === "pending" ? <span className="tt-wallet-spinner" /> : step === "done" ? <Icon name="check" size={30} /> : <Icon name="close" size={30} />}</div>
+          <h3>{step === "pending" ? "Sending…" : step === "done" ? "Sent" : "Failed"}</h3>
+          <p>{step === "pending" ? "Waiting for the Solana network to confirm." : step === "done" ? `${amountText(fromBaseUnits(amountRaw, asset.decimals))} ${asset.symbol} sent to ${shortAddress(to.toBase58())}.` : error || "The transaction didn't go through."}</p>
+          {signature && <a className="tt-wallet-link" href={solscanTx(signature)} target="_blank" rel="noreferrer">View on Solscan ↗</a>}
+          {step !== "pending" && <button type="button" className="tt-wallet-primary" onClick={onClose}>Done</button>}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+/* ---------------------------------- Receive --------------------------------- */
+
+function ReceiveSheet({ address, onClose }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch {}
+  };
+  return (
+    <Sheet title="Receive" onClose={onClose} labelledBy="tt-wallet-receive-title">
+      <p className="tt-wallet-muted">Send only Solana (SOL) and Solana tokens to this address.</p>
+      <div className="tt-wallet-receive-box tt-wallet-mono">{address}</div>
+      <div className="tt-wallet-actions">
+        <a className="tt-wallet-secondary" href={solscanAccount(address)} target="_blank" rel="noreferrer">Solscan ↗</a>
+        <button type="button" className="tt-wallet-primary" onClick={copy}>{copied ? "Copied" : "Copy address"}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ---------------------------------- Main ------------------------------------ */
+
+function WalletHome() {
+  const { connection } = useConnection();
+  const { publicKey, wallet, connected, connecting, disconnect, wallets } = useWallet();
+  const [sheet, setSheet] = useState(null); // {type:"connect"|"send"|"receive", mint}
+  const [portfolio, setPortfolio] = useState(null);
+  const [activity, setActivity] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [showSmall, setShowSmall] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const address = publicKey?.toBase58() || "";
+  const requestRef = useRef(0);
+
+  const refresh = useCallback(async ({ prices = false } = {}) => {
+    if (!publicKey) return;
+    const id = ++requestRef.current;
+    setLoading(true); setError("");
+    if (prices) clearPriceCache();
+    try {
+      const nextPortfolio = await loadPortfolio(connection, publicKey);
+      if (id !== requestRef.current) return;
+      setPortfolio(nextPortfolio);
+      const nextActivity = await loadActivity(connection, publicKey).catch(() => null);
+      if (id === requestRef.current && nextActivity) setActivity(nextActivity);
+    } catch (err) {
+      if (id === requestRef.current) setError(friendlyError(err));
+    } finally {
+      if (id === requestRef.current) setLoading(false);
+    }
+  }, [connection, publicKey]);
+
+  useEffect(() => {
+    if (connected && publicKey) refresh();
+    else { setPortfolio(null); setActivity([]); }
+  }, [connected, publicKey, refresh]);
+
+  // Live balance updates while the page is open.
+  useEffect(() => {
+    if (!publicKey || USING_PUBLIC_RPC) return undefined; // live updates need your own RPC
+    let timer;
+    const id = connection.onAccountChange(publicKey, () => { clearTimeout(timer); timer = setTimeout(() => refresh(), 1200); }, "confirmed");
+    return () => { clearTimeout(timer); connection.removeAccountChangeListener(id).catch(() => {}); };
+  }, [connection, publicKey, refresh]);
+
+  const assets = useMemo(() => portfolio ? [portfolio.sol, ...portfolio.tokens] : [], [portfolio]);
+  const visibleTokens = useMemo(() => (portfolio?.tokens || []).filter(token => showSmall || token.usd >= 0.01), [portfolio, showSmall]);
+  const hiddenCount = (portfolio?.tokens.length || 0) - visibleTokens.length;
+  const known = KNOWN_WALLETS.find(item => wallet?.adapter.name.toLowerCase().startsWith(item.name.toLowerCase()));
+
+  const copyAddress = async () => {
+    try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
+  };
+
+  return (
+    <section className="tt-wallet-page">
+      <div className="tt-page-heading tt-wallet-heading">
+        <div>
+          <span className="tt-eyebrow">YOUR ACCOUNT</span>
+          <h1>Wallet</h1>
+          <p>Connect your Solana wallet to see balances and send tokens. You stay in control: every transfer is approved in your own wallet.</p>
+        </div>
+      </div>
+
+      {!connected && (
+        <div className="tt-wallet-hero">
+          <div className="tt-wallet-hero-art" aria-hidden="true">
+            {KNOWN_WALLETS.map(item => {
+              const found = wallets.find(w => w.adapter.name.toLowerCase().startsWith(item.name.toLowerCase()));
+              return <WalletBadge key={item.name} wallet={found} known={item} size={46} />;
+            })}
+          </div>
+          <h2>{connecting ? "Connecting…" : "Connect a Solana wallet"}</h2>
+          <p>Phantom, Solflare and Backpack are supported. TrenchTalk only reads your public address; your keys never leave your wallet.</p>
+          <button type="button" className="tt-wallet-primary" disabled={connecting} onClick={() => setSheet({ type: "connect" })}>
+            <Icon name="wallet" size={18} /> {connecting ? "Check your wallet" : "Connect wallet"}
+          </button>
+        </div>
+      )}
+
+      {connected && (
+        <>
+          <div className="tt-wallet-balance-card">
+            <div className="tt-wallet-account-row">
+              <WalletBadge wallet={wallet} known={known} size={34} />
+              <div className="tt-wallet-account-text">
+                <strong>{wallet?.adapter.name}</strong>
+                <button type="button" className="tt-wallet-address" onClick={copyAddress} title="Copy address">{copied ? "Copied" : shortAddress(address, 5)}</button>
+              </div>
+              <button type="button" className={`tt-wallet-icon-button ${loading ? "is-spinning" : ""}`} onClick={() => refresh({ prices: true })} aria-label="Refresh" title="Refresh">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+              </button>
+              <button type="button" className="tt-wallet-icon-button" onClick={() => disconnect()} aria-label="Disconnect" title="Disconnect"><Icon name="logout" size={19} /></button>
+            </div>
+            <div className="tt-wallet-total">
+              <span>Total balance</span>
+              <strong>{portfolio ? usd(portfolio.total) : loading ? "…" : "$0.00"}</strong>
+              {portfolio && <small>{amountText(portfolio.sol.uiAmount, 4)} SOL{portfolio.tokens.length ? ` · ${portfolio.tokens.length} token${portfolio.tokens.length === 1 ? "" : "s"}` : ""}</small>}
+            </div>
+            <div className="tt-wallet-quick">
+              <button type="button" onClick={() => setSheet({ type: "send" })} disabled={!portfolio}><span><Icon name="send" size={19} /></span>Send</button>
+              <button type="button" onClick={() => setSheet({ type: "receive" })}><span><Icon name="down" size={19} /></span>Receive</button>
+              <a href={solscanAccount(address)} target="_blank" rel="noreferrer"><span><Icon name="search" size={19} /></span>Solscan</a>
+            </div>
+          </div>
+
+          {error && <p className="tt-wallet-error tt-wallet-banner" role="alert">{error} <button type="button" onClick={() => refresh()}>Retry</button></p>}
+          {USING_PUBLIC_RPC && <p className="tt-wallet-note tt-wallet-banner">Using Solana's free public connection, which can be slow or rate limited.</p>}
+
+          <div className="tt-wallet-columns">
+            <section className="tt-wallet-panel">
+              <header><h2>Assets</h2>{hiddenCount > 0 && <button type="button" className="tt-wallet-text-button" onClick={() => setShowSmall(true)}>Show {hiddenCount} small</button>}{showSmall && <button type="button" className="tt-wallet-text-button" onClick={() => setShowSmall(false)}>Hide small</button>}</header>
+              {!portfolio && loading && <div className="tt-wallet-skeleton"><span /><span /><span /></div>}
+              {portfolio && [portfolio.sol, ...visibleTokens].map(asset => (
+                <button key={asset.mint} type="button" className="tt-wallet-asset" onClick={() => setSheet({ type: "send", mint: asset.mint })} title={`Send ${asset.symbol}`}>
+                  <TokenLogo asset={asset} />
+                  <span className="tt-wallet-asset-name"><strong>{asset.symbol}</strong><small>{asset.name}{asset.price ? ` · ${usd(asset.price)}` : ""}</small></span>
+                  <span className="tt-wallet-asset-value"><strong>{asset.price ? usd(asset.usd) : "—"}</strong><small>{amountText(asset.uiAmount)}</small></span>
+                </button>
+              ))}
+              {portfolio?.tokensUnavailable && <p className="tt-wallet-note tt-wallet-empty">Token balances couldn't load on the free public connection. Adding your own Solana RPC (e.g. Helius) fixes this.</p>}
+              {portfolio && !portfolio.tokens.length && !portfolio.tokensUnavailable && <p className="tt-wallet-muted tt-wallet-empty">No tokens yet. Anything you hold on Solana shows up here.</p>}
+            </section>
+
+            <section className="tt-wallet-panel">
+              <header><h2>Recent activity</h2><a className="tt-wallet-text-button" href={solscanAccount(address)} target="_blank" rel="noreferrer">All ↗</a></header>
+              {!activity.length && <p className="tt-wallet-muted tt-wallet-empty">{loading ? "Loading…" : "No transactions yet."}</p>}
+              {activity.map(item => (
+                <a key={item.signature} className="tt-wallet-activity" href={solscanTx(item.signature)} target="_blank" rel="noreferrer">
+                  <span className={`tt-wallet-activity-mark ${item.failed ? "is-failed" : item.solChange > 0 ? "is-in" : "is-out"}`}>
+                    {item.failed ? "!" : item.solChange > 0 ? "↓" : "↑"}
+                  </span>
+                  <span className="tt-wallet-asset-name">
+                    <strong>{item.failed ? "Failed" : item.solChange > 0 ? "Received" : item.solChange < 0 ? "Sent / swap" : "Transaction"}</strong>
+                    <small className="tt-wallet-mono">{shortAddress(item.signature, 6)}</small>
+                  </span>
+                  <span className="tt-wallet-asset-value">
+                    <strong className={item.solChange > 0 ? "is-positive" : ""}>{item.solChange != null && Math.abs(item.solChange) >= 0.000001 ? `${item.solChange > 0 ? "+" : ""}${amountText(item.solChange, 4)} SOL` : ""}</strong>
+                    <small>{timeAgo(item.time)}</small>
+                  </span>
+                </a>
+              ))}
+            </section>
+          </div>
+        </>
+      )}
+
+      {sheet?.type === "connect" && <ConnectSheet onClose={() => setSheet(null)} />}
+      {sheet?.type === "send" && assets.length > 0 && <SendSheet assets={assets} initialMint={sheet.mint} onClose={() => setSheet(null)} onSent={() => setTimeout(() => refresh(), 1500)} />}
+      {sheet?.type === "receive" && <ReceiveSheet address={address} onClose={() => setSheet(null)} />}
+    </section>
+  );
+}
+
+export default function WalletPage() {
+  const [walletError, setWalletError] = useState("");
+  const onError = useCallback((error) => {
+    const text = friendlyError(error);
+    if (!/cancelled/.test(text)) setWalletError(text);
+  }, []);
+  return (
+    <ConnectionProvider endpoint={RPC_URL} config={{ commitment: "confirmed" }}>
+      <WalletProvider wallets={[]} autoConnect onError={onError} localStorageKey="tt-wallet-name">
+        {walletError && <p className="tt-wallet-error tt-wallet-banner" role="alert">{walletError} <button type="button" onClick={() => setWalletError("")}>Dismiss</button></p>}
+        <WalletHome />
+      </WalletProvider>
+    </ConnectionProvider>
+  );
+}

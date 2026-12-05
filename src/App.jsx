@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { onAuthStateChanged, signOut, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider } from "firebase/auth";
 
@@ -25,6 +25,9 @@ import ProfilePage from "./components/ProfilePage.jsx";
 import ProfileSettings from "./components/ProfileSettings.jsx";
 import { applyAppearance, resolvePreferences, APPEARANCE_EVENT } from "./theme.js";
 import Icon from "./components/Icon.jsx";
+import { PersonCard, RailProfile, DrawerProfile } from "./components/ProfileMini.jsx";
+// Wallet (Solana libraries) loads only when the Wallet page is opened.
+const WalletPage = lazy(() => import("./wallet/WalletPage.jsx"));
 import { DecoratedAvatar, decorationId } from "./components/profileCosmetics.jsx";
 
 
@@ -681,8 +684,19 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
   const [pushPromptOpen, setPushPromptOpen] = useState(false);
   const [messageContacts, setMessageContacts] = useState([]);
-  const [relationshipStats, setRelationshipStats] = useState({ followers: 0, following: 0, friends: 0 });
-  const [profileFriends, setProfileFriends] = useState([]);
+  // Your own counts live app-wide (loaded as soon as you sign in) so the phone
+  // drawer, sidebar and profile always agree. null = still loading, never 0.
+  const [ownStats, setOwnStats] = useState({ followers: null, following: null, friends: null });
+  const [ownFriends, setOwnFriends] = useState([]);
+  // Counts for the public profile you're viewing (separate from your own).
+  const [viewedStats, setViewedStats] = useState({ followers: null, following: null, friends: null });
+  const [viewedFriends, setViewedFriends] = useState([]);
+  const viewingOther = activePage === "public-profile";
+  const relationshipStats = useMemo(() => {
+    const source = viewingOther ? viewedStats : ownStats;
+    return { followers: source.followers ?? 0, following: source.following ?? 0, friends: source.friends ?? 0 };
+  }, [viewingOther, viewedStats, ownStats]);
+  const profileFriends = viewingOther ? viewedFriends : ownFriends;
 
 
   const [trendingTokens, setTrendingTokens] = useState([]);
@@ -967,28 +981,33 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   }, [user?.uid]);
 
 
-  // Live relationship totals and friend list for the currently displayed profile.
-  useEffect(() => {
-    const targetUid = activePage === "public-profile"
-      ? (viewingPublicProfile?.uid || viewingPublicProfile?.id)
-      : activePage === "profile" ? user?.uid : null;
-    if (!targetUid) {
-      setRelationshipStats({ followers: 0, following: 0, friends: 0 });
-      setProfileFriends([]);
-      return;
-    }
-    let followers = [], following = [], friends = [];
-    const publish = () => {
-      setRelationshipStats({ followers: followers.length, following: following.length, friends: friends.length });
-      setProfileFriends(friends);
-    };
-    const unsubs = [
-      onSnapshot(collection(db, "users", targetUid, "followers"), snap => { followers = snap.docs.map(d => ({ uid: d.id, ...d.data() })); publish(); }, err => console.error("Followers listener:", err)),
-      onSnapshot(collection(db, "users", targetUid, "following"), snap => { following = snap.docs.map(d => ({ uid: d.id, ...d.data() })); publish(); }, err => console.error("Following listener:", err)),
-      onSnapshot(collection(db, "users", targetUid, "friends"), snap => { friends = snap.docs.map(d => ({ uid: d.id, ...d.data() })); publish(); }, err => console.error("Friends listener:", err))
-    ];
+  // Live relationship totals. One shared listener set for the signed-in user
+  // that stays on for the whole session. A failed or reloading snapshot keeps the
+  // last known number instead of falling back to 0.
+  function watchRelationships(uid, setStats, setFriends) {
+    const unsubs = ["followers", "following", "friends"].map(kind => onSnapshot(
+      collection(db, "users", uid, kind),
+      snap => {
+        setStats(current => (current[kind] === snap.size ? current : { ...current, [kind]: snap.size }));
+        if (kind === "friends") setFriends(snap.docs.map(d => ({ uid: d.id, ...d.data() })));
+      },
+      err => console.error(`${kind} listener:`, err)
+    ));
     return () => unsubs.forEach(unsub => unsub());
-  }, [activePage, user?.uid, viewingPublicProfile?.uid, viewingPublicProfile?.id]);
+  }
+  useEffect(() => {
+    setOwnStats({ followers: null, following: null, friends: null });
+    setOwnFriends([]);
+    if (!user?.uid) return undefined;
+    return watchRelationships(user.uid, setOwnStats, setOwnFriends);
+  }, [user?.uid]);
+  const viewedUid = viewingOther ? (viewingPublicProfile?.uid || viewingPublicProfile?.id) : null;
+  useEffect(() => {
+    setViewedStats({ followers: null, following: null, friends: null });
+    setViewedFriends([]);
+    if (!viewedUid) return undefined;
+    return watchRelationships(viewedUid, setViewedStats, setViewedFriends);
+  }, [viewedUid]);
 
   // Backfill only the signed-in user's own Messages inbox. Never read or
   // write another user's private inbox from this client-side repair task.
@@ -2133,23 +2152,13 @@ useEffect(() => {
         <div className="tt-sidebar-spacer" />
 
         <div className="tt-profile-area">
-          <button
-            type="button"
-            className={`tt-profile-button ${activePage === "profile" ? "active" : ""}`}
-            onClick={() => { navigate("profile"); setMobileSidebarOpen(false); }}
-            aria-label="Open my profile"
-            title="My profile"
-          >
-            <Avatar
-              letter={username[0]?.toUpperCase()}
-              imageUrl={profile?.avatarUrl}
-              decoration={profile?.decoration}
-            />
-            <span className="tt-profile-details">
-              <strong>{displayName}</strong>
-              <small>@{username}</small>
-            </span>
-          </button>
+          <RailProfile
+            profile={profile}
+            name={displayName}
+            username={username}
+            active={activePage === "profile"}
+            onOpen={() => { navigate("profile"); setMobileSidebarOpen(false); }}
+          />
           <button
             type="button"
             className="tt-sidebar-settings"
@@ -2183,23 +2192,15 @@ useEffect(() => {
           if (start != null && start - event.changedTouches[0].clientX > 60) setMobileSidebarOpen(false);
         }}
       >
-        <div className="tt-account-drawer-head">
-          <button type="button" className="tt-account-drawer-avatar" onClick={() => { setMobileSidebarOpen(false); navigate("profile"); }} aria-label="My profile" tabIndex={mobileSidebarOpen ? 0 : -1}>
-            <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} decoration={profile?.decoration} large />
-          </button>
-          <button type="button" className="tt-account-drawer-close" onClick={() => setMobileSidebarOpen(false)} aria-label="Close" tabIndex={mobileSidebarOpen ? 0 : -1}>
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-        <div className="tt-account-drawer-id">
-          <strong>{displayName}</strong>
-          <span>@{username}</span>
-        </div>
-        <div className="tt-account-drawer-stats">
-          <span><b>{relationshipStats.following ?? 0}</b> Following</span>
-          <span><b>{relationshipStats.followers ?? 0}</b> Followers</span>
-          <span><b>{relationshipStats.friends ?? 0}</b> Friends</span>
-        </div>
+        <DrawerProfile
+          profile={profile}
+          name={displayName}
+          username={username}
+          stats={ownStats}
+          closeTabIndex={mobileSidebarOpen ? 0 : -1}
+          onOpen={() => { setMobileSidebarOpen(false); navigate("profile"); }}
+          onClose={() => setMobileSidebarOpen(false)}
+        />
         <nav className="tt-account-drawer-nav">
           {[
             ["profile", "user", "My Profile"],
@@ -2435,23 +2436,16 @@ useEffect(() => {
                     />
                   ) : exploreTab === "people" ? (
                     <div className="tt-discovery-grid">
-                      {exploreResults.map((person) => {
-                        const personName = person.displayName || person.name || person.username || "TrenchTalk member";
-                        const personUsername = person.username || person.handle || "";
-                        return <article role="button" tabIndex={0} onClick={async () => {
-                          try {
-                            const latest = await getDoc(doc(db, "publicProfiles", person.id));
-                            setViewingPublicProfile(latest.exists() ? { id: person.id, uid: person.id, ...latest.data() } : person);
-                          } catch (error) {
-                            console.warn("Could not refresh public profile:", error);
-                            setViewingPublicProfile(person);
-                          }
-                          setActivePage("public-profile");
-                        }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setViewingPublicProfile(person); setActivePage("public-profile"); } }} className="tt-discovery-card tt-person-card" key={person.id}>
-                          <div className="tt-discovery-avatar">{person.avatarUrl ? <img src={person.avatarUrl} alt="" /> : personName[0]?.toUpperCase()}</div>
-                          <div className="tt-discovery-copy"><strong>{personName}</strong><span>{personUsername ? `@${personUsername}` : "TrenchTalk member"}</span>{person.bio && <p>{person.bio}</p>}</div>
-                        </article>;
-                      })}
+                      {exploreResults.map((person) => <PersonCard key={person.id} person={person} onOpen={async (item) => {
+                        setActivePage("public-profile");
+                        setViewingPublicProfile(item);
+                        try {
+                          const latest = await getDoc(doc(db, "publicProfiles", item.id));
+                          if (latest.exists()) setViewingPublicProfile({ id: item.id, uid: item.id, ...latest.data() });
+                        } catch (error) {
+                          console.warn("Could not refresh public profile:", error);
+                        }
+                      }} />)}
                     </div>
                   ) : exploreTab === "communities" ? (
                     <div className="tt-discovery-grid">
@@ -2636,7 +2630,13 @@ useEffect(() => {
             />
           )}
 
-          {(activePage === "profile-settings" || activePage === "wallet") && (
+          {activePage === "wallet" && (
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading wallet…</div>}>
+              <WalletPage />
+            </Suspense>
+          )}
+
+          {activePage === "profile-settings" && (
             <ProfileSettings
               page={activePage}
               user={user}

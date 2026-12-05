@@ -120,6 +120,14 @@ export function applyAppearance(rawPrefs) {
     set("--tt-text", prefs.primaryTextColor);
   }
 
+  // Tell browsers the page already handles light/dark so Chrome/Opera/Edge
+  // "auto dark mode" doesn't repaint it. "only" opts out of forced darkening.
+  const scheme = theme === "midnight" ? "only dark" : "only light";
+  let schemeMeta = document.querySelector('meta[name="color-scheme"]');
+  if (!schemeMeta) { schemeMeta = document.createElement("meta"); schemeMeta.name = "color-scheme"; document.head.appendChild(schemeMeta); }
+  schemeMeta.setAttribute("content", scheme);
+  root.style.colorScheme = scheme;
+
   // Browser/OS chrome (mobile address bar) follows the sidebar colour.
   let meta = document.querySelector('meta[name="theme-color"]');
   if (!meta) { meta = document.createElement("meta"); meta.name = "theme-color"; document.head.appendChild(meta); }

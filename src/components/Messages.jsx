@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   addDoc, collection, deleteDoc, doc, getDoc, limit, onSnapshot, orderBy,
   query, serverTimestamp, setDoc, updateDoc, where, increment
@@ -62,12 +62,79 @@ function fileKind(file) {
   return "file";
 }
 
+// The message box owns its own text. Typing re-renders only this small
+// component, never the whole conversation (that was the keyboard lag). Typing
+// indicator writes are throttled by the parent through onTyping.
+const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, sending, uploading, hasReply, onSend, onTyping, onAttach, onEscape }, ref) {
+  const [text, setText] = useState("");
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const areaRef = useRef(null);
+  const fileRef = useRef(null);
+  const heightRef = useRef(0);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => areaRef.current?.focus(),
+    restore: (value) => setText(current => current || value)
+  }), []);
+
+  // Auto-grow up to ~6 lines, only touching the DOM when the height changes.
+  useLayoutEffect(() => {
+    const el = areaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const next = Math.min(el.scrollHeight, 160);
+    el.style.height = `${next}px`;
+    heightRef.current = next;
+  }, [text, resetKey]);
+  useEffect(() => { setEmojiOpen(false); }, [resetKey]);
+
+  const change = (value) => { setText(value); onTyping(value); };
+  const submit = (event) => {
+    event?.preventDefault();
+    const value = text.trim();
+    if (!value || sending) return;
+    setText("");
+    onTyping("");
+    onSend(value);
+  };
+  const keyDown = (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); return; }
+    if (event.key === "Escape") { onEscape(); setEmojiOpen(false); }
+  };
+  const insertEmoji = (emoji) => {
+    change(`${text}${text && !text.endsWith(" ") ? " " : ""}${emoji}`);
+    setEmojiOpen(false);
+    areaRef.current?.focus();
+  };
+
+  return <form className={`ttdm-composer ${hasReply ? "has-reply" : ""}`} onSubmit={submit}>
+    <input ref={fileRef} type="file" hidden onChange={e => { onAttach(e.target.files?.[0]); e.target.value = ""; }} accept="image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.zip,.ppt,.pptx,.xls,.xlsx" />
+    <button type="button" className="ttdm-attach" title="Attach a file (up to 20 MB)" aria-label="Attach a file" disabled={uploading} onClick={() => fileRef.current?.click()}>{uploading ? <span className="ttdm-spinner" /> : <Icon name="plus" size={18} stroke={2.4} />}</button>
+    <textarea
+      ref={areaRef}
+      rows={1}
+      value={text}
+      onChange={e => change(e.target.value)}
+      onKeyDown={keyDown}
+      placeholder={placeholder}
+      maxLength={4000}
+      aria-label={placeholder}
+      enterKeyHint="send"
+      autoComplete="off"
+    />
+    <div className="ttdm-emoji-wrap">
+      <button type="button" className={`ttdm-emoji ${emojiOpen ? "is-open" : ""}`} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen(open => !open)}><Icon name="smile" size={20} /></button>
+      {emojiOpen && <div className="ttdm-emoji-picker" role="dialog" aria-label="Pick an emoji">{PICKER_EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}</div>}
+    </div>
+    <button className="ttdm-send" type="submit" aria-label="Send message" disabled={!text.trim() || sending}><Icon name="send" size={18} stroke={2.1} /></button>
+  </form>;
+}));
+
 export default function Messages({ user, profile, contacts = [], preferences = null }) {
   const shellRef = useRef(null);
   const [activeUid, setActiveUid] = useState("");
   const [messages, setMessages] = useState([]);
   const [conversationReady, setConversationReady] = useState(false);
-  const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState(null);
   const [editingId, setEditingId] = useState("");
   const [editingText, setEditingText] = useState("");
@@ -86,11 +153,15 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const lastCountRef = useRef(0);
   const jumpOnLoadRef = useRef(true);
   const [newBelow, setNewBelow] = useState(0);
-  const [emojiOpen, setEmojiOpen] = useState(false);
   const preferencesRef = useRef(preferences);
   preferencesRef.current = preferences;
   const touchHoldTimer = useRef(null);
   const typingTimer = useRef(null);
+  const typingWroteAt = useRef(0);
+  const typingLive = useRef({});
+  const sendRef = useRef(null);
+  const attachRef = useRef(null);
+  const escapeRef = useRef(null);
   const fileInput = useRef(null);
   const activeContact = contacts.find(c => c.uid === activeUid) || null;
   const conversationId = useMemo(() => activeUid && user?.uid ? [user.uid, activeUid].sort().join("_") : "", [user?.uid, activeUid]);
@@ -221,10 +292,31 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     return unsubscribe;
   }, [conversationId, user?.uid, activeUid, conversationReady]);
 
-  // Smart autoscroll: jump to the latest message when a chat opens, follow new
-  // messages while you're at the bottom, otherwise show a "new messages" pill.
-  useEffect(() => { jumpOnLoadRef.current = true; nearBottomRef.current = true; lastCountRef.current = 0; setNewBelow(0); setEmojiOpen(false); }, [activeUid]);
-  useEffect(() => {
+  // Smart autoscroll. A chat always opens at the latest message (also when
+  // re-opened on a phone, and after images/videos finish loading). After that
+  // we only follow new messages while you're already near the bottom, otherwise
+  // a "new messages" pill appears. Your own sends always scroll.
+  const scrollToBottom = useCallback((smooth = false) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (smooth) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    else el.scrollTop = el.scrollHeight;
+  }, []);
+  useLayoutEffect(() => {
+    jumpOnLoadRef.current = true; nearBottomRef.current = true; lastCountRef.current = 0;
+    setNewBelow(0);
+    scrollToBottom();
+  }, [activeUid, scrollToBottom]);
+  // Phones hide the chat (display: none) when you go back, which resets its
+  // scroll position to the top, so snap to the bottom whenever it's shown again.
+  useLayoutEffect(() => {
+    if (!mobileChatOpen) return;
+    nearBottomRef.current = true;
+    scrollToBottom();
+    const id = requestAnimationFrame(() => scrollToBottom());
+    return () => cancelAnimationFrame(id);
+  }, [mobileChatOpen, scrollToBottom]);
+  useLayoutEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
     const added = messages.length - lastCountRef.current;
@@ -233,6 +325,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     if (jumpOnLoadRef.current) {
       if (messages.length) jumpOnLoadRef.current = false;
       scroller.scrollTop = scroller.scrollHeight;
+      requestAnimationFrame(() => { if (nearBottomRef.current) scroller.scrollTop = scroller.scrollHeight; });
       return;
     }
     if (added <= 0) return;
@@ -244,27 +337,23 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     }
   }, [messages, user?.uid]);
   useEffect(() => {
-    if (typingUsers.length && nearBottomRef.current) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [typingUsers.length]);
+    if (typingUsers.length && nearBottomRef.current) scrollToBottom(true);
+  }, [typingUsers.length, scrollToBottom]);
   function handleScroll() {
     const el = scrollRef.current;
     if (!el) return;
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
     nearBottomRef.current = near;
     if (near && newBelow) setNewBelow(0);
   }
+  // Images and videos change height after they load; stay pinned if we were at the bottom.
+  function handleMediaLoad() {
+    if (nearBottomRef.current) scrollToBottom();
+  }
   function jumpToLatest() {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    scrollToBottom(true);
     setNewBelow(0);
   }
-
-  // Auto-grow the composer up to ~6 lines.
-  useEffect(() => {
-    const el = composerRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [draft, activeUid]);
 
   // Phones: an open chat goes full screen, so hide the app bars while it's open.
   useEffect(() => {
@@ -361,22 +450,27 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     });
   }, [ensureConversation, activeUid, user?.uid]);
 
-  async function updateTyping(value) {
-    setDraft(value);
-    if (!conversationId || !user?.uid || !conversationReady) return;
-    const typingRef = doc(db, "conversations", conversationId, "typing", user.uid);
-    try {
-      if (value.trim()) await setDoc(typingRef, { uid: user.uid, displayName: profile?.displayName || user.displayName || "Someone", updatedAt: serverTimestamp() });
-      clearTimeout(typingTimer.current);
-      typingTimer.current = setTimeout(() => deleteDoc(typingRef).catch(() => {}), 3500);
-    } catch {}
-  }
+  // Typing indicator: one write at most every ~2.5s while typing, and the
+  // "stopped typing" delete is debounced. Nothing here re-renders the chat.
+  typingLive.current = { conversationId, uid: user?.uid, ready: conversationReady, name: profile?.displayName || user?.displayName || "Someone" };
+  const handleTyping = useCallback((value) => {
+    const live = typingLive.current;
+    if (!live.conversationId || !live.uid || !live.ready) return;
+    const typingRef = doc(db, "conversations", live.conversationId, "typing", live.uid);
+    clearTimeout(typingTimer.current);
+    if (!value.trim()) { typingWroteAt.current = 0; deleteDoc(typingRef).catch(() => {}); return; }
+    const now = Date.now();
+    if (now - typingWroteAt.current > 2500) {
+      typingWroteAt.current = now;
+      setDoc(typingRef, { uid: live.uid, displayName: live.name, updatedAt: serverTimestamp() }).catch(() => {});
+    }
+    typingTimer.current = setTimeout(() => { typingWroteAt.current = 0; deleteDoc(typingRef).catch(() => {}); }, 3500);
+  }, []);
 
-  async function sendMessage(event) {
-    event?.preventDefault();
-    if (!draft.trim() || !activeUid || sending) return;
+  async function sendMessage(value) {
+    const text = String(value || "").trim();
+    if (!text || !activeUid || sending) return;
     setSending(true); setError("");
-    const text = draft.trim();
     let optimisticId = "";
     try {
       const id = await ensureConversation();
@@ -393,7 +487,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       // Render immediately. The live Firestore snapshot replaces this local
       // copy when the server confirms the write.
       setMessages(current => [...current.filter(item => item.id !== optimisticId), optimisticMessage]);
-      setDraft(""); setReplyTo(null);
+      setReplyTo(null);
       await setDoc(messageRef, {
         senderUid: user.uid, senderName,
         senderAvatarUrl: profile?.avatarUrl || user.photoURL || "",
@@ -408,7 +502,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       sendPushNotification(activeUid, "New message", `${senderName}: ${text.slice(0, 120)}`, "/?page=messages", "message").catch(error => console.warn("Message push failed:", error));
       deleteDoc(doc(db, "conversations", id, "typing", user.uid)).catch(() => {});
     } catch (err) {
-      if (optimisticId) setDraft(current => current || text);
+      composerRef.current?.restore(text);
       if (optimisticId) setMessages(current => current.filter(item => item.id !== optimisticId));
       console.error("Send message failed:", err); setError(err.message || "Message could not be sent.");
     } finally { setSending(false); }
@@ -446,6 +540,8 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     } catch (err) { console.error("Attachment upload failed:", err); setError(err.message || "Attachment upload failed."); }
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
   }
+
+  attachRef.current = sendAttachment;
 
   async function editMessage(message) {
     if (!editingText.trim()) return;
@@ -498,22 +594,11 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     setContextMenu(null);
   }
 
-  function handleComposerKey(event) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      sendMessage();
-      return;
-    }
-    if (event.key === "Escape") {
-      if (replyTo) setReplyTo(null);
-      setEmojiOpen(false);
-    }
-  }
-  function insertEmoji(emoji) {
-    updateTyping(`${draft}${draft && !draft.endsWith(" ") ? " " : ""}${emoji}`);
-    setEmojiOpen(false);
-    composerRef.current?.focus();
-  }
+  sendRef.current = sendMessage;
+  const onComposerSend = useCallback((text) => sendRef.current?.(text), []);
+  const onComposerAttach = useCallback((file) => attachRef.current?.(file), []);
+  const onComposerEscape = useCallback(() => escapeRef.current?.(), []);
+  escapeRef.current = () => { if (replyTo) setReplyTo(null); };
 
   const contactName = contact => contact?.displayName || contact?.username || "TrenchTalk member";
 
@@ -579,7 +664,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
           <span className="ttdm-encrypted-label">DIRECT MESSAGE</span>
         </header>
 
-        <div className="ttdm-message-scroll" ref={scrollRef} onScroll={handleScroll}>
+        <div className="ttdm-message-scroll" ref={scrollRef} onScroll={handleScroll} onLoadCapture={handleMediaLoad} onLoadedMetadataCapture={handleMediaLoad}>
           <div className="ttdm-welcome">
             <Avatar contact={activeContact} size="large" />
             <h2>{contactName(activeContact)}</h2>
@@ -651,26 +736,18 @@ export default function Messages({ user, profile, contacts = [], preferences = n
         <div className="ttdm-composer-wrap">
           {replyTo && <div className="ttdm-replying"><span><Icon name="reply" size={14} /> Replying to <b>{replyTo.senderName || "message"}</b><em>{replyTo.text || replyTo.attachment?.name || ""}</em></span><button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><Icon name="close" size={14} /></button></div>}
           {error && <div className="ttdm-error" role="alert"><span>{error}</span><button type="button" aria-label="Dismiss" onClick={() => setError("")}><Icon name="close" size={14} /></button></div>}
-          <form className={`ttdm-composer ${replyTo ? "has-reply" : ""}`} onSubmit={sendMessage}>
-            <input ref={fileInput} type="file" hidden onChange={e => sendAttachment(e.target.files?.[0])} accept="image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.zip,.ppt,.pptx,.xls,.xlsx" />
-            <button type="button" className="ttdm-attach" title="Attach a file (up to 20 MB)" aria-label="Attach a file" disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? <span className="ttdm-spinner" /> : <Icon name="plus" size={18} stroke={2.4} />}</button>
-            <textarea
-              ref={composerRef}
-              rows={1}
-              value={draft}
-              onChange={e => updateTyping(e.target.value)}
-              onKeyDown={handleComposerKey}
-              placeholder={`Message ${contactName(activeContact)}`}
-              maxLength={4000}
-              aria-label={`Message ${contactName(activeContact)}`}
-              enterKeyHint="send"
-            />
-            <div className="ttdm-emoji-wrap">
-              <button type="button" className={`ttdm-emoji ${emojiOpen ? "is-open" : ""}`} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen(open => !open)}><Icon name="smile" size={20} /></button>
-              {emojiOpen && <div className="ttdm-emoji-picker" role="dialog" aria-label="Pick an emoji">{PICKER_EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}</div>}
-            </div>
-            <button className="ttdm-send" type="submit" aria-label="Send message" disabled={!draft.trim() || sending}><Icon name="send" size={18} stroke={2.1} /></button>
-          </form>
+          <Composer
+            ref={composerRef}
+            placeholder={`Message ${contactName(activeContact)}`}
+            resetKey={activeUid}
+            sending={sending}
+            uploading={uploading}
+            hasReply={Boolean(replyTo)}
+            onSend={onComposerSend}
+            onTyping={handleTyping}
+            onAttach={onComposerAttach}
+            onEscape={onComposerEscape}
+          />
           <div className="ttdm-composer-hint"><b>Enter</b> to send · <b>Shift + Enter</b> for a new line · attachments up to 20 MB</div>
         </div>
       </> : <div className="ttdm-empty-chat"><div><Icon name="mail" size={34} /></div><h2>Your conversations, in one place.</h2><p>{contacts.length ? "Pick a conversation on the left to start chatting." : "Add friends from Explore — once they accept, you can message them here."}</p></div>}
