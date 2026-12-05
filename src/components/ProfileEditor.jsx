@@ -3,6 +3,10 @@ import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import { uploadProfileImage } from "../Services/cloudinaryService";
 import Icon from "./Icon.jsx";
+import {
+  AVATAR_DECORATIONS, PROFILE_EFFECTS, NAME_STYLES, CARD_STYLES, THEME_PRESETS,
+  presetFields, DecoratedAvatar, ProfileEffect, decorationId, effectId, nameStyleId
+} from "./profileCosmetics.jsx";
 
 const DEFAULT_ACCENT = "#b9d85a";
 
@@ -26,6 +30,8 @@ const DEFAULTS = {
   bannerPosition: "center",
   profileLayout: "standard",
   decoration: "none",
+  profileEffect: "none",
+  nameStyle: "none",
   badgeText: "",
   website: "",
   twitter: "",
@@ -54,6 +60,7 @@ export default function ProfileEditor({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState("");
   const [message, setMessage] = useState("");
+  const [cosmeticTab, setCosmeticTab] = useState("decoration");
 
   useEffect(() => {
     setForm({
@@ -170,18 +177,32 @@ export default function ProfileEditor({
         "accentColor", "cardColor", "borderColor", "nameColor", "nameSize",
         "fontFamily", "avatarShape", "avatarSize", "avatarBorderColor",
         "bannerHeight", "bannerPosition", "profileTheme", "profileLayout",
-        "decoration", "badgeText", "website", "twitter", "telegram"
+        "decoration", "badgeText", "website", "twitter", "telegram",
+        "profileEffect", "nameStyle"
       ];
       const publicProfile = Object.fromEntries(
         publicFields
           .filter((field) => updatedProfile[field] !== undefined)
           .map((field) => [field, updatedProfile[field]])
       );
-      await setDoc(
-        doc(db, "publicProfiles", user.uid),
-        { uid: user.uid, ...publicProfile, updatedAt: serverTimestamp() },
-        { merge: true }
-      );
+      try {
+        await setDoc(
+          doc(db, "publicProfiles", user.uid),
+          { uid: user.uid, ...publicProfile, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+      } catch (publicError) {
+        // If the security rules don't allow the newer cosmetic fields yet,
+        // still publish everything else so saving never breaks.
+        if (publicError?.code !== "permission-denied") throw publicError;
+        const { profileEffect, nameStyle, ...legacyPublic } = publicProfile;
+        await setDoc(
+          doc(db, "publicProfiles", user.uid),
+          { uid: user.uid, ...legacyPublic, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        console.warn("Public profile saved without profileEffect/nameStyle — update Firestore rules to allow them.", profileEffect, nameStyle);
+      }
 
       // Update the main React profile state immediately.
       onProfileUpdated?.({
@@ -313,6 +334,7 @@ export default function ProfileEditor({
             className={`ttpe-preview-card theme-${form.profileTheme} layout-${form.profileLayout} decoration-${form.decoration}`}
             style={previewStyle}
           >
+            <ProfileEffect id={form.profileEffect} />
             <div
               className="ttpe-banner"
               style={{
@@ -343,6 +365,7 @@ export default function ProfileEditor({
               <div
                 className={`ttpe-avatar-container avatar-${form.avatarSize}`}
               >
+                <DecoratedAvatar decoration={form.decoration}>
                 <div
                   className={`ttpe-avatar shape-${form.avatarShape}`}
                 >
@@ -354,7 +377,7 @@ export default function ProfileEditor({
                     </span>
                   )}
                 </div>
-
+                </DecoratedAvatar>
                 <label className="ttpe-avatar-button">
                   {uploading === "avatar"
                     ? "Uploading..."
@@ -370,7 +393,7 @@ export default function ProfileEditor({
               </div>
 
               <div
-                className={`ttpe-preview-identity name-${form.nameSize}`}
+                className={`ttpe-preview-identity name-${form.nameSize} font-${form.fontFamily} name-fx-${nameStyleId(form.nameStyle)}`}
               >
                 <h2>{form.displayName || "Your name"}</h2>
                 <span>@{form.username || "username"}</span>
@@ -545,6 +568,100 @@ export default function ProfileEditor({
 
           </section>
 
+          {/* COSMETICS — Discord-style */}
+          <section className="ttpe-settings-group ttpe-cosmetics">
+            <div className="ttpe-section-heading has-icon">
+              <span className="ttpe-section-icon"><Icon name="sparkle" size={18} /></span>
+              <div>
+                <h2>Cosmetics</h2>
+                <p>Decorations, effects and themes. Changes show in the preview straight away.</p>
+              </div>
+            </div>
+            <div className="ttpe-cosmetics-tabs" role="tablist" aria-label="Cosmetic categories">
+              {[["decoration", "Avatar decoration"], ["effect", "Profile effect"], ["name", "Name style"], ["theme", "Profile theme"]].map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={cosmeticTab === id} className={cosmeticTab === id ? "selected" : ""} onClick={() => setCosmeticTab(id)}>{label}</button>
+              ))}
+            </div>
+
+            {cosmeticTab === "decoration" && (
+              <div className="ttpe-cosmetic-grid" style={previewStyle}>
+                {AVATAR_DECORATIONS.map(([id, label]) => {
+                  const selected = decorationId(form.decoration) === id;
+                  return (
+                    <button key={id} type="button" className={`ttpe-cosmetic ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => updateField("decoration", id)}>
+                      {id === "none" ? <span className="ttpe-cosmetic-none"><Icon name="close" size={18} /></span> : (
+                        <DecoratedAvatar decoration={id}>
+                          <span className="ttpe-cosmetic-avatar">{form.avatarUrl ? <img src={form.avatarUrl} alt="" /> : (form.displayName?.[0]?.toUpperCase() || "T")}</span>
+                        </DecoratedAvatar>
+                      )}
+                      <strong>{label}</strong>
+                      {selected && <span className="ttpe-cosmetic-check"><Icon name="check" size={13} stroke={3} /></span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {cosmeticTab === "effect" && (
+              <div className="ttpe-cosmetic-grid" style={previewStyle}>
+                {PROFILE_EFFECTS.map(([id, label]) => {
+                  const selected = effectId(form.profileEffect) === id;
+                  return (
+                    <button key={id} type="button" className={`ttpe-cosmetic ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => updateField("profileEffect", id)}>
+                      <span className="ttpe-cosmetic-card is-dark">{id === "none" ? null : <ProfileEffect id={id} />}</span>
+                      <strong>{label}</strong>
+                      {selected && <span className="ttpe-cosmetic-check"><Icon name="check" size={13} stroke={3} /></span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {cosmeticTab === "name" && (
+              <div className="ttpe-cosmetic-grid" style={previewStyle}>
+                {NAME_STYLES.map(([id, label]) => {
+                  const selected = nameStyleId(form.nameStyle) === id;
+                  return (
+                    <button key={id} type="button" className={`ttpe-cosmetic ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => updateField("nameStyle", id)}>
+                      <span className={`ttpe-cosmetic-name font-${form.fontFamily} name-fx-${id}`}><h2>{form.displayName || "Your name"}</h2></span>
+                      <strong>{label}</strong>
+                      {selected && <span className="ttpe-cosmetic-check"><Icon name="check" size={13} stroke={3} /></span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {cosmeticTab === "theme" && (
+              <>
+                <div className="ttpe-field">
+                  <label>CARD STYLE</label>
+                  <div className="ttpe-choice-row">
+                    {CARD_STYLES.map(([value, title]) => (
+                      <button type="button" key={value} className={form.profileTheme === value ? "selected" : ""} onClick={() => updateField("profileTheme", value)}>{title}</button>
+                    ))}
+                  </div>
+                </div>
+                <p className="ttpe-cosmetics-hint">Presets set your card, accent and name colours together. Fine-tune them below under Appearance.</p>
+                <div className="ttpe-cosmetic-grid">
+                  {THEME_PRESETS.map((preset) => {
+                    const [id, label, card, accent, name] = preset;
+                    const selected = form.cardColor?.toLowerCase() === card && form.accentColor?.toLowerCase() === accent;
+                    return (
+                      <button key={id} type="button" className={`ttpe-cosmetic ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => setForm(current => ({ ...current, ...presetFields(preset) }))}>
+                        <span className="ttpe-cosmetic-theme" style={{ background: `linear-gradient(165deg, ${card} 25%, color-mix(in srgb, ${accent} 42%, ${card}) 100%)` }}>
+                          <i style={{ background: accent }} /><b style={{ background: name }} />
+                        </span>
+                        <strong>{label}</strong>
+                        {selected && <span className="ttpe-cosmetic-check"><Icon name="check" size={13} stroke={3} /></span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </section>
+
           {/* APPEARANCE */}
 
           <section className="ttpe-settings-group">
@@ -579,11 +696,6 @@ export default function ProfileEditor({
             ))}
 
             {[
-              ["profileTheme", "PROFILE CARD STYLE", [
-                ["minimal", "Minimal"],
-                ["glow", "Soft glow"],
-                ["outline", "Accent outline"]
-              ]],
               ["profileLayout", "PROFILE LAYOUT", [
                 ["standard", "Standard"],
                 ["compact", "Compact"],
@@ -640,32 +752,8 @@ export default function ProfileEditor({
             <div className="ttpe-section-heading has-icon">
               <span className="ttpe-section-icon"><Icon name="pen" size={18} /></span>
               <div>
-                <h2>Decorations & links</h2>
-                <p>Add a little personality to your profile.</p>
-              </div>
-            </div>
-
-            <div className="ttpe-field">
-              <label>PROFILE DECORATION</label>
-
-              <div className="ttpe-choice-row">
-                {[
-                  ["none", "None"],
-                  ["ring", "Accent ring"],
-                  ["spark", "Spark"],
-                  ["terminal", "Terminal"]
-                ].map(([value, label]) => (
-                  <button
-                    type="button"
-                    key={value}
-                    className={
-                      form.decoration === value ? "selected" : ""
-                    }
-                    onClick={() => updateField("decoration", value)}
-                  >
-                    {label}
-                  </button>
-                ))}
+                <h2>Label & links</h2>
+                <p>A badge on your card and where people can find you.</p>
               </div>
             </div>
 

@@ -1,0 +1,156 @@
+/* =====================================================================
+   TrenchTalk profile cosmetics — avatar decorations, profile effects,
+   name styles, gradient profile themes. Pure CSS. Uses --profile-accent.
+   ===================================================================== */
+@keyframes tt-spin { to { transform: rotate(360deg); } }
+@keyframes tt-pulse { 0%, 100% { opacity: .75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+@keyframes tt-flicker { 0%, 100% { transform: scale(1) rotate(0deg); filter: blur(.6px) saturate(1.2); } 33% { transform: scale(1.03) rotate(6deg); } 66% { transform: scale(.99) rotate(-4deg); filter: blur(1px) saturate(1.4); } }
+@keyframes tt-twinkle { 0%, 100% { opacity: 1; transform: scale(1) rotate(0deg); } 50% { opacity: .45; transform: scale(.7) rotate(25deg); } }
+@keyframes tt-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4%); } }
+
+/* ---------- wrapper (old decoration-* classes are replaced by this) ---------- */
+.decoration-ring .ttpe-avatar, .decoration-ring .tt-public-profile-avatar { box-shadow: var(--tt-shadow, none); }
+.decoration-spark .ttpe-avatar-container::after, .decoration-spark .tt-public-profile-content::after { content: none; }
+.decoration-terminal .ttpe-preview-identity, .decoration-terminal .tt-public-profile-identity { font-family: inherit; }
+
+.tt-deco-wrap { position: relative; display: inline-grid; flex: 0 0 auto; isolation: isolate; --deco-w: 4px; --deco-accent: var(--profile-accent, var(--tt-accent, #c5ff4a)); }
+.tt-deco-wrap > :first-child { position: relative; z-index: 1; }
+.tt-deco {
+  position: absolute; z-index: 2; inset: -9%; border-radius: 50%; pointer-events: none;
+  --ring-mask: radial-gradient(farthest-side, transparent calc(100% - var(--deco-w) - 1px), #000 calc(100% - var(--deco-w)));
+}
+/* the profile card avatar keeps its overlap: move the negative margin to the wrapper */
+.tt-public-profile-content > .tt-deco-wrap { margin-top: -52px; align-self: flex-start; }
+.tt-public-profile-content > .tt-deco-wrap .tt-public-profile-avatar { margin-top: 0; }
+.tt-public-profile-content > .tt-deco-wrap:has(.avatar-small) { margin-top: -36px; }
+.tt-public-profile-content > .tt-deco-wrap:has(.avatar-medium) { margin-top: -44px; }
+.ttpe-avatar-container .tt-deco-wrap { margin-top: -52px; }
+.ttpe-avatar-container .tt-deco-wrap .ttpe-avatar { margin-top: 0; }
+.ttpe-avatar-container.avatar-small .tt-deco-wrap { margin-top: -36px; }
+.ttpe-avatar-container.avatar-medium .tt-deco-wrap { margin-top: -44px; }
+@media (max-width: 750px) {
+  .tt-public-profile-content > .tt-deco-wrap, .ttpe-avatar-container .tt-deco-wrap { margin-top: -42px; }
+}
+.tt-deco-wrap.is-small { --deco-w: 2px; }
+
+/* ---------- avatar decorations ---------- */
+.tt-deco-ring { inset: -6%; border: var(--deco-w) solid var(--deco-accent); }
+.tt-deco-neon { inset: -7%; border: calc(var(--deco-w) - 1px) solid var(--deco-accent); box-shadow: 0 0 10px var(--deco-accent), 0 0 22px color-mix(in srgb, var(--deco-accent) 60%, transparent), inset 0 0 10px color-mix(in srgb, var(--deco-accent) 50%, transparent); animation: tt-pulse 2.2s ease-in-out infinite; }
+.tt-deco-rainbow { background: conic-gradient(#ff4d6d, #ffb703, #c5ff4a, #2ec4b6, #4d7cff, #b15cff, #ff4d6d); -webkit-mask: var(--ring-mask); mask: var(--ring-mask); --deco-w: 5px; animation: tt-spin 4s linear infinite; }
+.tt-deco-wrap.is-small .tt-deco-rainbow { --deco-w: 2.5px; }
+.tt-deco-flame { inset: -13%; background: conic-gradient(from 200deg, #ff3d00, #ffb300, #ffea00, #ff6d00, #ff1744, #ffb300, #ff3d00); -webkit-mask: radial-gradient(farthest-side, transparent 72%, #000 78%, #000 88%, transparent 100%); mask: radial-gradient(farthest-side, transparent 72%, #000 78%, #000 88%, transparent 100%); animation: tt-flicker 1.4s ease-in-out infinite; }
+.tt-deco-diamond { background: conic-gradient(from 0deg, #e0f7ff, #8fd8ff, #ffffff, #b4c8ff, #e0f7ff, #6fc3ff, #ffffff, #e0f7ff); -webkit-mask: var(--ring-mask); mask: var(--ring-mask); --deco-w: 5px; filter: drop-shadow(0 0 6px rgb(160 220 255 / .8)); animation: tt-spin 7s linear infinite; }
+.tt-deco-wrap.is-small .tt-deco-diamond { --deco-w: 2.5px; }
+.tt-deco-orbit { inset: -12%; border: 1px dashed color-mix(in srgb, var(--deco-accent) 55%, transparent); animation: tt-spin 3.2s linear infinite; }
+.tt-deco-orbit::before, .tt-deco-orbit::after { content: ""; position: absolute; width: 12%; height: 12%; border-radius: 50%; background: var(--deco-accent); box-shadow: 0 0 8px var(--deco-accent); }
+.tt-deco-orbit::before { top: -6%; left: 44%; }
+.tt-deco-orbit::after { bottom: -6%; left: 44%; width: 8%; height: 8%; background: #fff; }
+.tt-deco-spark::before, .tt-deco-spark::after { content: "✦"; position: absolute; color: var(--deco-accent); line-height: 1; text-shadow: 0 0 8px var(--deco-accent); animation: tt-twinkle 1.8s ease-in-out infinite; }
+.tt-deco-spark::before { top: -2%; right: -2%; font-size: clamp(9px, 26cqw, 30px); font-size: 28%; }
+.tt-deco-spark { container-type: size; }
+.tt-deco-spark::before { font-size: 30cqh; }
+.tt-deco-spark::after { content: "✧"; bottom: 4%; left: -4%; font-size: 20cqh; animation-delay: .9s; }
+.tt-deco-halo::before { content: ""; position: absolute; left: 16%; right: 16%; top: -12%; height: 18%; border-radius: 50%; border: var(--deco-w) solid #ffd84d; box-shadow: 0 0 12px #ffd84d, inset 0 0 6px #ffd84d; animation: tt-float 2.6s ease-in-out infinite; }
+.tt-deco-crown::before { content: ""; position: absolute; left: 50%; top: -24%; width: 46%; height: 28%; transform: translateX(-50%) rotate(-8deg); background: linear-gradient(180deg, #fff1a8, #f5c84c 55%, #c8901a); clip-path: polygon(0 100%, 0 25%, 22% 60%, 50% 0, 78% 60%, 100% 25%, 100% 100%); filter: drop-shadow(0 2px 3px rgb(0 0 0 / .35)); }
+.tt-deco-rocket { inset: -14%; animation: tt-spin 6s linear infinite; container-type: size; }
+.tt-deco-rocket::before { content: "🚀"; position: absolute; top: -4%; left: 50%; transform: translateX(-50%) rotate(90deg); font-size: 22cqh; line-height: 1; }
+.tt-deco-rocket::after { content: ""; position: absolute; inset: 6%; border-radius: 50%; border: 1px dotted color-mix(in srgb, var(--deco-accent) 60%, transparent); }
+.tt-deco-terminal { inset: -8%; border: var(--deco-w) dashed #39ff88; box-shadow: 0 0 10px rgb(57 255 136 / .45); animation: tt-spin 14s linear infinite; }
+.tt-deco-pixel { background: repeating-conic-gradient(var(--deco-accent) 0 7deg, transparent 7deg 18deg); -webkit-mask: var(--ring-mask); mask: var(--ring-mask); --deco-w: 5px; animation: tt-spin 18s linear infinite reverse; }
+.tt-deco-wrap.is-small .tt-deco-pixel { --deco-w: 2.5px; }
+
+/* ---------- gradient profile theme (Nitro-style primary → accent) ---------- */
+.tt-public-profile-card.theme-gradient, .ttpe-preview-card.theme-gradient {
+  background: linear-gradient(165deg, var(--profile-card) 25%, color-mix(in srgb, var(--profile-accent) 42%, var(--profile-card)) 100%);
+  border-color: color-mix(in srgb, var(--profile-accent) 45%, transparent);
+}
+
+/* ---------- name styles ---------- */
+[class*="name-fx-"] h2 { display: inline-block; }
+.name-fx-gradient h2 { background: linear-gradient(90deg, var(--profile-name, currentColor), var(--profile-accent)); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+.name-fx-glow h2 { text-shadow: 0 0 12px color-mix(in srgb, var(--profile-accent) 85%, transparent), 0 0 2px var(--profile-accent); }
+.name-fx-neon h2 { color: #fff !important; text-shadow: 0 0 4px #fff, 0 0 10px var(--profile-accent), 0 0 20px var(--profile-accent), 0 0 34px var(--profile-accent); animation: tt-neon 3s infinite; }
+@keyframes tt-neon { 0%, 18%, 22%, 62%, 64%, 100% { opacity: 1; } 20%, 63% { opacity: .55; } }
+.name-fx-gold h2 { background: linear-gradient(100deg, #b8860b 0%, #ffe58a 30%, #f5c84c 50%, #fff4c2 62%, #c8901a 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: tt-shine 3.5s linear infinite; }
+.name-fx-chrome h2 { background: linear-gradient(180deg, #ffffff 0%, #c9d1d9 45%, #6e7781 52%, #e6edf3 100%); -webkit-background-clip: text; background-clip: text; color: transparent !important; filter: drop-shadow(0 1px 0 rgb(0 0 0 / .35)); }
+.name-fx-rainbow h2 { background: linear-gradient(90deg, #ff4d6d, #ffb703, #c5ff4a, #2ec4b6, #4d7cff, #b15cff, #ff4d6d); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: tt-shine 4s linear infinite; }
+@keyframes tt-shine { to { background-position: -200% 0; } }
+.name-fx-glitch h2 { text-shadow: 2px 0 #ff2e63, -2px 0 #08d9d6; animation: tt-glitch 2.4s infinite steps(1); }
+@keyframes tt-glitch { 0%, 100% { text-shadow: 2px 0 #ff2e63, -2px 0 #08d9d6; } 47% { text-shadow: -2px 1px #ff2e63, 2px -1px #08d9d6; transform: translateX(1px); } 49% { transform: none; } 80% { text-shadow: 1px 0 #ff2e63, -1px 0 #08d9d6; } }
+
+/* ---------- profile effects (overlay the whole card) ---------- */
+.tt-profile-effect { position: absolute; inset: 0; z-index: 3; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.tt-profile-effect::before, .tt-profile-effect::after { content: ""; position: absolute; inset: -100% 0 0; }
+@keyframes tt-fall { to { transform: translateY(50%); } }
+@keyframes tt-rise { from { transform: translateY(50%); } to { transform: translateY(0); } }
+
+.tt-fx-snow::before { background-image: radial-gradient(2.5px 2.5px at 20px 30px, #fff, transparent), radial-gradient(2px 2px at 80px 120px, #fff, transparent), radial-gradient(3px 3px at 150px 60px, #fff, transparent), radial-gradient(2px 2px at 210px 160px, #fff, transparent); background-size: 240px 200px; opacity: .9; animation: tt-fall 9s linear infinite; }
+.tt-fx-snow::after { background-image: radial-gradient(1.5px 1.5px at 50px 80px, #fff, transparent), radial-gradient(1.5px 1.5px at 130px 20px, #fff, transparent), radial-gradient(2px 2px at 190px 110px, #fff, transparent); background-size: 200px 160px; opacity: .6; animation: tt-fall 14s linear infinite; }
+
+.tt-fx-stars::before { inset: 0; background-image: radial-gradient(1.5px 1.5px at 10% 20%, #fff, transparent), radial-gradient(2px 2px at 30% 70%, #fff, transparent), radial-gradient(1.5px 1.5px at 55% 35%, #fff, transparent), radial-gradient(2.5px 2.5px at 75% 15%, #fff, transparent), radial-gradient(1.5px 1.5px at 88% 60%, #fff, transparent), radial-gradient(2px 2px at 45% 88%, #fff, transparent); animation: tt-twinkle 3s ease-in-out infinite; }
+.tt-fx-stars::after { inset: 0; background-image: radial-gradient(1.5px 1.5px at 20% 45%, #fff, transparent), radial-gradient(2px 2px at 65% 55%, #fff, transparent), radial-gradient(1.5px 1.5px at 92% 30%, #fff, transparent), radial-gradient(2px 2px at 5% 80%, #fff, transparent); animation: tt-twinkle 3s ease-in-out 1.5s infinite; }
+
+.tt-fx-confetti::before { background-image: radial-gradient(3px 5px at 20px 20px, #ff4d6d, transparent), radial-gradient(4px 3px at 90px 70px, #ffb703, transparent), radial-gradient(3px 4px at 160px 30px, #2ec4b6, transparent), radial-gradient(4px 4px at 60px 140px, #b15cff, transparent), radial-gradient(3px 5px at 200px 120px, #c5ff4a, transparent); background-size: 230px 180px; animation: tt-fall 7s linear infinite; }
+.tt-fx-confetti::after { background-image: radial-gradient(3px 3px at 40px 60px, #4d7cff, transparent), radial-gradient(4px 3px at 130px 150px, #ff4d6d, transparent), radial-gradient(3px 4px at 180px 40px, #ffb703, transparent); background-size: 210px 190px; animation: tt-fall 11s linear infinite; }
+
+.tt-fx-embers { background: radial-gradient(120% 50% at 50% 115%, rgb(255 110 20 / .35), transparent 70%); }
+.tt-fx-embers::before { inset: 0 0 -100%; background-image: radial-gradient(2.5px 2.5px at 30px 50px, #ffb300, transparent), radial-gradient(2px 2px at 110px 140px, #ff6d00, transparent), radial-gradient(3px 3px at 180px 80px, #ffd54f, transparent); background-size: 220px 180px; animation: tt-rise 6s linear infinite; }
+.tt-fx-embers::after { inset: 0 0 -100%; background-image: radial-gradient(1.5px 1.5px at 70px 20px, #ff8f00, transparent), radial-gradient(2px 2px at 150px 110px, #ffca28, transparent); background-size: 190px 150px; animation: tt-rise 9s linear infinite; }
+
+.tt-fx-pump { background: radial-gradient(120% 45% at 50% 115%, rgb(34 230 120 / .28), transparent 70%); }
+.tt-fx-pump::before { inset: 0 0 -100%; background-image: linear-gradient(#22e678, #22e678), linear-gradient(#22e678, #22e678), linear-gradient(#ff4d6d, #ff4d6d), linear-gradient(#22e678, #22e678); background-size: 4px 14px, 4px 22px, 4px 10px, 4px 18px; background-position: 30px 40px, 90px 120px, 150px 70px, 200px 160px; background-repeat: no-repeat; opacity: .55; animation: tt-rise 5s linear infinite; }
+.tt-fx-pump::after { inset: 0 0 -100%; background-image: linear-gradient(#22e678, #22e678), linear-gradient(#22e678, #22e678); background-size: 3px 12px, 3px 20px; background-position: 60px 20px, 170px 100px; background-repeat: no-repeat; background-size: 3px 12px, 3px 20px; opacity: .4; animation: tt-rise 8s linear infinite; }
+.tt-fx-pump::before, .tt-fx-pump::after { background-repeat: repeat; background-size: 4px 14px, 4px 22px, 4px 10px, 4px 18px; }
+
+.tt-fx-matrix::before { background: repeating-linear-gradient(90deg, transparent 0 14px, rgb(57 255 136 / .0) 14px 16px), repeating-linear-gradient(180deg, rgb(57 255 136 / .55) 0 2px, transparent 2px 9px); -webkit-mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 18px); mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 18px); opacity: .55; animation: tt-fall 6s linear infinite; }
+.tt-fx-matrix { background: linear-gradient(180deg, rgb(0 30 10 / .15), transparent 60%); }
+
+.tt-fx-aurora::before { inset: -30% -20% 40%; background: radial-gradient(40% 60% at 30% 50%, rgb(46 230 170 / .45), transparent 70%), radial-gradient(35% 55% at 70% 40%, rgb(120 110 255 / .4), transparent 70%), radial-gradient(30% 50% at 50% 70%, rgb(255 90 200 / .3), transparent 70%); filter: blur(18px); mix-blend-mode: screen; animation: tt-aurora 10s ease-in-out infinite alternate; }
+@keyframes tt-aurora { from { transform: translateX(-12%) skewX(-6deg); } to { transform: translateX(12%) skewX(6deg); } }
+
+.tt-fx-bubbles::before { inset: 0 0 -100%; background-image: radial-gradient(circle at 40px 60px, transparent 6px, rgb(255 255 255 / .55) 7px, transparent 8px), radial-gradient(circle at 140px 150px, transparent 9px, rgb(255 255 255 / .45) 10px, transparent 11px), radial-gradient(circle at 200px 40px, transparent 4px, rgb(255 255 255 / .6) 5px, transparent 6px); background-size: 240px 200px; animation: tt-rise 10s linear infinite; }
+
+.tt-fx-gold::before { background-image: radial-gradient(3px 3px at 30px 40px, #ffe58a, transparent), radial-gradient(4px 4px at 120px 100px, #f5c84c, transparent), radial-gradient(2.5px 2.5px at 190px 20px, #fff4c2, transparent), radial-gradient(3px 3px at 80px 160px, #f5c84c, transparent); background-size: 230px 190px; filter: drop-shadow(0 0 3px #f5c84c); animation: tt-fall 6s linear infinite; }
+.tt-fx-gold { background: linear-gradient(180deg, rgb(245 200 76 / .12), transparent 50%); }
+
+/* ---------- picker UI (Customise Profile) ---------- */
+.ttpe-cosmetics-tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 4px; overflow-x: auto; scrollbar-width: none; border-radius: 999px; background: var(--tt-hover); }
+.ttpe-cosmetics-tabs::-webkit-scrollbar { display: none; }
+.ttpe-cosmetics-tabs button { flex: 1 0 auto; min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--tt-text-muted); font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.ttpe-cosmetics-tabs button.selected { background: var(--tt-surface); color: var(--tt-text); box-shadow: var(--tt-shadow-sm); }
+.ttpe-cosmetics-hint { margin: 0; color: var(--tt-text-muted); font-size: 13px; }
+.ttpe-cosmetic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.ttpe-cosmetic {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 12px 8px 10px;
+  border: 2px solid transparent; border-radius: 16px; background: var(--tt-hover); color: var(--tt-text); cursor: pointer;
+  transition: transform .14s ease, border-color .14s ease, background-color .14s ease;
+}
+.ttpe-cosmetic:hover { transform: translateY(-2px); background: var(--tt-hover-strong); }
+.ttpe-cosmetic.selected { border-color: var(--tt-primary); background: var(--tt-surface); box-shadow: var(--tt-shadow-sm); }
+.ttpe-cosmetic > strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.ttpe-cosmetic-check { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--tt-primary); color: var(--tt-primary-ink); box-shadow: 0 0 0 3px var(--tt-surface); }
+.ttpe-cosmetic-avatar { width: 54px; height: 54px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: color-mix(in srgb, var(--profile-accent, var(--tt-accent)) 50%, var(--tt-surface)); color: var(--tt-accent-ink); font-weight: 800; font-size: 20px; }
+.ttpe-cosmetic-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.ttpe-cosmetic .tt-deco-wrap { margin: 6px; --deco-w: 3px; }
+.ttpe-cosmetic-none { width: 54px; height: 54px; margin: 6px; display: grid; place-items: center; border: 2px dashed var(--tt-border-strong); border-radius: 50%; color: var(--tt-text-faint); }
+.ttpe-cosmetic-card { position: relative; width: 100%; height: 66px; overflow: hidden; border-radius: 10px; background: var(--profile-card, var(--tt-surface)); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); }
+.ttpe-cosmetic-card.is-dark { background: #14181c; }
+.ttpe-cosmetic-card .tt-profile-effect { z-index: 1; }
+.ttpe-cosmetic-name { display: grid; place-items: center; width: 100%; height: 54px; padding: 0 6px; border-radius: 10px; background: var(--profile-card, var(--tt-surface)); overflow: hidden; }
+.ttpe-cosmetic-name h2 { margin: 0; font-family: var(--tt-display); font-size: 17px; color: var(--profile-name, var(--tt-text)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ttpe-cosmetic-theme { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; width: 100%; height: 66px; padding: 8px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); }
+.ttpe-cosmetic-theme i { width: 18px; height: 18px; border-radius: 50%; }
+.ttpe-cosmetic-theme b { width: 60%; height: 6px; border-radius: 4px; }
+.ttpe-card-styles { display: flex; flex-wrap: wrap; gap: 6px; }
+
+@media (max-width: 750px) {
+  .ttpe-cosmetic-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ttpe-cosmetic { padding: 10px 4px 8px; }
+  .ttpe-cosmetic-avatar, .ttpe-cosmetic-none { width: 46px; height: 46px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tt-deco, .tt-deco::before, .tt-deco::after, .tt-profile-effect::before, .tt-profile-effect::after, [class*="name-fx-"] h2 { animation: none !important; }
+}
+:root[data-tt-reduce-motion="true"] .tt-deco, :root[data-tt-reduce-motion="true"] .tt-deco::before, :root[data-tt-reduce-motion="true"] .tt-deco::after,
+:root[data-tt-reduce-motion="true"] .tt-profile-effect::before, :root[data-tt-reduce-motion="true"] .tt-profile-effect::after, :root[data-tt-reduce-motion="true"] [class*="name-fx-"] h2 { animation: none !important; }

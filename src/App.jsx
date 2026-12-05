@@ -25,6 +25,7 @@ import ProfilePage from "./components/ProfilePage.jsx";
 import ProfileSettings from "./components/ProfileSettings.jsx";
 import { applyAppearance, resolvePreferences, APPEARANCE_EVENT } from "./theme.js";
 import Icon from "./components/Icon.jsx";
+import { DecoratedAvatar, decorationId } from "./components/profileCosmetics.jsx";
 
 
 
@@ -67,7 +68,15 @@ function timeAgo(value) {
 
 
 
-function Avatar({ letter, large = false, imageUrl }) {
+function Avatar({ letter, large = false, imageUrl, decoration }) {
+
+  if (decorationId(decoration) !== "none") {
+    return (
+      <DecoratedAvatar decoration={decoration} className="is-small">
+        <Avatar letter={letter} large={large} imageUrl={imageUrl} />
+      </DecoratedAvatar>
+    );
+  }
 
   return (
 
@@ -626,6 +635,13 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
   const [activePage, setActivePage] = useState("home");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const drawerTouchRef = useRef(null);
+  useEffect(() => {
+    if (!mobileSidebarOpen) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") setMobileSidebarOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileSidebarOpen]);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
 
   const [postText, setPostText] = useState("");
@@ -2127,6 +2143,7 @@ useEffect(() => {
             <Avatar
               letter={username[0]?.toUpperCase()}
               imageUrl={profile?.avatarUrl}
+              decoration={profile?.decoration}
             />
             <span className="tt-profile-details">
               <strong>{displayName}</strong>
@@ -2154,6 +2171,57 @@ useEffect(() => {
         />
       )}
 
+      {/* Phone account drawer (X-style). The desktop sidebar never shows on phones. */}
+      <aside
+        className={`tt-account-drawer ${mobileSidebarOpen ? "is-open" : ""}`}
+        aria-label="Account"
+        aria-hidden={!mobileSidebarOpen}
+        onTouchStart={(event) => { drawerTouchRef.current = event.touches[0].clientX; }}
+        onTouchEnd={(event) => {
+          const start = drawerTouchRef.current;
+          drawerTouchRef.current = null;
+          if (start != null && start - event.changedTouches[0].clientX > 60) setMobileSidebarOpen(false);
+        }}
+      >
+        <div className="tt-account-drawer-head">
+          <button type="button" className="tt-account-drawer-avatar" onClick={() => { setMobileSidebarOpen(false); navigate("profile"); }} aria-label="My profile" tabIndex={mobileSidebarOpen ? 0 : -1}>
+            <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} decoration={profile?.decoration} large />
+          </button>
+          <button type="button" className="tt-account-drawer-close" onClick={() => setMobileSidebarOpen(false)} aria-label="Close" tabIndex={mobileSidebarOpen ? 0 : -1}>
+            <Icon name="close" size={20} />
+          </button>
+        </div>
+        <div className="tt-account-drawer-id">
+          <strong>{displayName}</strong>
+          <span>@{username}</span>
+        </div>
+        <div className="tt-account-drawer-stats">
+          <span><b>{relationshipStats.following ?? 0}</b> Following</span>
+          <span><b>{relationshipStats.followers ?? 0}</b> Followers</span>
+          <span><b>{relationshipStats.friends ?? 0}</b> Friends</span>
+        </div>
+        <nav className="tt-account-drawer-nav">
+          {[
+            ["profile", "user", "My Profile"],
+            ["profile-customisation", "sparkle", "Customise Profile"],
+            ["profile-settings", "settings", "Settings"],
+            ["wallet", "wallet", "Wallet"],
+          ].map(([id, icon, label]) => (
+            <button key={id} type="button" className={activePage === id ? "active" : ""} tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); navigate(id); }}>
+              <Icon name={icon} size={22} /><span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="tt-account-drawer-foot">
+          <button type="button" tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); openAccountManager(); }}>
+            <Icon name="plus" size={20} /><span>Add another account</span>
+          </button>
+          <button type="button" className="is-danger" tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); handleLogout(); }}>
+            <Icon name="logout" size={20} /><span>Log out</span>
+          </button>
+        </div>
+      </aside>
+
       {/* MAIN CONTENT */}
 
       <main className="tt-main">
@@ -2164,10 +2232,10 @@ useEffect(() => {
             type="button"
             className="tt-mobile-avatar"
             onClick={() => setMobileSidebarOpen((open) => !open)}
-            aria-label="Open menu"
+            aria-label="Open account menu"
             aria-expanded={mobileSidebarOpen}
           >
-            <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} />
+            <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} decoration={profile?.decoration} />
           </button>
           <button type="button" className="tt-mobile-brand" onClick={() => navigate("home")} aria-label="TrenchTalk home">
             <span className="tt-brand-mark" aria-hidden="true" />

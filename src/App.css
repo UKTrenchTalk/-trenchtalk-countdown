@@ -1571,3 +1571,46 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 .tt-composer textarea, .tt-composer textarea:focus, .ttdm-composer textarea, .ttdm-composer textarea:focus,
 .tt-search input, .ttdm-search input { border: 0; outline: none; box-shadow: none; background: transparent; }
 @media (max-width: 750px) { .tt-dashboard .tt-feed .tt-composer:focus-within { box-shadow: none; } }
+
+/* =====================================================================
+   PHONE ACCOUNT DRAWER (X-style). Desktop sidebar is hidden on phones.
+   ===================================================================== */
+.tt-account-drawer { display: none; }
+@media (max-width: 750px) {
+  .tt-dashboard .tt-sidebar, .tt-dashboard .tt-sidebar.tt-sidebar-open { display: none !important; }
+  .tt-account-drawer {
+    position: fixed; top: 0; left: 0; bottom: 0; z-index: 70;
+    display: flex; flex-direction: column;
+    width: min(82vw, 320px); height: 100dvh; overflow-y: auto; overscroll-behavior: contain;
+    padding: calc(14px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+    background: var(--tt-surface); color: var(--tt-text);
+    box-shadow: 0 0 40px rgb(0 0 0 / .28);
+    transform: translateX(-104%); visibility: hidden;
+    transition: transform .3s var(--tt-ease, cubic-bezier(.2,.8,.2,1)), visibility 0s linear .3s;
+  }
+  .tt-account-drawer.is-open { transform: none; visibility: visible; transition: transform .3s var(--tt-ease, cubic-bezier(.2,.8,.2,1)); }
+  .tt-account-drawer-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 6px 16px 10px 20px; }
+  .tt-account-drawer-avatar { padding: 4px; border: 0; border-radius: 50%; background: transparent; }
+  .tt-account-drawer-avatar .tt-avatar { width: 48px; height: 48px; flex-basis: 48px; font-size: 18px; }
+  .tt-account-drawer-avatar .tt-deco-wrap { --deco-w: 3px; }
+  .tt-account-drawer-close { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--tt-text-muted); }
+  .tt-account-drawer-close:active { background: var(--tt-hover-strong); }
+  .tt-account-drawer-id { display: flex; flex-direction: column; gap: 1px; padding: 0 20px; }
+  .tt-account-drawer-id strong { font-family: var(--tt-display); font-size: 18px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tt-account-drawer-id span { color: var(--tt-text-muted); font-size: 14px; }
+  .tt-account-drawer-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 12px 20px 16px; border-bottom: .5px solid var(--tt-border-strong); color: var(--tt-text-muted); font-size: 14px; }
+  .tt-account-drawer-stats b { color: var(--tt-text); font-weight: 800; }
+  .tt-account-drawer-nav, .tt-account-drawer-foot { display: flex; flex-direction: column; padding: 8px 8px; }
+  .tt-account-drawer-foot { margin-top: auto; border-top: .5px solid var(--tt-border-strong); }
+  .tt-account-drawer-nav button, .tt-account-drawer-foot button {
+    display: flex; align-items: center; gap: 16px; min-height: 54px; padding: 0 12px;
+    border: 0; border-radius: 12px; background: transparent; color: var(--tt-text);
+    font-size: 18px; font-weight: 700; text-align: left;
+  }
+  .tt-account-drawer-foot button { min-height: 48px; font-size: 15.5px; font-weight: 600; }
+  .tt-account-drawer-nav button:active, .tt-account-drawer-foot button:active { background: var(--tt-hover-strong); }
+  .tt-account-drawer-nav button.active { color: var(--tt-primary); }
+  :root[data-tt-theme="midnight"] .tt-account-drawer-nav button.active { color: var(--tt-accent); }
+  .tt-account-drawer-foot button.is-danger { color: var(--tt-danger); }
+  .tt-dashboard .tt-sidebar-backdrop { z-index: 65; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Icon from "./Icon.jsx";
+import { DecoratedAvatar, ProfileEffect, nameStyleId } from "./profileCosmetics.jsx";
 
 function ProfileCard({ profile, displayName, username, relationshipStats = {} }) {
   const accent = profile?.accentColor || "#b9d85a";
@@ -19,12 +20,15 @@ function ProfileCard({ profile, displayName, username, relationshipStats = {} })
   const links = [["Website", profile?.website], ["X", profile?.twitter], ["Telegram", profile?.telegram]].filter(([, url]) => url);
   return (
     <div className={`tt-public-profile-card theme-${profile?.profileTheme || "minimal"} layout-${profile?.profileLayout || "standard"} decoration-${profile?.decoration || "none"}`} style={customStyle}>
+      <ProfileEffect id={profile?.profileEffect} />
       <div className="tt-public-profile-banner" style={{ backgroundColor: accent, backgroundImage: profile?.bannerUrl ? `url(${profile.bannerUrl})` : "none", backgroundPosition: profile?.bannerPosition || "center", height: `clamp(130px, ${profile?.bannerHeight || 220}px, 360px)` }} />
       <div className="tt-public-profile-content">
-        <div className={`tt-public-profile-avatar shape-${profile?.avatarShape || "circle"} avatar-${profile?.avatarSize || "large"}`}>
-          {profile?.avatarUrl ? <img src={profile.avatarUrl} alt={`${displayName}'s profile`} /> : <span>{displayName[0]?.toUpperCase() || "T"}</span>}
-        </div>
-        <div className={`tt-public-profile-identity font-${profile?.fontFamily || "space"} name-${profile?.nameSize || "large"}`}>
+        <DecoratedAvatar decoration={profile?.decoration}>
+          <div className={`tt-public-profile-avatar shape-${profile?.avatarShape || "circle"} avatar-${profile?.avatarSize || "large"}`}>
+            {profile?.avatarUrl ? <img src={profile.avatarUrl} alt={`${displayName}'s profile`} /> : <span>{displayName[0]?.toUpperCase() || "T"}</span>}
+          </div>
+        </DecoratedAvatar>
+        <div className={`tt-public-profile-identity font-${profile?.fontFamily || "space"} name-${profile?.nameSize || "large"} name-fx-${nameStyleId(profile?.nameStyle)}`}>
           <div><h2>{displayName}</h2><span>@{username}</span></div>
           <p>{profile?.bio || "No bio added yet."}</p>
           {links.length > 0 && <div className="tt-profile-links">{links.map(([label, url]) => <a key={label} href={url} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</div>}
