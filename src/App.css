@@ -3504,7 +3504,7 @@ button, input, textarea, select { font: inherit; }
     margin:0 0 0 258px !important; padding:0 !important; overflow-x:hidden !important; overflow-y:auto !important;
     overscroll-behavior:contain; background:#e9eddf !important;
   }
-  
+  .tt-mobile-top-actions, .tt-mobile-dock{ display:none !important; }
   .tt-dashboard > .tt-main > .tt-page { width:100% !important; max-width:1440px !important; min-width:0 !important; margin:0 auto !important; padding:34px clamp(24px,3.2vw,52px) 58px !important; }
   .tt-public-view, .tt-profile-page { width:100% !important; max-width:1120px !important; margin:0 auto !important; }
   .tt-public-profile-card { width:100% !important; max-width:100% !important; overflow:hidden !important; border-radius:20px !important; }
@@ -3524,7 +3524,7 @@ button, input, textarea, select { font: inherit; }
   
   
   .tt-dashboard > .tt-main > .tt-page { padding:25px 20px 45px !important; }
-  
+  .tt-mobile-top-actions, .tt-mobile-dock{ display:none !important; }
   .ttpe-layout { grid-template-columns:minmax(170px,205px) minmax(0,1fr) !important; gap:15px !important; }
 }
 
@@ -3620,7 +3620,7 @@ button, input, textarea, select { font: inherit; }
 }
 
 @media (prefers-reduced-motion:no-preference) {
-  
+  .tt-mobile-dock-item, .tt-mobile-create, .tt-mobile-top-button{ transition:all .2s ease; }
 }
 
 
@@ -3995,8 +3995,19 @@ button, input, textarea, select { font: inherit; }
 @media (max-width: 750px) {
   
   
-  
-  
+  .tt-mobile-brand{
+    -webkit-tap-highlight-color: transparent !important;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    outline: none !important;
+  }
+  .tt-mobile-brand:focus, .tt-mobile-brand:focus-visible{
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: inherit !important;
+  }
 }
 
 
@@ -4106,95 +4117,12 @@ button, input, textarea, select { font: inherit; }
   
 }
 
-/* =========================================================
-   PROFILE / SAVED ACCOUNTS — TABLET LAYOUT CORRECTION
-   The responsive shell's 751px+ desktop grid was overriding
-   the earlier stacked layout, leaving too little room for the
-   profile content and saved-account controls at tablet widths.
-   ========================================================= */
-@media (min-width: 751px) and (max-width: 1100px) {
-  .tt-dashboard > .tt-main .ttpe-layout {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 22px !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-    padding: 18px 14px 48px !important;
-  }
 
-  .tt-dashboard > .tt-main .ttpe-sidebar {
-    position: static !important;
-    inset: auto !important;
-    display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    height: auto !important;
-    max-height: none !important;
-    overflow: visible !important;
-    gap: 7px !important;
-  }
-
-  .tt-dashboard > .tt-main .ttpe-sidebar-heading {
-    flex: 0 0 100% !important;
-    margin: 0 0 3px !important;
-  }
-
-  .tt-dashboard > .tt-main .ttpe-nav-item {
-    flex: 1 1 130px !important;
-    width: auto !important;
-    min-width: 0 !important;
-    justify-content: flex-start !important;
-    padding: 10px 11px !important;
-  }
-
-  .tt-dashboard > .tt-main .ttpe-sidebar-divider {
-    display: none !important;
-  }
-
-  .tt-dashboard > .tt-main .ttpe-sidebar-account,
-  .tt-dashboard > .tt-main .ttpe-saved-accounts,
-  .tt-dashboard > .tt-main .ttpe-sidebar-actions {
-    flex: 1 1 100% !important;
-    width: 100% !important;
-    min-width: 0 !important;
-  }
-
-  .tt-dashboard > .tt-main .ttpe-saved-account-row,
-  .tt-dashboard > .tt-main .ttpe-saved-account-select,
-  .tt-dashboard > .tt-main .ttpe-saved-account {
-    box-sizing: border-box !important;
-    width: 100% !important;
-    min-width: 0 !important;
-  }
-
-  .tt-dashboard > .tt-main .ttpe-main {
-    display: flex !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-    margin: 0 !important;
-  }
-}
-
-
-/* =========================================================
-   SIDEBAR PROFILE AVATAR — SINGLE SOURCE OF TRUTH
-   Keep the profile image dimensions defined here only.
-   ========================================================= */
-
-
-@media (min-width: 751px) and (max-width: 900px) {
-  
-}
-
-@media (max-width: 750px) {
-  
-}
+/* Profile settings and wallet navigation */
+.ttpe-nav-item { cursor: pointer; }
+.ttpe-placeholder-card { padding: 28px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.ttpe-placeholder-card h2 { margin: 0 0 8px; font-family: var(--display); font-size: 21px; }
+.ttpe-placeholder-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 
 
 /* =========================================================
