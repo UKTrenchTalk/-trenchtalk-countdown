@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap");
 
 /* =========================================
    TRENCHTALK COLOUR SYSTEM
@@ -23,8 +23,8 @@
   --muted: #6d7d66;
   --border: #bac8ae;
 
-  --display: 'Space Grotesk', sans-serif;
-  --body: 'DM Sans', sans-serif;
+  --display: "Space Grotesk", sans-serif;
+  --body: "DM Sans", sans-serif;
 }
 
 /* =========================================
@@ -228,13 +228,7 @@ textarea:focus-visible {
   font-size: 18px;
 }
 
-.tt-profile-button .tt-avatar {
-  width: 38px;
-  height: 38px;
-  background: #526d49;
-  border: 1px solid #718b65;
-  color: #ffffff;
-}
+
 
 .tt-profile-menu {
   position: absolute;
@@ -2636,14 +2630,7 @@ html, body, #root { min-height: 100%; background: var(--background); }
     border-color: rgba(197, 255, 0, .18) !important;
   }
 
-  .tt-dashboard > .tt-sidebar .tt-profile-button .tt-avatar {
-    width: 52px !important;
-    height: 52px !important;
-    background: #456d35 !important;
-    border: 1px solid #6c914f !important;
-    color: #fff !important;
-    font-size: 16px;
-  }
+  
 
   .tt-dashboard > .tt-sidebar .tt-profile-details strong {
     color: #fff !important;
@@ -3328,10 +3315,7 @@ html, body, #root { min-height: 100%; background: var(--background); }
     padding: 10px !important;
   }
 
-  .tt-dashboard > .tt-sidebar .tt-profile-button .tt-avatar {
-    width: 44px !important;
-    height: 44px !important;
-  }
+  
 
   .tt-dashboard > .tt-sidebar > nav.tt-navigation > button.tt-nav-item {
     flex-basis: 54px !important;
@@ -4270,7 +4254,7 @@ button, input, textarea, select { font: inherit; }
   .tt-dashboard > .tt-sidebar {
     position:fixed !important; top:0 !important; bottom:0 !important; left:0 !important; right:auto !important;
     display:flex !important; flex-direction:column !important; align-items:stretch !important;
-    width:min(245px,84vw) !important; max-width:84vw !important; height:100dvh !important; min-height:0 !important;
+    width:min(310px,86vw) !important; max-width:86vw !important; height:100dvh !important; min-height:0 !important;
     padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(22px + env(safe-area-inset-bottom,0px)) !important;
     overflow-x:hidden !important; overflow-y:auto !important; border:0 !important; border-right:1px solid rgba(255,255,255,.1) !important;
     border-radius:0 20px 20px 0 !important; background:linear-gradient(180deg,#1d3b26 0%,#142c1c 100%) !important;
@@ -5099,4 +5083,106 @@ button, input, textarea, select { font: inherit; }
   .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-icon svg { width:35px !important; height:35px !important; max-width:35px !important; max-height:35px !important; object-fit:contain !important; filter:brightness(0) invert(1) !important; }
   .tt-dashboard > aside.tt-sidebar > nav.tt-navigation > button.tt-nav-item { min-height:64px !important; gap:17px !important; }
   .tt-dashboard > aside.tt-sidebar > nav.tt-navigation .tt-nav-label { color:#fff !important; }
+}
+
+/* =========================================================
+   PROFILE / SAVED ACCOUNTS — TABLET LAYOUT CORRECTION
+   The responsive shell's 751px+ desktop grid was overriding
+   the earlier stacked layout, leaving too little room for the
+   profile content and saved-account controls at tablet widths.
+   ========================================================= */
+@media (min-width: 751px) and (max-width: 1100px) {
+  .tt-dashboard > .tt-main .ttpe-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 22px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: 18px 14px 48px !important;
+  }
+
+  .tt-dashboard > .tt-main .ttpe-sidebar {
+    position: static !important;
+    inset: auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    gap: 7px !important;
+  }
+
+  .tt-dashboard > .tt-main .ttpe-sidebar-heading {
+    flex: 0 0 100% !important;
+    margin: 0 0 3px !important;
+  }
+
+  .tt-dashboard > .tt-main .ttpe-nav-item {
+    flex: 1 1 130px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    justify-content: flex-start !important;
+    padding: 10px 11px !important;
+  }
+
+  .tt-dashboard > .tt-main .ttpe-sidebar-divider {
+    display: none !important;
+  }
+
+  .tt-dashboard > .tt-main .ttpe-sidebar-account,
+  .tt-dashboard > .tt-main .ttpe-saved-accounts,
+  .tt-dashboard > .tt-main .ttpe-sidebar-actions {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .tt-dashboard > .tt-main .ttpe-saved-account-row,
+  .tt-dashboard > .tt-main .ttpe-saved-account-select,
+  .tt-dashboard > .tt-main .ttpe-saved-account {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .tt-dashboard > .tt-main .ttpe-main {
+    display: flex !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+  }
+}
+
+
+/* =========================================================
+   SIDEBAR PROFILE AVATAR — SINGLE SOURCE OF TRUTH
+   Keep the profile image dimensions defined here only.
+   ========================================================= */
+.tt-dashboard > .tt-sidebar .tt-profile-button .tt-avatar {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+}
+
+@media (min-width: 751px) and (max-width: 900px) {
+  .tt-dashboard > .tt-sidebar .tt-profile-button .tt-avatar {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 750px) {
+  .tt-dashboard > .tt-sidebar .tt-profile-button .tt-avatar {
+    flex-basis: 52px;
+    width: 52px;
+    height: 52px;
+  }
 }
