@@ -5,11 +5,47 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { sendPushNotification } from "../pushNotifications.js";
+import Icon from "./Icon.jsx";
 
 const CLOUDINARY_CLOUD_NAME = "uv53gojj";
 const CLOUDINARY_UPLOAD_PRESET = "trenchtalk_uploads";
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "🎉"];
+const QUICK_REACTIONS = ["👍", "😂", "🔥"];
+const PICKER_EMOJIS = ["😂", "🤣", "😭", "💀", "🔥", "🚀", "📈", "📉", "💎", "🙌", "👀", "🫡", "😎", "🤝", "❤️", "👍", "🎉", "🤡", "🐸", "🌙"];
+const GROUP_WINDOW_MS = 5 * 60 * 1000;
+
+function toMillis(value) {
+  if (!value) return 0;
+  if (typeof value.toMillis === "function") return value.toMillis();
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? 0 : time;
+}
+function dayLabel(ms) {
+  const date = new Date(ms);
+  const today = new Date();
+  const yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: date.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+function fullStamp(value) {
+  const ms = toMillis(value);
+  if (!ms) return "";
+  const label = dayLabel(ms);
+  const time = new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return label === "Today" || label === "Yesterday" ? `${label} at ${time}` : `${new Date(ms).toLocaleDateString()} ${time}`;
+}
+function listTime(value) {
+  const ms = toMillis(value);
+  if (!ms) return "";
+  const diff = Date.now() - ms;
+  if (diff < 60000) return "now";
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}m`;
+  if (new Date(ms).toDateString() === new Date().toDateString()) return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (diff < 6 * 86400000) return new Date(ms).toLocaleDateString([], { weekday: "short" });
+  return new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
+}
 
 function stamp(value) {
   const date = value?.toDate ? value.toDate() : value ? new Date(value) : null;
@@ -26,7 +62,7 @@ function fileKind(file) {
   return "file";
 }
 
-export default function Messages({ user, profile, contacts = [] }) {
+export default function Messages({ user, profile, contacts = [], preferences = null }) {
   const shellRef = useRef(null);
   const [activeUid, setActiveUid] = useState("");
   const [messages, setMessages] = useState([]);
@@ -44,12 +80,23 @@ export default function Messages({ user, profile, contacts = [] }) {
   const [filePreview, setFilePreview] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
   const bottomRef = useRef(null);
+  const scrollRef = useRef(null);
+  const composerRef = useRef(null);
+  const nearBottomRef = useRef(true);
+  const lastCountRef = useRef(0);
+  const jumpOnLoadRef = useRef(true);
+  const [newBelow, setNewBelow] = useState(0);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
   const touchHoldTimer = useRef(null);
   const typingTimer = useRef(null);
   const fileInput = useRef(null);
   const activeContact = contacts.find(c => c.uid === activeUid) || null;
   const conversationId = useMemo(() => activeUid && user?.uid ? [user.uid, activeUid].sort().join("_") : "", [user?.uid, activeUid]);
-  const filteredContacts = contacts.filter(c => `${c.displayName || ""} ${c.username || ""}`.toLowerCase().includes(searchTerm.toLowerCase()));
+  const filteredContacts = useMemo(() => contacts
+    .filter(c => `${c.displayName || ""} ${c.username || ""}`.toLowerCase().includes(searchTerm.trim().toLowerCase()))
+    .sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt)), [contacts, searchTerm]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -95,8 +142,9 @@ export default function Messages({ user, profile, contacts = [] }) {
   }, []);
 
   useEffect(() => {
-    if (!activeUid && contacts.length) setActiveUid(contacts[0].uid);
-    if (activeUid && !contacts.some(c => c.uid === activeUid)) setActiveUid(contacts[0]?.uid || "");
+    const newest = [...contacts].sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt))[0];
+    if (!activeUid && newest) setActiveUid(newest.uid);
+    if (activeUid && !contacts.some(c => c.uid === activeUid)) setActiveUid(newest?.uid || "");
   }, [contacts, activeUid]);
 
   // Watch the parent conversation first. A brand-new conversation has no
@@ -158,6 +206,8 @@ export default function Messages({ user, profile, contacts = [] }) {
       }, { merge: true }).catch(err => console.warn("Could not clear DM unread count:", err));
       snapshot.docs.forEach(messageDoc => {
         const data = messageDoc.data();
+        // Respect Settings → Privacy → Read receipts (users/{uid}/preferences/app).
+        if (preferencesRef.current?.readReceipts === false) return;
         if (data.senderUid !== user.uid && !data.readBy?.includes(user.uid)) {
           updateDoc(messageDoc.ref, { readBy: [...(data.readBy || []), user.uid], readAt: serverTimestamp() }).catch(err => {
             console.warn("Could not update message read receipt:", err);
@@ -171,7 +221,57 @@ export default function Messages({ user, profile, contacts = [] }) {
     return unsubscribe;
   }, [conversationId, user?.uid, activeUid, conversationReady]);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.length, activeUid]);
+  // Smart autoscroll: jump to the latest message when a chat opens, follow new
+  // messages while you're at the bottom, otherwise show a "new messages" pill.
+  useEffect(() => { jumpOnLoadRef.current = true; nearBottomRef.current = true; lastCountRef.current = 0; setNewBelow(0); setEmojiOpen(false); }, [activeUid]);
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const added = messages.length - lastCountRef.current;
+    lastCountRef.current = messages.length;
+    const last = messages[messages.length - 1];
+    if (jumpOnLoadRef.current) {
+      if (messages.length) jumpOnLoadRef.current = false;
+      scroller.scrollTop = scroller.scrollHeight;
+      return;
+    }
+    if (added <= 0) return;
+    if (nearBottomRef.current || last?.senderUid === user?.uid) {
+      requestAnimationFrame(() => scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" }));
+      setNewBelow(0);
+    } else {
+      setNewBelow(count => count + added);
+    }
+  }, [messages, user?.uid]);
+  useEffect(() => {
+    if (typingUsers.length && nearBottomRef.current) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+  }, [typingUsers.length]);
+  function handleScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    nearBottomRef.current = near;
+    if (near && newBelow) setNewBelow(0);
+  }
+  function jumpToLatest() {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    setNewBelow(0);
+  }
+
+  // Auto-grow the composer up to ~6 lines.
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [draft, activeUid]);
+
+  // Phones: an open chat goes full screen, so hide the app bars while it's open.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("tt-dm-chat-open", Boolean(mobileChatOpen && activeContact));
+    return () => root.classList.remove("tt-dm-chat-open");
+  }, [mobileChatOpen, activeContact]);
 
   useEffect(() => {
     if (!conversationId || !user?.uid || !conversationReady) {
@@ -308,6 +408,7 @@ export default function Messages({ user, profile, contacts = [] }) {
       sendPushNotification(activeUid, "New message", `${senderName}: ${text.slice(0, 120)}`, "/?page=messages", "message").catch(error => console.warn("Message push failed:", error));
       deleteDoc(doc(db, "conversations", id, "typing", user.uid)).catch(() => {});
     } catch (err) {
+      if (optimisticId) setDraft(current => current || text);
       if (optimisticId) setMessages(current => current.filter(item => item.id !== optimisticId));
       console.error("Send message failed:", err); setError(err.message || "Message could not be sent.");
     } finally { setSending(false); }
@@ -397,59 +498,182 @@ export default function Messages({ user, profile, contacts = [] }) {
     setContextMenu(null);
   }
 
-  return <section ref={shellRef} className="ttdm-shell">
-    <aside className="ttdm-sidebar">
-      <div className="ttdm-sidebar-head"><div><span className="tt-eyebrow">YOUR INBOX</span><h1>Messages</h1></div><span className="ttdm-count">{contacts.length}</span></div>
-      <label className="ttdm-search"><span>⌕</span><input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Find a friend" /></label>
+  function handleComposerKey(event) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      sendMessage();
+      return;
+    }
+    if (event.key === "Escape") {
+      if (replyTo) setReplyTo(null);
+      setEmojiOpen(false);
+    }
+  }
+  function insertEmoji(emoji) {
+    updateTyping(`${draft}${draft && !draft.endsWith(" ") ? " " : ""}${emoji}`);
+    setEmojiOpen(false);
+    composerRef.current?.focus();
+  }
+
+  const contactName = contact => contact?.displayName || contact?.username || "TrenchTalk member";
+
+  // Build the chat timeline: day dividers + consecutive messages grouped like Discord.
+  const timeline = [];
+  let previous = null;
+  let lastMineId = "";
+  for (const message of messages) {
+    const ms = toMillis(message.createdAt) || Date.now();
+    const dayKey = new Date(ms).toDateString();
+    if (!previous || previous.dayKey !== dayKey) timeline.push({ kind: "day", key: `day-${dayKey}`, label: dayLabel(ms) });
+    const grouped = Boolean(previous && previous.dayKey === dayKey && previous.senderUid === message.senderUid && ms - previous.ms < GROUP_WINDOW_MS && !message.replyTo);
+    timeline.push({ kind: "message", key: message.id, message, grouped });
+    previous = { dayKey, senderUid: message.senderUid, ms };
+    if (message.senderUid === user.uid) lastMineId = message.id;
+  }
+
+  return <section ref={shellRef} className={`ttdm-shell ${mobileChatOpen && activeContact ? "is-chat-open" : ""}`}>
+    <aside className="ttdm-sidebar" aria-label="Conversations">
+      <div className="ttdm-sidebar-head">
+        <div><span className="tt-eyebrow">YOUR INBOX</span><h1>Messages</h1></div>
+        <span className="ttdm-count" title={`${contacts.length} conversations`}>{contacts.length}</span>
+      </div>
+      <label className="ttdm-search">
+        <Icon name="search" size={16} />
+        <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Find or start a conversation" aria-label="Search conversations" />
+        {searchTerm && <button type="button" className="ttdm-search-clear" aria-label="Clear search" onClick={() => setSearchTerm("")}><Icon name="close" size={14} /></button>}
+      </label>
       <div className="ttdm-section-label">DIRECT MESSAGES</div>
-      <div className="ttdm-contact-scroll">{filteredContacts.map(contact => <button key={contact.uid} className={`ttdm-contact ${activeUid === contact.uid ? "active" : ""}`} onClick={() => { setActiveUid(contact.uid); setMobileChatOpen(true); setError(""); }}>
-        <Avatar contact={contact} /><span className="ttdm-contact-meta"><strong>{contact.displayName || contact.username || "TrenchTalk member"}</strong><small>{contact.lastMessage || (contact.username ? `@${contact.username}` : "Friend")}</small></span>{Number(contact.unreadCount) > 0 && <i className="ttdm-unread">{contact.unreadCount > 99 ? "99+" : contact.unreadCount}</i>}
-      </button>)}{filteredContacts.length === 0 && <div className="ttdm-no-contacts">{contacts.length ? "No friends match that search." : "Friends you accept will appear here."}</div>}</div>
+      <div className="ttdm-contact-scroll">
+        {filteredContacts.map(contact => {
+          const unread = Number(contact.unreadCount) > 0;
+          return <button
+            type="button"
+            key={contact.uid}
+            className={`ttdm-contact ${activeUid === contact.uid ? "active" : ""} ${unread ? "is-unread" : ""}`}
+            onClick={() => { setActiveUid(contact.uid); setMobileChatOpen(true); setError(""); }}
+          >
+            <span className="ttdm-contact-avatar"><Avatar contact={contact} />{unread && <i className="ttdm-unread-dot" aria-hidden="true" />}</span>
+            <span className="ttdm-contact-meta">
+              <span className="ttdm-contact-top"><strong>{contactName(contact)}</strong><time>{listTime(contact.updatedAt)}</time></span>
+              <span className="ttdm-contact-bottom"><small>{contact.lastMessage || (contact.username ? `@${contact.username}` : "Say hello 👋")}</small>{unread && <i className="ttdm-unread">{contact.unreadCount > 99 ? "99+" : contact.unreadCount}</i>}</span>
+            </span>
+          </button>;
+        })}
+        {filteredContacts.length === 0 && <div className="ttdm-no-contacts">
+          <Icon name="mail" size={26} />
+          <strong>{contacts.length ? "No matches" : "No conversations yet"}</strong>
+          <span>{contacts.length ? "No friends match that search." : "Friends you accept will appear here so you can message them."}</span>
+        </div>}
+      </div>
     </aside>
+
     <main className={`ttdm-chat ${mobileChatOpen ? "mobile-open" : ""}`}>
       {activeContact ? <>
-        <header className="ttdm-chat-head"><button className="ttdm-mobile-back" onClick={() => setMobileChatOpen(false)}>‹</button><Avatar contact={activeContact} /><div><strong>{activeContact.displayName || activeContact.username || "TrenchTalk member"}</strong><small>{activeContact.username ? `@${activeContact.username}` : "Friend"}</small></div><span className="ttdm-encrypted-label">DIRECT MESSAGE</span></header>
-        <div className="ttdm-message-scroll">
-          {messages.length === 0 && <div className="ttdm-welcome"><Avatar contact={activeContact} size="large" /><h2>{activeContact.displayName || activeContact.username || "Your friend"}</h2><p>This is the beginning of your direct message history.</p><span className="ttdm-welcome-hint">Send a message to get the conversation started</span></div>}
-          {messages.map(message => {
+        <header className="ttdm-chat-head">
+          <button type="button" className="ttdm-mobile-back" aria-label="Back to conversations" onClick={() => setMobileChatOpen(false)}><Icon name="back" size={22} stroke={2.2} /></button>
+          <Avatar contact={activeContact} />
+          <div className="ttdm-chat-title">
+            <strong>{contactName(activeContact)}</strong>
+            <small className={typingUsers.length ? "is-typing" : ""}>{typingUsers.length ? "typing…" : activeContact.username ? `@${activeContact.username}` : "Friend"}</small>
+          </div>
+          <span className="ttdm-encrypted-label">DIRECT MESSAGE</span>
+        </header>
+
+        <div className="ttdm-message-scroll" ref={scrollRef} onScroll={handleScroll}>
+          <div className="ttdm-welcome">
+            <Avatar contact={activeContact} size="large" />
+            <h2>{contactName(activeContact)}</h2>
+            <p>This is the beginning of your direct message history with <b>{contactName(activeContact)}</b>.</p>
+            {messages.length === 0 && <span className="ttdm-welcome-hint">Say hi — your first message starts the conversation 👋</span>}
+          </div>
+
+          {timeline.map(item => {
+            if (item.kind === "day") return <div className="ttdm-day-divider" key={item.key} role="separator"><span>{item.label}</span></div>;
+            const { message, grouped } = item;
             const mine = message.senderUid === user.uid;
-            return <article key={message.id} onContextMenu={event => openMessageMenu(event, message)} onTouchStart={event => startMessagePress(event, message)} onTouchMove={cancelMessagePress} onTouchEnd={cancelMessagePress} onTouchCancel={cancelMessagePress} className={`ttdm-message ${mine ? "mine" : "theirs"}`}>
-              <Avatar contact={{ displayName: message.senderName, avatarUrl: message.senderAvatarUrl }} />
-              <div className="ttdm-message-body"><div className="ttdm-message-meta"><strong>{mine ? "You" : (message.senderName || activeContact.displayName || "Friend")}</strong><time>{stamp(message.createdAt)}</time>{message.edited && <small>edited</small>}</div>
-                {message.replyTo && <div className="ttdm-reply-quote"><b>{message.replyTo.senderName}</b><span>{message.replyTo.text}</span></div>}
-                {message.deleted ? <p className="ttdm-deleted">This message was deleted.</p> : editingId === message.id ? <div className="ttdm-edit-box"><input value={editingText} onChange={e => setEditingText(e.target.value)} onKeyDown={e => e.key === "Enter" && editMessage(message)} /><button onClick={() => editMessage(message)}>Save</button><button onClick={() => setEditingId("")}>Cancel</button></div> : <>
-                  {message.text && <p className="ttdm-message-text">{message.text}</p>}
-                  {message.attachment?.url && <div className="ttdm-attachment">{message.type === "image" ? <a href={message.attachment.url} target="_blank" rel="noreferrer"><img src={message.attachment.url} alt={message.attachment.name} /></a> : message.type === "video" ? <video src={message.attachment.url} controls preload="metadata" /> : <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noreferrer" download><span>↧</span><div><b>{message.attachment.name}</b><small>{(message.attachment.size / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}</div>}
-                </>}
-                {message.reactions && <div className="ttdm-reactions">{Object.entries(message.reactions).filter(([, ids]) => ids?.length).map(([emoji, ids]) => <button key={emoji} className={ids.includes(user.uid) ? "selected" : ""} onClick={() => react(message, emoji)}>{emoji} {ids.length}</button>)}</div>}
-                {mine && <small className="ttdm-read-state">{(message.readBy || []).includes(activeUid) ? "Seen" : "Sent"}</small>}
+            const name = mine ? (profile?.displayName || message.senderName || "You") : (message.senderName || contactName(activeContact));
+            const avatarContact = mine
+              ? { displayName: name, avatarUrl: profile?.avatarUrl || message.senderAvatarUrl }
+              : { displayName: name, avatarUrl: message.senderAvatarUrl || activeContact.avatarUrl };
+            return <article
+              key={item.key}
+              onContextMenu={event => openMessageMenu(event, message)}
+              onTouchStart={event => startMessagePress(event, message)}
+              onTouchMove={cancelMessagePress}
+              onTouchEnd={cancelMessagePress}
+              onTouchCancel={cancelMessagePress}
+              className={`ttdm-message ${mine ? "mine" : "theirs"} ${grouped ? "is-grouped" : ""} ${message.optimistic ? "is-pending" : ""}`}
+            >
+              <div className="ttdm-message-gutter">
+                {grouped ? <time className="ttdm-gutter-time" title={fullStamp(message.createdAt)}>{stamp(message.createdAt)}</time> : <Avatar contact={avatarContact} />}
               </div>
+              <div className="ttdm-message-body">
+                {!grouped && <div className="ttdm-message-meta"><strong>{name}</strong><time title={fullStamp(message.createdAt)}>{fullStamp(message.createdAt)}</time></div>}
+                {message.replyTo && <div className="ttdm-reply-quote"><Icon name="reply" size={13} /><b>{message.replyTo.senderName}</b><span>{message.replyTo.text}</span></div>}
+                {message.deleted ? <p className="ttdm-deleted">This message was deleted.</p> : editingId === message.id ? <div className="ttdm-edit-box">
+                  <input autoFocus value={editingText} onChange={e => setEditingText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") editMessage(message); if (e.key === "Escape") setEditingId(""); }} aria-label="Edit message" />
+                  <div><span>Enter to save · Esc to cancel</span><button type="button" onClick={() => setEditingId("")}>Cancel</button><button type="button" className="is-primary" onClick={() => editMessage(message)}>Save</button></div>
+                </div> : <>
+                  {message.text && <p className="ttdm-message-text">{message.text}{message.edited && <small className="ttdm-edited"> (edited)</small>}</p>}
+                  {message.attachment?.url && <div className="ttdm-attachment">{message.type === "image" ? <a href={message.attachment.url} target="_blank" rel="noreferrer"><img src={message.attachment.url} alt={message.attachment.name} loading="lazy" /></a> : message.type === "video" ? <video src={message.attachment.url} controls preload="metadata" /> : <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noreferrer" download><span><Icon name="paperclip" size={18} /></span><div><b>{message.attachment.name}</b><small>{(message.attachment.size / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}</div>}
+                </>}
+                {message.reactions && <div className="ttdm-reactions">{Object.entries(message.reactions).filter(([, ids]) => ids?.length).map(([emoji, ids]) => <button type="button" key={emoji} className={ids.includes(user.uid) ? "selected" : ""} onClick={() => react(message, emoji)}>{emoji} <span>{ids.length}</span></button>)}</div>}
+                {mine && message.optimistic && <small className="ttdm-read-state is-sending">Sending…</small>}
+                {mine && !message.optimistic && message.id === lastMineId && <small className="ttdm-read-state">{(message.readBy || []).includes(activeUid) ? <><Icon name="check" size={12} stroke={2.6} /> Seen</> : "Sent"}</small>}
+              </div>
+              {!message.deleted && !message.optimistic && <div className="ttdm-hover-actions" role="toolbar" aria-label="Message actions">
+                {QUICK_REACTIONS.map(emoji => <button type="button" key={emoji} title={`React ${emoji}`} onClick={() => react(message, emoji)}>{emoji}</button>)}
+                <button type="button" title="Reply" aria-label="Reply" onClick={() => { chooseReply(message); composerRef.current?.focus(); }}><Icon name="reply" size={16} /></button>
+                {mine && <button type="button" title="Edit" aria-label="Edit" onClick={() => { setEditingId(message.id); setEditingText(message.text || ""); }}><Icon name="pen" size={15} /></button>}
+                {mine && <button type="button" className="danger" title="Delete" aria-label="Delete" onClick={() => removeMessage(message)}><Icon name="trash" size={15} /></button>}
+                <button type="button" title="More" aria-label="More actions" onClick={event => openMessageMenu(event, message)}><Icon name="more" size={18} stroke={3} /></button>
+              </div>}
             </article>;
           })}
-          {typingUsers.length > 0 && <div className="ttdm-typing">{activeContact.displayName || "Your friend"} is typing…</div>}
+          {typingUsers.length > 0 && <div className="ttdm-typing" aria-live="polite"><span className="ttdm-typing-dots"><i /><i /><i /></span><b>{contactName(activeContact)}</b> is typing…</div>}
           <div ref={bottomRef} />
         </div>
-        {replyTo && <div className="ttdm-replying"><span>Replying to <b>{replyTo.senderName || "message"}</b></span><button onClick={() => setReplyTo(null)}>×</button></div>}
-        {error && <div className="ttdm-error" role="alert">{error}</div>}
+
+        {newBelow > 0 && <button type="button" className="ttdm-jump" onClick={jumpToLatest}><Icon name="down" size={15} stroke={2.4} /> {newBelow} new message{newBelow === 1 ? "" : "s"}</button>}
+
         {contextMenu && <div className="ttdm-context-backdrop" onClick={() => setContextMenu(null)}>
           <div className="ttdm-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} onClick={event => event.stopPropagation()} onContextMenu={event => event.preventDefault()}>
             <div className="ttdm-context-reactions">{EMOJIS.map(emoji => <button key={emoji} type="button" title={`React ${emoji}`} onClick={() => { react(contextMenu.message, emoji); setContextMenu(null); }}>{emoji}</button>)}</div>
-            <button type="button" onClick={() => chooseReply(contextMenu.message)}><span>↩</span> Reply</button>
+            <button type="button" onClick={() => { chooseReply(contextMenu.message); composerRef.current?.focus(); }}><Icon name="reply" size={16} /> Reply</button>
+            {contextMenu.message.text && <button type="button" onClick={() => { navigator.clipboard?.writeText(contextMenu.message.text).catch(() => {}); setContextMenu(null); }}><Icon name="check" size={16} /> Copy text</button>}
             {contextMenu.message.senderUid === user.uid && !contextMenu.message.deleted && <>
-              <button type="button" onClick={() => { setEditingId(contextMenu.message.id); setEditingText(contextMenu.message.text || ""); setContextMenu(null); }}><span>✎</span> Edit message</button>
-              <button type="button" className="danger" onClick={() => { removeMessage(contextMenu.message); setContextMenu(null); }}><span>⌫</span> Delete message</button>
+              <button type="button" onClick={() => { setEditingId(contextMenu.message.id); setEditingText(contextMenu.message.text || ""); setContextMenu(null); }}><Icon name="pen" size={16} /> Edit message</button>
+              <button type="button" className="danger" onClick={() => { removeMessage(contextMenu.message); setContextMenu(null); }}><Icon name="trash" size={16} /> Delete message</button>
             </>}
           </div>
         </div>}
-        <form className="ttdm-composer" onSubmit={sendMessage}>
-          <input ref={fileInput} type="file" hidden onChange={e => sendAttachment(e.target.files?.[0])} accept="image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.zip,.ppt,.pptx,.xls,.xlsx" />
-          <button type="button" className="ttdm-attach" title="Attach a file" disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? "…" : "+"}</button>
-          <input value={draft} onChange={e => updateTyping(e.target.value)} placeholder={`Message ${activeContact.displayName || activeContact.username || "your friend"}`} maxLength={4000} />
-          <button type="button" className="ttdm-emoji" title="Add a reaction" onClick={() => updateTyping(draft + " 🙂")}>☺</button>
-          <button className="ttdm-send" type="submit" disabled={!draft.trim() || sending}>➤</button>
-        </form>
-        <div className="ttdm-composer-hint">Enter to send · Attachments up to 20 MB</div>
-      </> : <div className="ttdm-empty-chat"><div>✉</div><h2>Your conversations, in one place.</h2><p>Choose a friend to start messaging.</p></div>}
+
+        <div className="ttdm-composer-wrap">
+          {replyTo && <div className="ttdm-replying"><span><Icon name="reply" size={14} /> Replying to <b>{replyTo.senderName || "message"}</b><em>{replyTo.text || replyTo.attachment?.name || ""}</em></span><button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><Icon name="close" size={14} /></button></div>}
+          {error && <div className="ttdm-error" role="alert"><span>{error}</span><button type="button" aria-label="Dismiss" onClick={() => setError("")}><Icon name="close" size={14} /></button></div>}
+          <form className={`ttdm-composer ${replyTo ? "has-reply" : ""}`} onSubmit={sendMessage}>
+            <input ref={fileInput} type="file" hidden onChange={e => sendAttachment(e.target.files?.[0])} accept="image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.zip,.ppt,.pptx,.xls,.xlsx" />
+            <button type="button" className="ttdm-attach" title="Attach a file (up to 20 MB)" aria-label="Attach a file" disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? <span className="ttdm-spinner" /> : <Icon name="plus" size={18} stroke={2.4} />}</button>
+            <textarea
+              ref={composerRef}
+              rows={1}
+              value={draft}
+              onChange={e => updateTyping(e.target.value)}
+              onKeyDown={handleComposerKey}
+              placeholder={`Message ${contactName(activeContact)}`}
+              maxLength={4000}
+              aria-label={`Message ${contactName(activeContact)}`}
+              enterKeyHint="send"
+            />
+            <div className="ttdm-emoji-wrap">
+              <button type="button" className={`ttdm-emoji ${emojiOpen ? "is-open" : ""}`} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen(open => !open)}><Icon name="smile" size={20} /></button>
+              {emojiOpen && <div className="ttdm-emoji-picker" role="dialog" aria-label="Pick an emoji">{PICKER_EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}</div>}
+            </div>
+            <button className="ttdm-send" type="submit" aria-label="Send message" disabled={!draft.trim() || sending}><Icon name="send" size={18} stroke={2.1} /></button>
+          </form>
+          <div className="ttdm-composer-hint"><b>Enter</b> to send · <b>Shift + Enter</b> for a new line · attachments up to 20 MB</div>
+        </div>
+      </> : <div className="ttdm-empty-chat"><div><Icon name="mail" size={34} /></div><h2>Your conversations, in one place.</h2><p>{contacts.length ? "Pick a conversation on the left to start chatting." : "Add friends from Explore — once they accept, you can message them here."}</p></div>}
     </main>
   </section>;
 }
