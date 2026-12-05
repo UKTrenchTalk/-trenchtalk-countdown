@@ -23,10 +23,8 @@ import "./App.css";
 import ProfileEditor from "./components/ProfileEditor.jsx";
 import ProfilePage from "./components/ProfilePage.jsx";
 import ProfileSettings from "./components/ProfileSettings.jsx";
-import homeIcon from "./assets/Home.png";
-import notificationsIcon from "./assets/notifications.png";
-import messagesIcon from "./assets/messages.png";
-import communitiesIcon from "./assets/communities.png";
+import { applyAppearance, resolvePreferences, APPEARANCE_EVENT } from "./theme.js";
+import Icon from "./components/Icon.jsx";
 
 
 
@@ -39,21 +37,33 @@ const IMAGE_REFRESH_INTERVAL = 30 * 1000;
 
 
 const navigation = [
-
-  { id: "home", icon: homeIcon, label: "Home", image: true },
-
-
-  { id: "explore", icon: "⌕", label: "Explore" },
-
-  { id: "notifications", icon: notificationsIcon, label: "Notifications", image: true },
-
-  { id: "messages", icon: messagesIcon, label: "Messages", image: true },
-
-  { id: "communities", icon: communitiesIcon, label: "Communities", image: true },
-
-  { id: "create", icon: "＋", label: "Create", mobileOnly: true },
-
+  { id: "home", icon: "home", label: "Home" },
+  { id: "explore", icon: "search", label: "Explore" },
+  { id: "notifications", icon: "bell", label: "Notifications" },
+  { id: "messages", icon: "mail", label: "Messages" },
+  { id: "communities", icon: "users", label: "Communities" },
+  { id: "bookmarks", icon: "bookmark", label: "Saved" },
 ];
+
+// Phone bottom tab bar (X / Discord style). Create sits in the middle.
+const mobileTabs = [
+  { id: "home", icon: "home", label: "Home" },
+  { id: "explore", icon: "search", label: "Explore" },
+  { id: "create", icon: "plus", label: "Create" },
+  { id: "notifications", icon: "bell", label: "Alerts" },
+  { id: "messages", icon: "mail", label: "Messages" },
+];
+
+function timeAgo(value) {
+  const date = value?.toDate ? value.toDate() : value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return "";
+  const seconds = Math.max(0, (Date.now() - date.getTime()) / 1000);
+  if (seconds < 60) return "now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  if (seconds < 604800) return `${Math.floor(seconds / 86400)}d`;
+  return date.toLocaleDateString([], { day: "numeric", month: "short" });
+}
 
 
 
@@ -585,22 +595,15 @@ function TokenCard({ token, index, onImageError }) {
 
 
 
-function EmptyState({ icon, title, description }) {
-
+function EmptyState({ icon, title, description, children }) {
   return (
-
     <div className="tt-empty-feed">
-
-      <div className="tt-empty-symbol">{icon}</div>
-
+      <div className="tt-empty-symbol" aria-hidden="true">{icon}</div>
       <h2>{title}</h2>
-
       <p>{description}</p>
-
+      {children && <div className="tt-empty-actions">{children}</div>}
     </div>
-
   );
-
 }
 
 
@@ -626,6 +629,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
 
   const [postText, setPostText] = useState("");
+  const [feedTab, setFeedTab] = useState("for-you");
 
   const [search, setSearch] = useState("");
 
@@ -1166,38 +1170,19 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     }, (error) => console.error("Appearance preference sync failed:", error));
   }, [user?.uid]);
 
+  // Apply the colour theme + accessibility preferences to the whole app via
+  // CSS variables on <html data-tt-theme="...">. See theme.js / App.css.
   useEffect(() => {
-    const root = document.documentElement;
-    const palettes = {
-      sage: { sidebar:"#1d3b26", tabs:"#f4f6ee", tabText:"#203a27", page:"#e9eddf", panel:"#f4f6ee", accent:"#c5ff4a", text:"#203a27" },
-      forest: { sidebar:"#102719", tabs:"#e7eee4", tabText:"#183522", page:"#dce7d7", panel:"#edf3e9", accent:"#c5ff4a", text:"#183522" },
-      midnight: { sidebar:"#111a14", tabs:"#252d27", tabText:"#f1f5ee", page:"#171d19", panel:"#252d27", accent:"#9fca70", text:"#f1f5ee" },
-      light: { sidebar:"#e5ecdf", tabs:"#ffffff", tabText:"#203a27", page:"#f5f7f1", panel:"#ffffff", accent:"#8eae68", text:"#203a27" },
-      lime: { sidebar:"#263b12", tabs:"#f0f6df", tabText:"#263b12", page:"#eaf3d6", panel:"#f5f9e9", accent:"#9cce36", text:"#263b12" },
-      ocean: { sidebar:"#123b4a", tabs:"#e6f2f4", tabText:"#153a48", page:"#dcebed", panel:"#eff7f7", accent:"#6ba8a2", text:"#153a48" },
-      plum: { sidebar:"#3b2442", tabs:"#f2eaf4", tabText:"#3b2442", page:"#eee5ef", panel:"#f8f2f8", accent:"#987b9d", text:"#3b2442" },
-      sand: { sidebar:"#59452c", tabs:"#f5efe3", tabText:"#493b29", page:"#eee5d4", panel:"#faf6ed", accent:"#c7a875", text:"#493b29" },
-      rose: { sidebar:"#512d3a", tabs:"#f7eaf0", tabText:"#512d3a", page:"#f1e2df", panel:"#fbf3f1", accent:"#c98f83", text:"#512d3a" },
-      mono: { sidebar:"#202020", tabs:"#eeeeee", tabText:"#202020", page:"#e4e5e1", panel:"#f5f5f3", accent:"#737a70", text:"#202020" }
-    };
-    const prefs = appPreferences || {};
-    const palette = palettes[prefs.theme] || palettes.sage;
-    const sidebar = prefs.customColours ? (prefs.sidebarColor || palette.sidebar) : palette.sidebar;
-    const tabs = prefs.customColours ? (prefs.tabColor || palette.tabs) : palette.tabs;
-    const tabText = prefs.customColours ? (prefs.tabTextColor || palette.tabText) : palette.tabText;
-    root.style.setProperty("--tt-user-sidebar", sidebar);
-    root.style.setProperty("--tt-user-tabs", tabs);
-    root.style.setProperty("--tt-user-tab-text", tabText);
-    root.style.setProperty("--background", prefs.customColours ? (prefs.pageBackgroundColor || palette.page) : palette.page);
-    root.style.setProperty("--body", prefs.customColours ? (prefs.pageBackgroundColor || palette.page) : palette.page);
-    root.style.setProperty("--surface", prefs.customColours ? (prefs.panelBackgroundColor || palette.panel) : palette.panel);
-    root.style.setProperty("--surface-light", prefs.customColours ? (prefs.panelBackgroundColor || palette.panel) : palette.panel);
-    root.style.setProperty("--accent", prefs.customColours ? (prefs.accentColor || palette.accent) : palette.accent);
-    root.style.setProperty("--green", prefs.customColours ? (prefs.accentColor || palette.accent) : palette.accent);
-    root.style.setProperty("--text", prefs.customColours ? (prefs.primaryTextColor || palette.text) : palette.text);
-    root.dataset.ttTheme = prefs.theme || "sage";
-    root.dataset.ttCustomColours = prefs.customColours ? "true" : "false";
+    applyAppearance(resolvePreferences(appPreferences));
   }, [appPreferences]);
+
+  // Settings broadcasts changes instantly so the app re-themes without waiting
+  // for the debounced Firestore save to round-trip.
+  useEffect(() => {
+    const onAppearance = (event) => applyAppearance(event.detail || {});
+    window.addEventListener(APPEARANCE_EVENT, onAppearance);
+    return () => window.removeEventListener(APPEARANCE_EVENT, onAppearance);
+  }, []);
 
   // Live token services.
 
@@ -1738,11 +1723,12 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
 
+  // Remember where you came from so closing Settings returns you there (like Discord).
+  const returnPageRef = useRef("home");
   function navigate(page) {
-
+    if (page === "profile-settings" && activePage !== "profile-settings") returnPageRef.current = activePage === "wallet" ? "profile" : activePage;
     setActivePage(page);
-
-
+    if (typeof window !== "undefined" && page !== activePage) window.scrollTo({ top: 0 });
   }
 
 
@@ -2030,18 +2016,113 @@ useEffect(() => {
 
   return (
 
-    <div className={`tt-dashboard ${desktopSidebarCollapsed ? "tt-sidebar-collapsed" : ""}`}>
+    <div className={`tt-dashboard tt-on-${activePage} ${desktopSidebarCollapsed ? "tt-sidebar-collapsed" : ""} ${mobileSidebarOpen ? "tt-drawer-open" : ""}`}>
 
-      {/* SIDEBAR */}
-
+      {/* SIDEBAR — fixed full-height rail on desktop, slide-out drawer on phones */}
       <aside className={`tt-sidebar ${mobileSidebarOpen ? "tt-sidebar-open" : ""}`} aria-label="Main navigation">
+        <button
+          type="button"
+          className="tt-brand"
+          title={desktopSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={() => {
+            if (window.matchMedia("(max-width: 750px)").matches) {
+              setMobileSidebarOpen(false);
+              navigate("home");
+            } else {
+              setDesktopSidebarCollapsed((collapsed) => !collapsed);
+            }
+          }}
+        >
+          <span className="tt-brand-mark" aria-hidden="true" />
+          <span className="tt-brand-name">TRENCH<span>TALK</span></span>
+        </button>
+
+        <nav className="tt-navigation">
+          {navigation.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              title={item.label}
+              aria-current={activePage === item.id ? "page" : undefined}
+              className={`tt-nav-item ${activePage === item.id ? "active" : ""}`}
+              onClick={() => { navigate(item.id); setMobileSidebarOpen(false); }}
+            >
+              <span className="tt-nav-icon">
+                <Icon name={item.icon} />
+                {item.id === "notifications" && friendRequests.length > 0 && (
+                  <span className="tt-nav-badge" aria-label={`${friendRequests.length} unread notifications`}>
+                    {friendRequests.length > 99 ? "99+" : friendRequests.length}
+                  </span>
+                )}
+                {item.id === "messages" && unreadMessageCount > 0 && (
+                  <span className="tt-nav-badge" aria-label={`${unreadMessageCount} unread messages`}>
+                    {unreadMessageCount > 99 ? "99+" : unreadMessageCount}
+                  </span>
+                )}
+              </span>
+              <span className="tt-nav-label">{item.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        {/* Create sits directly under the navigation, like X's Post button. */}
+        <div className="tt-create-wrap" ref={createMenuRef}>
+          <button
+            type="button"
+            className="tt-post-button"
+            title="Create"
+            onClick={() => setCreateMenuOpen((open) => !open)}
+            aria-expanded={createMenuOpen}
+            aria-haspopup="menu"
+          >
+            <Icon name="plus" size={20} stroke={2.4} />
+            <span className="tt-post-button-label">Create</span>
+          </button>
+
+          {createMenuOpen && (
+            <div className="tt-create-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  setMobileSidebarOpen(false);
+                  openPost();
+                }}
+              >
+                <span className="tt-create-menu-icon"><Icon name="pen" size={18} /></span>
+                <span>
+                  <strong>Post</strong>
+                  <small>Share something with the community</small>
+                </span>
+              </button>
+              <button type="button" role="menuitem" disabled>
+                <span className="tt-create-menu-icon"><Icon name="users" size={18} /></span>
+                <span>
+                  <strong>Community</strong>
+                  <small>Coming soon</small>
+                </span>
+              </button>
+              <button type="button" role="menuitem" disabled>
+                <span className="tt-create-menu-icon"><Icon name="trending" size={18} /></span>
+                <span>
+                  <strong>Coin room</strong>
+                  <small>Coming soon</small>
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="tt-sidebar-spacer" />
 
         <div className="tt-profile-area">
           <button
             type="button"
-            className="tt-profile-button"
+            className={`tt-profile-button ${activePage === "profile" ? "active" : ""}`}
             onClick={() => { navigate("profile"); setMobileSidebarOpen(false); }}
             aria-label="Open my profile"
+            title="My profile"
           >
             <Avatar
               letter={username[0]?.toUpperCase()}
@@ -2052,181 +2133,16 @@ useEffect(() => {
               <small>@{username}</small>
             </span>
           </button>
-        </div>
-
-
-        <button
-          type="button"
-          className="tt-brand"
-
-          onClick={() => {
-            if (window.matchMedia("(max-width: 750px)").matches) {
-              setMobileSidebarOpen(false);
-              navigate("home");
-            } else {
-              setDesktopSidebarCollapsed((collapsed) => !collapsed);
-            }
-          }}
-
-        >
-
-          <img src="/logo2.png" alt="" />
-
-
-
-          <span>
-
-            TRENCH<span>TALK</span>
-
-          </span>
-
-        </button>
-
-
-
-        <div className="tt-sidebar-divider" />
-
-
-
-        <div className="tt-nav-heading">
-
-          MENU
-
-        </div>
-
-
-
-        <nav className="tt-navigation">
-
-          {navigation.map((item) => (
-
-            <button
-
-              key={item.id}
-
-              className={`tt-nav-item ${item.mobileOnly ? "tt-mobile-create-nav" : ""} ${
-
-                activePage === item.id ? "active" : ""
-
-              }`}
-
-              onClick={() => { navigate(item.id); setMobileSidebarOpen(false); }}
-
-            >
-
-              <span className="tt-nav-icon" style={{ position: "relative" }}>
-                {item.image ? (
-                  <img src={item.icon} alt="" />
-                ) : (
-                  item.icon
-                )}
-                {item.id === "notifications" && friendRequests.length > 0 && (
-                  <span className="tt-nav-notification-badge" aria-label={`${friendRequests.length} unread notifications`}>
-                    {friendRequests.length > 99 ? "99+" : friendRequests.length}
-                  </span>
-                )}
-                {item.id === "messages" && unreadMessageCount > 0 && (
-                  <span
-                    className="tt-nav-message-badge"
-                    aria-label={`${unreadMessageCount} unread messages`}
-                    style={{
-                      position: "absolute",
-                      top: -7,
-                      right: -10,
-                      minWidth: 18,
-                      height: 18,
-                      padding: "0 5px",
-                      borderRadius: 999,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      background: "#e5484d",
-                      color: "#fff",
-                      fontSize: 10,
-                      fontWeight: 800,
-                      lineHeight: 1,
-                      border: "2px solid #344d35",
-                      boxSizing: "content-box",
-                      zIndex: 2
-                    }}
-                  >
-                    {unreadMessageCount > 99 ? "99+" : unreadMessageCount}
-                  </span>
-                )}
-              </span>
-
-
-
-              <span className="tt-nav-label">
-
-                {item.label}
-
-              </span>
-
-            </button>
-
-          ))}
-
-        </nav>
-
-
-
-        <div className="tt-create-wrap" ref={createMenuRef}>
           <button
             type="button"
-            className="tt-post-button"
-            onClick={() => setCreateMenuOpen((open) => !open)}
-            aria-expanded={createMenuOpen}
-            aria-haspopup="menu"
+            className="tt-sidebar-settings"
+            aria-label="Settings"
+            title="Settings"
+            onClick={() => { navigate("profile-settings"); setMobileSidebarOpen(false); }}
           >
-            <span>＋</span>
-            Create
+            <Icon name="settings" size={19} />
           </button>
-
-          {createMenuOpen && (
-            <div className="tt-create-menu" role="menu">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setCreateMenuOpen(false);
-                  openPost();
-                }}
-              >
-                <span className="tt-create-menu-icon">✎</span>
-                <span>
-                  <strong>Post</strong>
-                  <small>Share something with the community</small>
-                </span>
-              </button>
-              <button type="button" role="menuitem" disabled>
-                <span className="tt-create-menu-icon">♧</span>
-                <span>
-                  <strong>Community</strong>
-                  <small>Coming soon</small>
-                </span>
-              </button>
-              <button type="button" role="menuitem" disabled>
-                <span className="tt-create-menu-icon">◈</span>
-                <span>
-                  <strong>Coin room</strong>
-                  <small>Coming soon</small>
-                </span>
-              </button>
-            </div>
-          )}
         </div>
-
-
-
-        <div className="tt-sidebar-footer">
-
-          <span className="tt-footer-dot" />
-
-          <span>Community without limits.</span>
-
-        </div>
-
       </aside>
 
       {mobileSidebarOpen && (
@@ -2242,20 +2158,25 @@ useEffect(() => {
 
       <main className="tt-main">
 
-        <div className="tt-mobile-top-actions" aria-label="Mobile header">
+        {/* Phone top app bar */}
+        <header className="tt-mobile-top-actions" aria-label="Mobile header">
           <button
             type="button"
-            className="tt-mobile-brand"
+            className="tt-mobile-avatar"
             onClick={() => setMobileSidebarOpen((open) => !open)}
-            aria-label="Open TrenchTalk navigation"
+            aria-label="Open menu"
             aria-expanded={mobileSidebarOpen}
           >
-            <img src="/logo2.png" alt="" />
-            <span>TRENCH<span>TALK</span></span>
+            <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} />
           </button>
-        </div>
-
-
+          <button type="button" className="tt-mobile-brand" onClick={() => navigate("home")} aria-label="TrenchTalk home">
+            <span className="tt-brand-mark" aria-hidden="true" />
+            <span className="tt-brand-name">TRENCH<span>TALK</span></span>
+          </button>
+          <button type="button" className="tt-mobile-icon-button" onClick={() => navigate("profile-settings")} aria-label="Settings">
+            <Icon name="settings" size={21} />
+          </button>
+        </header>
 
         <div className="tt-page">
 
@@ -2271,7 +2192,7 @@ useEffect(() => {
               </div>
               <form className="tt-composer tt-create-page-composer" onSubmit={submitPost}>
                 <div className="tt-composer-main">
-                  <Avatar letter={username[0]?.toUpperCase()} large />
+                  <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} large />
                   <textarea
                     placeholder="What's happening?"
                     value={postText}
@@ -2281,7 +2202,12 @@ useEffect(() => {
                   />
                 </div>
                 <div className="tt-composer-footer">
-                  <span>{postText.length}/1000</span>
+                  <div className="tt-composer-tools">
+                    <button type="button" className="tt-composer-tool" title="Add emoji" aria-label="Add emoji" onClick={() => setPostText((text) => (text + " 🚀").slice(0, 1000))}>
+                      <Icon name="smile" size={19} />
+                    </button>
+                  </div>
+                  <span className={`tt-composer-count ${postText.length > 900 ? "is-near" : ""}`}>{postText.length}/1000</span>
                   <button type="submit" disabled={!postText.trim()}>Post</button>
                 </div>
               </form>
@@ -2291,98 +2217,91 @@ useEffect(() => {
           {/* FEED */}
 
           {(activePage === "home" || activePage === "feed") && (
-
-            <section className="tt-feed">
-
-
-
-              <div className="tt-feed-tabs">
-
-                <button className="selected">For you</button>
-
-                <button>Following</button>
-
-              </div>
-
-
-
-              <form
-
-                className="tt-composer"
-
-                onSubmit={submitPost}
-
-              >
-
-                <div className="tt-composer-main">
-
-                  <Avatar
-
-                    letter={username[0]?.toUpperCase()}
-
-                    large
-
-                  />
-
-
-
-                  <textarea
-
-                    placeholder="What's happening?"
-
-                    value={postText}
-
-                    onChange={(event) => setPostText(event.target.value)}
-
-                    maxLength={1000}
-
-                  />
-
+            <div className="tt-feed-layout">
+              <section className="tt-feed">
+                <div className="tt-feed-tabs" role="tablist" aria-label="Feed">
+                  <button type="button" role="tab" aria-selected={feedTab === "for-you"} className={feedTab === "for-you" ? "selected" : ""} onClick={() => setFeedTab("for-you")}>For you</button>
+                  <button type="button" role="tab" aria-selected={feedTab === "following"} className={feedTab === "following" ? "selected" : ""} onClick={() => setFeedTab("following")}>Following</button>
                 </div>
 
+                <form className="tt-composer" onSubmit={submitPost}>
+                  <div className="tt-composer-main">
+                    <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} large />
+                    <textarea
+                      placeholder="What's happening in the trenches?"
+                      value={postText}
+                      onChange={(event) => setPostText(event.target.value)}
+                      maxLength={1000}
+                      rows={2}
+                    />
+                  </div>
+                  <div className="tt-composer-footer">
+                    <div className="tt-composer-tools">
+                      <button type="button" className="tt-composer-tool" title="Add emoji" aria-label="Add emoji" onClick={() => setPostText((text) => (text + " 🚀").slice(0, 1000))}>
+                        <Icon name="smile" size={19} />
+                      </button>
+                    </div>
+                    <span className={`tt-composer-count ${postText.length > 900 ? "is-near" : ""}`}>{postText.length ? `${postText.length}/1000` : ""}</span>
+                    <button type="submit" disabled={!postText.trim()}>Post</button>
+                  </div>
+                </form>
 
-
-                <div className="tt-composer-footer">
-
-                  <span>{postText.length}/1000</span>
-
-
-
-                  <button
-
-                    type="submit"
-
-                    disabled={!postText.trim()}
-
+                {feedTab === "for-you" ? (
+                  <EmptyState
+                    icon={<Icon name="sparkle" size={30} />}
+                    title="Nothing to see here yet."
+                    description="This is where posts from your community will appear. Be the first to start the conversation."
                   >
+                    <button type="button" className="tt-button-primary" onClick={() => document.querySelector(".tt-feed .tt-composer textarea")?.focus()}>Write the first post</button>
+                    <button type="button" className="tt-button-ghost" onClick={() => { setExploreTab("people"); navigate("explore"); }}>Find people</button>
+                  </EmptyState>
+                ) : (
+                  <EmptyState
+                    icon={<Icon name="users" size={30} />}
+                    title="Your Following feed is empty."
+                    description="Follow people and their posts will show up here, newest first."
+                  >
+                    <button type="button" className="tt-button-primary" onClick={() => { setExploreTab("people"); navigate("explore"); }}>Discover people</button>
+                  </EmptyState>
+                )}
+              </section>
 
-                    Post
-
-                  </button>
-
-                </div>
-
-              </form>
-
-
-
-              <EmptyState
-
-                icon="◈"
-
-                title="Nothing to see here yet."
-
-                description="This is where posts from your community will appear. Check back later."
-
-              />
-
-            </section>
-
+              {/* Right rail (wide screens only) */}
+              <aside className="tt-feed-rail" aria-label="Highlights">
+                <section className="tt-rail-card">
+                  <header><h3>Trending coins</h3><button type="button" onClick={() => { setExploreTab("coins"); navigate("explore"); }}>See all</button></header>
+                  {trendingTokens.length ? (
+                    <ol className="tt-rail-list">
+                      {trendingTokens.slice(0, 5).map((token, index) => {
+                        const change = formatChange(token.market?.priceChange24h);
+                        const up = Number(token.market?.priceChange24h) >= 0;
+                        return (
+                          <li key={token.mint || index}>
+                            <button type="button" onClick={() => { setExploreTab("coins"); navigate("explore"); }}>
+                              <span className="tt-rail-rank">{index + 1}</span>
+                              <span className="tt-rail-copy"><strong>{token.name || "Unknown"}</strong><small>${token.symbol || "—"} · {formatMoney(token.market?.volume24h)} vol</small></span>
+                              {change && <span className={`tt-rail-change ${up ? "positive" : "negative"}`}>{change}</span>}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : (
+                    <p className="tt-rail-empty">Live market data is loading…</p>
+                  )}
+                </section>
+                <section className="tt-rail-card">
+                  <header><h3>Your circle</h3></header>
+                  <div className="tt-rail-stats">
+                    <button type="button" onClick={() => navigate("notifications")}><strong>{friendRequests.length}</strong><span>Requests</span></button>
+                    <button type="button" onClick={() => navigate("messages")}><strong>{unreadMessageCount}</strong><span>Unread</span></button>
+                    <button type="button" onClick={() => navigate("messages")}><strong>{messageContacts.length}</strong><span>Friends</span></button>
+                  </div>
+                </section>
+                <p className="tt-rail-footer">TrenchTalk · Community without limits.</p>
+              </aside>
+            </div>
           )}
-
-
-
-
 
           {/* EXPLORE */}
           {activePage === "explore" && (
@@ -2511,14 +2430,12 @@ useEffect(() => {
 
 
               <EmptyState
-
-                icon="◈"
-
+                icon={<Icon name="users" size={30} />}
                 title="No communities yet."
-
-                description="Your communities will appear here."
-
-              />
+                description="Communities you join will live here. Find your people in Explore."
+              >
+                <button type="button" className="tt-button-primary" onClick={() => { setExploreTab("communities"); navigate("explore"); }}>Browse communities</button>
+              </EmptyState>
 
             </section>
 
@@ -2528,7 +2445,7 @@ useEffect(() => {
 
           {/* MESSAGES */}
           {activePage === "messages" && (
-            <Messages user={user} profile={profile} contacts={messageContacts} />
+            <Messages user={user} profile={profile} contacts={messageContacts} preferences={appPreferences} />
           )}
 
 
@@ -2560,11 +2477,11 @@ useEffect(() => {
               {friendRequests.length > 0 ? (
                 <section className="tt-notification-list" aria-label="Friend request notifications">
                   {friendRequests.map(request => (
-                    <article className="tt-notification-card" key={request.uid}>
+                    <article className="tt-notification-card is-unread" key={request.uid}>
                       <div className="tt-friend-request-avatar">{request.fromAvatarUrl ? <img src={request.fromAvatarUrl} alt="" /> : (request.fromName || "M")[0].toUpperCase()}</div>
                       <div className="tt-friend-request-copy">
                         <strong>{request.fromName || "A TrenchTalk member"} sent you a friend request</strong>
-                        <span>{request.fromUsername ? `@${request.fromUsername}` : "Friend request"}</span>
+                        <span>{request.fromUsername ? `@${request.fromUsername}` : "Friend request"}{timeAgo(request.createdAt) && ` · ${timeAgo(request.createdAt)}`}</span>
                       </div>
                       <div className="tt-notification-actions">
                         <button type="button" onClick={() => handleFriendRequestDecision(request, true)}>Accept</button>
@@ -2574,7 +2491,7 @@ useEffect(() => {
                   ))}
                 </section>
               ) : (
-                <EmptyState icon="♧" title="You're all caught up." description="New notifications will appear here." />
+                <EmptyState icon={<Icon name="bell" size={30} />} title="You're all caught up." description="Friend requests, follows and mentions will show up here." />
               )}
 
             </section>
@@ -2606,13 +2523,9 @@ useEffect(() => {
 
 
               <EmptyState
-
-                icon="☆"
-
+                icon={<Icon name="bookmark" size={30} />}
                 title="No saved posts yet."
-
-                description="Posts you save will appear here."
-
+                description="Tap the bookmark on any post to keep it here for later."
               />
 
             </section>
@@ -2665,6 +2578,7 @@ useEffect(() => {
               savedAccounts={savedAccounts}
               onAddAccount={() => openAccountManager()}
               onSelectAccount={selectRememberedAccount}
+              onClose={() => navigate(returnPageRef.current || "home")}
             />
           )}
 
@@ -2686,6 +2600,27 @@ useEffect(() => {
         </div>
 
       </main>
+
+      {/* Phone bottom tab bar */}
+      <nav className="tt-tabbar" aria-label="Primary">
+        {mobileTabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`tt-tabbar-item ${item.id === "create" ? "is-create" : ""} ${activePage === item.id ? "active" : ""}`}
+            aria-current={activePage === item.id ? "page" : undefined}
+            aria-label={item.label}
+            onClick={() => { setMobileSidebarOpen(false); navigate(item.id); }}
+          >
+            <span className="tt-tabbar-icon">
+              <Icon name={item.icon} size={item.id === "create" ? 24 : 23} stroke={item.id === "create" ? 2.4 : 1.9} />
+              {item.id === "notifications" && friendRequests.length > 0 && <span className="tt-nav-badge">{friendRequests.length > 99 ? "99+" : friendRequests.length}</span>}
+              {item.id === "messages" && unreadMessageCount > 0 && <span className="tt-nav-badge">{unreadMessageCount > 99 ? "99+" : unreadMessageCount}</span>}
+            </span>
+            {item.id !== "create" && <span className="tt-tabbar-label">{item.label}</span>}
+          </button>
+        ))}
+      </nav>
 
 
 
