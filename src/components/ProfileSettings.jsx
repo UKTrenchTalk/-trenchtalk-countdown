@@ -2,27 +2,30 @@ import { useEffect, useMemo, useState } from "react";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase.js";
 import "./ProfileSettings.css";
+import Icon from "./Icon.jsx";
+import { THEMES, APPEARANCE_KEYS, broadcastAppearance, readDeviceAppearance, writeDeviceAppearance } from "../theme.js";
 
 const STORAGE_KEY = "tt-profile-settings-v1";
 
+// [id, label, icon, search keywords]
 const GROUPS = [
-  { title: "Account", items: [
-    ["account-info", "Account Info", "♙"],
-    ["password", "Password & Security", "▣"],
-    ["account-status", "Account Status", "◉"]
+  { title: "User Settings", items: [
+    ["account-info", "My Account", "♙", "account info profile name username email phone"],
+    ["password", "Password & Security", "▣", "password security mfa 2fa devices login"],
+    ["account-status", "Account Status", "◉", "status standing age"]
   ]},
   { title: "Privacy & Safety", items: [
-    ["privacy", "Data & Privacy", "⬡"],
-    ["messaging", "Messaging Permissions", "▤"],
-    ["notifications", "Notifications", "♧"]
+    ["privacy", "Data & Privacy", "⬡", "privacy data discoverable activity read receipts"],
+    ["messaging", "Messaging Permissions", "✉", "messages dm friend requests"],
+    ["notifications", "Notifications", "♧", "notifications push email alerts"]
   ]},
-  { title: "Billing", items: [["billing", "Billing", "▤"]] },
-  { title: "Experience", items: [
-    ["voice", "Voice & Video", "♬"],
-    ["appearance", "Appearance", "◐"],
-    ["accessibility", "Accessibility", "◉"],
-    ["system", "System", "⌨"],
-    ["language", "Language & Time", "文"]
+  { title: "Billing", items: [["billing", "Billing", "▤", "billing plan payment subscription"]] },
+  { title: "App Settings", items: [
+    ["appearance", "Appearance", "◐", "appearance theme colour color dark light sidebar"],
+    ["accessibility", "Accessibility", "◎", "accessibility motion contrast text size compact"],
+    ["voice", "Voice & Video", "♬", "voice video microphone audio"],
+    ["language", "Language & Time", "文", "language time zone date format"],
+    ["system", "System", "⌨", "system hardware startup reset"]
   ]}
 ];
 
@@ -69,11 +72,14 @@ function SelectControl({ value, onChange, options, label }) {
   return <select className="tt-setting-select" aria-label={label} value={value} onChange={event => onChange(event.target.value)}>{options.map(option => <option key={option} value={option}>{option}</option>)}</select>;
 }
 
-export default function ProfileSettings({ page = "profile-settings", user, profile, onNavigate, onLogout, savedAccounts = [], onAddAccount, onSelectAccount }) {
+export default function ProfileSettings({ page = "profile-settings", user, profile, onNavigate, onLogout, savedAccounts = [], onAddAccount, onSelectAccount, onClose }) {
   const isWallet = page === "wallet";
   const [activeSection, setActiveSection] = useState("account-info");
   const [settings, setSettings] = useState(loadSettings);
   const [notice, setNotice] = useState("");
+  const [navQuery, setNavQuery] = useState("");
+  const [mobileDetail, setMobileDetail] = useState(false);
+  const closeSettings = () => (onClose ? onClose() : onNavigate("profile"));
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [showPasswordPanel, setShowPasswordPanel] = useState(false);
   const [showMfaPanel, setShowMfaPanel] = useState(false);
@@ -92,6 +98,8 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
     const unsubscribe = onSnapshot(ref, (snapshot) => {
       const remote = snapshot.exists() ? snapshot.data() : {};
       const merged = { ...DEFAULTS, ...remote };
+      // "Sync theme across my devices" off → this device keeps its own look.
+      if (remote.syncTheme === false) Object.assign(merged, readDeviceAppearance() || {});
       setSettings(merged);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(merged)); } catch {}
       setSettingsLoaded(true);
@@ -108,8 +116,11 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
     if (!settingsLoaded || !user?.uid) return;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch {}
     const ref = doc(db, "users", user.uid, "preferences", "app");
+    const syncAppearance = settings.syncTheme !== false;
+    if (!syncAppearance) writeDeviceAppearance(settings);
+    const payload = syncAppearance ? settings : Object.fromEntries(Object.entries(settings).filter(([key]) => !APPEARANCE_KEYS.includes(key)));
     const timer = setTimeout(() => {
-      setDoc(ref, { ...settings, updatedAt: serverTimestamp() }, { merge: true })
+      setDoc(ref, { ...payload, updatedAt: serverTimestamp() }, { merge: true })
         .catch((error) => {
           console.error("Could not save preferences:", error);
           setNotice("Settings could not be saved to your account. Check Firestore rules.");
@@ -117,6 +128,22 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
     }, 450);
     return () => clearTimeout(timer);
   }, [settings, settingsLoaded, user?.uid]);
+
+  // Re-theme the whole app the moment a setting changes.
+  useEffect(() => { if (settingsLoaded) broadcastAppearance(settings); }, [settings, settingsLoaded]);
+
+  // Esc closes settings (like Discord). On phones it steps back to the list first.
+  useEffect(() => {
+    if (isWallet) return undefined;
+    const onKey = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) && document.activeElement.type !== "color") { document.activeElement.blur(); return; }
+      if (mobileDetail && window.matchMedia("(max-width: 750px)").matches) setMobileDetail(false);
+      else closeSettings();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(""), 3200); return () => clearTimeout(timer); }, [notice]);
 
@@ -186,36 +213,54 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
         <Panel title="Video">{toggle("showAvatars", "Show profile images when video is off", "Use profile images as call placeholders.")}</Panel>
       </>;
       case "appearance": return <>
-        <SectionHeading title="Appearance" description="Personalise the look and feel of TrenchTalk." />
-        <Panel title="App icon" description="Choose the icon used to represent TrenchTalk on supported devices.">
-          <div className="tt-settings-icon-grid">{[["default","TT"],["lime","TT"],["forest","TT"],["sage","TT"],["mono","TT"],["night","TT"]].map(([id,label]) => <button type="button" key={id} className={`tt-settings-app-icon icon-${id} ${settings.appIcon === id ? "selected" : ""}`} onClick={() => update("appIcon", id)} aria-pressed={settings.appIcon === id}><span>{label}</span>{settings.appIcon === id && <i>✓</i>}</button>)}</div>
+        <SectionHeading title="Appearance" description="Pick a theme and the whole of TrenchTalk follows it — sidebar, logo, tabs, buttons, cards and these settings." />
+        <Panel title="Theme" description="Changes apply instantly.">
+          <div className="tt-settings-theme-grid">{THEMES.map(theme => {
+            const [side, page, card, accent] = theme.preview;
+            const selected = settings.theme === theme.id;
+            return <button type="button" key={theme.id} className={`tt-settings-theme theme-${theme.id} ${selected ? "selected" : ""}`} onClick={() => update("theme", theme.id)} aria-pressed={selected} aria-label={`${theme.label} theme`}>
+              <span className="tt-theme-swatch" style={{ background: page }}>
+                <span className="tt-theme-swatch-side" style={{ background: side }}><i style={{ background: accent }} /><i /><i /></span>
+                <span className="tt-theme-swatch-main"><span style={{ background: card }}><i style={{ background: side }} /><b style={{ background: accent }} /></span><span style={{ background: card }} /></span>
+              </span>
+              <strong>{theme.label}</strong>
+              {selected && <i className="tt-theme-check"><Icon name="check" size={12} stroke={3} /></i>}
+            </button>;
+          })}</div>
         </Panel>
-        <Panel title="Colour themes" description="Select a theme for your TrenchTalk interface.">
-          <div className="tt-settings-theme-grid">{[["sage","Sage"],["forest","Forest"],["midnight","Midnight"],["light","Light"],["lime","Lime"],["ocean","Ocean"],["plum","Plum"],["sand","Sand"],["rose","Rose"],["mono","Monochrome"]].map(([id,label]) => <button type="button" key={id} className={`tt-settings-theme theme-${id} ${settings.theme === id ? "selected" : ""}`} onClick={() => update("theme", id)} aria-pressed={settings.theme === id}><span /><strong>{label}</strong>{settings.theme === id && <i>✓</i>}</button>)}</div>
-          <div className="tt-settings-theme-preview"><div className={`tt-settings-preview-window theme-${settings.theme}`}><div className="preview-sidebar"><b>TT</b><i /><i /><i /></div><div className="preview-content"><b>TrenchTalk</b><span /><span /><span /></div></div><div><strong>Theme preview</strong><p>{settings.theme.charAt(0).toUpperCase() + settings.theme.slice(1)} theme selected. Your selection is saved to your TrenchTalk account.</p></div></div>
-          <SettingRow title="Preview theme" description="Preview your selection before applying it."><Toggle checked={settings.themePreview} onChange={value => update("themePreview", value)} label="Preview theme" /></SettingRow>
-          <div className="tt-settings-theme-actions">
-            <button type="button" className="tt-settings-action is-danger" onClick={() => { setSettings(current => ({ ...current, theme: DEFAULTS.theme, customColours: DEFAULTS.customColours, sidebarColor: DEFAULTS.sidebarColor, tabColor: DEFAULTS.tabColor, tabTextColor: DEFAULTS.tabTextColor, pageBackgroundColor: DEFAULTS.pageBackgroundColor, panelBackgroundColor: DEFAULTS.panelBackgroundColor, accentColor: DEFAULTS.accentColor, primaryTextColor: DEFAULTS.primaryTextColor })); actionMessage("Appearance reset to the default Sage theme."); }}>Reset to default</button>
+        <Panel title="Preview" description="How TrenchTalk looks with your current choices.">
+          <div className="tt-settings-live-preview" aria-hidden="true">
+            <div className="tt-lp-side"><div className="tt-lp-brand"><span className="tt-brand-mark" /><b>TRENCH<span>TALK</span></b></div><i className="is-active" /><i /><i /><i /><span className="tt-lp-create">+ Create</span></div>
+            <div className="tt-lp-main"><div className="tt-lp-tabs"><b className="is-active">For you</b><b>Following</b></div><div className="tt-lp-card"><span className="tt-lp-avatar" /><div><b /><i /><i /></div></div><div className="tt-lp-card"><span className="tt-lp-avatar" /><div><b /><i /></div><span className="tt-lp-button">Post</span></div></div>
           </div>
         </Panel>
-        <Panel title="Theme preferences">{toggle("syncTheme", "Sync theme across my devices", "Keep your appearance preference consistent across devices when account sync is available.")}{toggle("applyThemeToProfiles", "Apply theme to other users' profiles", "Use your selected theme when viewing other members' profiles where supported.")}</Panel>
-        <Panel title="Interface colours" description="Override the sidebar and navigation tab colours. These choices sync with your account.">
-          {toggle("customColours", "Use custom interface colours", "Turn on separate colours for the sidebar and navigation tabs.")}
-          {settings.customColours && <>
-            <SettingRow title="Sidebar colour" description="Choose the background colour of the main navigation sidebar."><input className="tt-settings-color-input" type="color" value={settings.sidebarColor || "#1d3b26"} onChange={e => update("sidebarColor", e.target.value)} aria-label="Sidebar colour" /></SettingRow>
-            <SettingRow title="Tab colour" description="Choose the background colour of navigation tabs and active tab surfaces."><input className="tt-settings-color-input" type="color" value={settings.tabColor || "#f4f6ee"} onChange={e => update("tabColor", e.target.value)} aria-label="Tab colour" /></SettingRow>
-            <SettingRow title="Tab text colour" description="Choose the text and icon colour used on navigation tabs."><input className="tt-settings-color-input" type="color" value={settings.tabTextColor || "#203a27"} onChange={e => update("tabTextColor", e.target.value)} aria-label="Tab text colour" /></SettingRow>
-            <div className="tt-settings-advanced-heading"><strong>Advanced theme colours</strong><span>Fine-tune the wider interface.</span></div>
-            <SettingRow title="Page background" description="Main application background colour."><input className="tt-settings-color-input" type="color" value={settings.pageBackgroundColor || "#e9eddf"} onChange={e => update("pageBackgroundColor", e.target.value)} aria-label="Page background colour" /></SettingRow>
-            <SettingRow title="Panels and cards" description="Background colour for content panels and cards."><input className="tt-settings-color-input" type="color" value={settings.panelBackgroundColor || "#f4f6ee"} onChange={e => update("panelBackgroundColor", e.target.value)} aria-label="Panel background colour" /></SettingRow>
-            <SettingRow title="Accent colour" description="Highlights, buttons and selected interface elements."><input className="tt-settings-color-input" type="color" value={settings.accentColor || "#c5ff4a"} onChange={e => update("accentColor", e.target.value)} aria-label="Accent colour" /></SettingRow>
-            <SettingRow title="Primary text" description="Main text colour across themed surfaces."><input className="tt-settings-color-input" type="color" value={settings.primaryTextColor || "#203a27"} onChange={e => update("primaryTextColor", e.target.value)} aria-label="Primary text colour" /></SettingRow>
-          </>}
+        <Panel title="Theme preferences">
+          {toggle("syncTheme", "Sync theme across my devices", "On: your theme follows your account everywhere you sign in. Off: this device keeps its own theme.")}
+          {toggle("applyThemeToProfiles", "Apply my theme to other people's profiles", "Show other members' profile cards in your colours instead of their custom ones.")}
         </Panel>
+        <Panel title="Custom interface colours" description="Override parts of the theme with your own colours. Text colours adjust automatically so everything stays readable.">
+          {toggle("customColours", "Use custom interface colours", "Turn on to pick your own sidebar, tab, background, card, accent and text colours.")}
+          {settings.customColours && <div className="tt-settings-colour-list">
+            {[
+              ["sidebarColor", "Sidebar", "Main navigation background.", "#1d3b26"],
+              ["tabColor", "Tabs", "Tab bars and selected tab surfaces.", "#f4f6ee"],
+              ["tabTextColor", "Tab text", "Text and icons on tabs.", "#203a27"],
+              ["pageBackgroundColor", "Page background", "Behind everything.", "#e9eddf"],
+              ["panelBackgroundColor", "Cards & panels", "Posts, cards and panels.", "#f4f6ee"],
+              ["accentColor", "Accent", "Highlights, badges and the Create button.", "#c5ff4a"],
+              ["primaryTextColor", "Primary text", "Main text colour.", "#203a27"]
+            ].map(([key, title, description, fallback]) => <SettingRow key={key} title={title} description={description}>
+              <label className="tt-settings-colour-chip"><input className="tt-settings-color-input" type="color" value={settings[key] || fallback} onChange={e => update(key, e.target.value)} aria-label={`${title} colour`} /><span>{(settings[key] || fallback).toUpperCase()}</span></label>
+            </SettingRow>)}
+          </div>}
+        </Panel>
+        <div className="tt-settings-theme-actions">
+          <button type="button" className="tt-settings-action is-danger" onClick={() => { setSettings(current => ({ ...current, theme: DEFAULTS.theme, customColours: DEFAULTS.customColours, sidebarColor: DEFAULTS.sidebarColor, tabColor: DEFAULTS.tabColor, tabTextColor: DEFAULTS.tabTextColor, pageBackgroundColor: DEFAULTS.pageBackgroundColor, panelBackgroundColor: DEFAULTS.panelBackgroundColor, accentColor: DEFAULTS.accentColor, primaryTextColor: DEFAULTS.primaryTextColor })); actionMessage("Appearance reset to the default Sage theme."); }}>Reset appearance to default</button>
+        </div>
       </>;
       case "accessibility": return <>
         <SectionHeading title="Accessibility" description="Adjust TrenchTalk to make it more comfortable to use." />
-        <Panel title="Motion & visual effects">{toggle("reduceMotion", "Reduce motion", "Reduce animations and transitions throughout the interface.")}{toggle("reduceFlashing", "Reduce flashing effects", "Limit animated or flashing visual effects.")}{toggle("highContrast", "High contrast", "Increase contrast between text, controls and backgrounds.")}</Panel>
+        <Panel title="Motion & visual effects" description="These apply across the whole app straight away.">{toggle("reduceMotion", "Reduce motion", "Reduce animations and transitions throughout the interface.")}{toggle("reduceFlashing", "Reduce flashing effects", "Limit animated or flashing visual effects.")}{toggle("highContrast", "High contrast", "Increase contrast between text, controls and backgrounds.")}</Panel>
         <Panel title="Text & layout">{select("fontScale", "Text size", "Adjust the size of interface text.", ["85%", "90%", "100%", "110%", "120%", "130%"])}{toggle("compactMode", "Compact layout", "Reduce spacing in lists and navigation where possible.")}</Panel>
       </>;
       case "system": return <>
@@ -233,18 +278,51 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
 
   if (isWallet) return <div className="ttpe-layout"><aside className="ttpe-sidebar"><div className="ttpe-sidebar-heading">USER SETTINGS</div><button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile")}>◉　My Profile</button><button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile-customisation")}>✳　Profile Customisation</button><button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile-settings")}>⚙　Settings</button><button type="button" className="ttpe-nav-item active">▣　Wallet</button><div className="ttpe-sidebar-divider"/><div className="ttpe-sidebar-account"><div className="ttpe-sidebar-avatar">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt=""/> : displayName[0]?.toUpperCase()}</div><div className="ttpe-sidebar-account-info"><strong>{displayName}</strong><span>@{username}</span></div></div><div className="ttpe-sidebar-actions"><button className="ttpe-add-account" onClick={onAddAccount}>＋　Add another account</button><button className="ttpe-logout-button" onClick={onLogout}>Log out</button></div></aside><main className="ttpe-main"><section className="tt-profile-page"><div className="tt-profile-page-heading"><div><span className="tt-eyebrow">YOUR ACCOUNT</span><h1>Wallet</h1><p>Manage your TrenchTalk wallet and connected accounts.</p></div></div><div className="tt-settings-wallet-card"><div className="tt-settings-wallet-mark">◈</div><span className="tt-settings-pill">COMING SOON</span><h2>Your TrenchTalk wallet</h2><p>Wallet creation, connection, balances and transaction history will be added here. No wallet has been created or connected.</p><button className="tt-settings-action" onClick={() => actionMessage("Wallet functionality will be built as a separate feature.")}>Learn more</button></div></section></main></div>;
 
-  return <div className="tt-settings-shell">
+  const query = navQuery.trim().toLowerCase();
+  const visibleGroups = GROUPS
+    .map(group => ({ ...group, items: group.items.filter(([, label, , keywords]) => !query || `${label} ${keywords || ""}`.toLowerCase().includes(query)) }))
+    .filter(group => group.items.length);
+  const openSection = (id) => { setActiveSection(id); setMobileDetail(true); document.querySelector(".tt-settings-main")?.scrollTo?.({ top: 0 }); };
+
+  return <div className={`tt-settings-shell ${mobileDetail ? "is-detail" : "is-list"}`} role="dialog" aria-modal="true" aria-label="Settings">
     <aside className="tt-settings-nav">
-      <div className="tt-settings-nav-brand"><div className="tt-settings-brand-avatar">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt=""/> : displayName[0]?.toUpperCase()}</div><div><strong>{displayName}</strong><span>Edit Profiles ✎</span></div></div>
-      <div className="tt-settings-search"><span>⌕</span><input aria-label="Search settings" placeholder="Search settings" onChange={event => { const term = event.target.value.toLowerCase(); if (!term) return; const found = GROUPS.flatMap(group => group.items).find(item => item[1].toLowerCase().includes(term)); if (found) setActiveSection(found[0]); }} /></div>
-      <nav aria-label="Settings categories">{GROUPS.map(group => <div className="tt-settings-nav-group" key={group.title}><div className="tt-settings-nav-group-title">{group.title}</div>{group.items.map(([id,label,icon]) => <button type="button" key={id} className={`tt-settings-nav-item ${activeSection === id ? "active" : ""}`} onClick={() => setActiveSection(id)}><span>{icon}</span>{label}</button>)}</div>)}</nav>
-      <div className="tt-settings-nav-footer"><button type="button" onClick={() => onNavigate("profile")}>← Back to profile</button><button type="button" onClick={onLogout}>Log out</button></div>
+      <div className="tt-settings-nav-inner">
+        <div className="tt-settings-mobile-head">
+          <button type="button" className="tt-settings-icon-btn" aria-label="Close settings" onClick={closeSettings}><Icon name="back" size={22} stroke={2.2} /></button>
+          <strong>Settings</strong>
+        </div>
+        <button type="button" className="tt-settings-nav-brand" onClick={() => onNavigate("profile-customisation")}>
+          <div className="tt-settings-brand-avatar">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt=""/> : displayName[0]?.toUpperCase()}</div>
+          <div><strong>{displayName}</strong><span>Edit profile <Icon name="pen" size={12} /></span></div>
+        </button>
+        <div className="tt-settings-search"><Icon name="search" size={15} /><input aria-label="Search settings" placeholder="Search" value={navQuery} onChange={event => setNavQuery(event.target.value)} /></div>
+        <nav aria-label="Settings categories">
+          {visibleGroups.map(group => <div className="tt-settings-nav-group" key={group.title}>
+            <div className="tt-settings-nav-group-title">{group.title}</div>
+            <div className="tt-settings-nav-list">
+              {group.items.map(([id, label, icon]) => <button type="button" key={id} className={`tt-settings-nav-item ${activeSection === id ? "active" : ""}`} aria-current={activeSection === id ? "page" : undefined} onClick={() => openSection(id)}><span className="tt-settings-nav-icon">{icon}</span><span className="tt-settings-nav-label">{label}</span><span className="tt-settings-nav-chevron"><Icon name="chevron" size={16} /></span></button>)}
+            </div>
+          </div>)}
+          {visibleGroups.length === 0 && <p className="tt-settings-nav-empty">No settings match “{navQuery}”.</p>}
+          <div className="tt-settings-nav-group">
+            <div className="tt-settings-nav-list">
+              <button type="button" className="tt-settings-nav-item" onClick={() => onNavigate("profile")}><span className="tt-settings-nav-icon">◉</span><span className="tt-settings-nav-label">My Profile</span><span className="tt-settings-nav-chevron"><Icon name="chevron" size={16} /></span></button>
+              <button type="button" className="tt-settings-nav-item" onClick={() => onNavigate("wallet")}><span className="tt-settings-nav-icon">◈</span><span className="tt-settings-nav-label">Wallet</span><span className="tt-settings-nav-chevron"><Icon name="chevron" size={16} /></span></button>
+              <button type="button" className="tt-settings-nav-item is-danger" onClick={onLogout}><span className="tt-settings-nav-icon"><Icon name="logout" size={16} /></span><span className="tt-settings-nav-label">Log out</span></button>
+            </div>
+          </div>
+        </nav>
+        <p className="tt-settings-version">TrenchTalk · Web</p>
+      </div>
     </aside>
     <main className="tt-settings-main">
-      <div className="tt-settings-topbar"><div><span>SETTINGS</span><strong>{activeItem?.[1] || "Account"}</strong></div><button type="button" aria-label="Close settings" onClick={() => onNavigate("profile")}>×</button></div>
+      <div className="tt-settings-topbar">
+        <button type="button" className="tt-settings-icon-btn tt-settings-back" aria-label="Back to settings" onClick={() => setMobileDetail(false)}><Icon name="back" size={22} stroke={2.2} /></button>
+        <div><span>SETTINGS</span><strong>{activeItem?.[1] || "Account"}</strong></div>
+        <button type="button" className="tt-settings-close" aria-label="Close settings" onClick={closeSettings}><Icon name="close" size={18} stroke={2.2} /><span>ESC</span></button>
+      </div>
       <div className="tt-settings-content" key={activeSection}>{renderSection()}</div>
       {notice && <div className="tt-settings-toast" role="status">{notice}</div>}
-      <div className="tt-settings-mobile-nav"><select value={activeSection} onChange={event => setActiveSection(event.target.value)} aria-label="Settings section">{GROUPS.map(group => <optgroup key={group.title} label={group.title}>{group.items.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</optgroup>)}</select><button type="button" onClick={() => onNavigate("profile")}>Close</button></div>
     </main>
   </div>;
 }
