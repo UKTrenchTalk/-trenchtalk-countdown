@@ -5249,6 +5249,31 @@ button, input, textarea, select { font: inherit; }
   border-radius: 50% !important;
 }
 
+/* SIDEBAR PROFILE IMAGE — FIXED DIMENSIONS */
 
+.tt-profile-button > .tt-avatar {
+  display: block !important;
+  width: 52px !important;
+  height: 52px !important;
+  min-width: 52px !important;
+  min-height: 52px !important;
+  max-width: 52px !important;
+  max-height: 52px !important;
+  flex: 0 0 52px !important;
+  overflow: hidden !important;
+  border-radius: 50% !important;
+}
+
+.tt-profile-button > .tt-avatar > img {
+  display: block !important;
+  width: 52px !important;
+  height: 52px !important;
+  min-width: 52px !important;
+  min-height: 52px !important;
+  max-width: 52px !important;
+  max-height: 52px !important;
+  object-fit: cover !important;
+  border-radius: 50% !important;
+}
 
 }
