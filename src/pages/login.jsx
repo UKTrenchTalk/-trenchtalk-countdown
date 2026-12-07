@@ -19,6 +19,7 @@ import {
 
 import { auth, db, googleProvider } from "../firebase";
 import { LEGAL_VERSION, legalPath } from "../legal/legalContent.js";
+import { isNativeApp } from "../native/nativeBridge.js";
 import { formatWait, loginStatus, recordLoginFailure, recordLoginSuccess, resetAllowed } from "../security/loginGuard.js";
 import { TTIcon } from "../components/TTLogo.jsx";
 import { splashPhase } from "../components/Splash.jsx";
@@ -607,6 +608,7 @@ export default function Login() {
         .tt-lg-foot nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-weight: 600; letter-spacing: .02em; }
         .tt-lg-foot nav a { color: var(--faint); text-decoration: none; }
         .tt-lg-foot nav a:hover { color: var(--lime); }
+        .tt-lg-foot nav a.tt-lg-getapp { color: var(--lime); font-weight: 800; }
 
         /* mini bubble strip (phone only) */
         .tt-lg-strip { display: none; }
@@ -834,6 +836,7 @@ export default function Login() {
           </p>
           <nav aria-label="Legal">
             <span>© {new Date().getFullYear()} TRENCHTALK</span>
+            {!isNativeApp() && <a className="tt-lg-getapp" href="/download">Get the app</a>}
             <a href={legalPath("terms")} target="_blank" rel="noopener noreferrer">Terms</a>
             <a href={legalPath("privacy")} target="_blank" rel="noopener noreferrer">Privacy</a>
             <a href={legalPath("risk")} target="_blank" rel="noopener noreferrer">Risk</a>

@@ -1,0 +1,9 @@
+/* out14: "Get the app" entry points for signed-in users (rail card, drawer item, settings row). */
+.tt-getapp-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--tt-radius-lg, 16px); text-decoration: none; color: var(--tt-text); background: linear-gradient(135deg, color-mix(in srgb, #12341C 92%, transparent), color-mix(in srgb, #12341C 70%, var(--tt-surface))); border: 1px solid color-mix(in srgb, #D4FB0C 28%, transparent); box-shadow: var(--tt-shadow-sm), 0 0 30px -14px rgba(212, 251, 12, .55); transition: transform .2s, box-shadow .25s; }
+.tt-getapp-card:hover { transform: translateY(-1px); box-shadow: var(--tt-shadow-sm), 0 0 36px -10px rgba(212, 251, 12, .7); }
+.tt-getapp-card:focus-visible { outline: 2px solid #D4FB0C; outline-offset: 2px; }
+.tt-getapp-card img { flex: none; width: 44px; height: 44px; border-radius: 12px; }
+.tt-getapp-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.tt-getapp-copy strong { color: #f1f6ea; font-size: 14px; font-weight: 800; letter-spacing: -.01em; }
+.tt-getapp-copy small { color: rgba(241, 246, 234, .65); font-size: 12px; font-weight: 600; margin-top: 1px; }
+.tt-getapp-go { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #D4FB0C; color: #12341C; box-shadow: 0 0 18px rgba(212, 251, 12, .45); }

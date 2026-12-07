@@ -1,0 +1,95 @@
+/* out14: /download page — same glow language as the login page (near-black, lime orbs, light sweep). */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap');
+
+.tt-dl {
+  --lime: #D4FB0C; --green: #12341C; --ink: #f1f6ea; --muted: rgba(241, 246, 234, .62); --faint: rgba(241, 246, 234, .4);
+  --out: cubic-bezier(.16, 1, .3, 1); --io: cubic-bezier(.65, 0, .35, 1); --soft: cubic-bezier(.45, 0, .2, 1);
+  position: relative; min-height: 100vh; min-height: 100dvh; overflow-x: clip; isolation: isolate;
+  display: flex; flex-direction: column; background: #050806; color: var(--ink);
+  font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+.tt-dl * { box-sizing: border-box; }
+.tt-dl a { color: inherit; }
+.tt-dl-bg { position: fixed; inset: 0; z-index: -3; background: radial-gradient(90% 70% at 30% 20%, #0e1c0a 0%, #070d06 52%, #050806 80%); }
+.tt-dl-orb { position: fixed; z-index: -2; left: -12%; top: -18%; width: min(70vw, 900px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, rgba(212, 251, 12, .26), rgba(212, 251, 12, .08) 52%, transparent 76%); filter: blur(10px); opacity: 0; animation: tt-dl-fade 1.8s .1s var(--out) forwards, tt-dl-drift 16s 1.5s var(--soft) infinite alternate; pointer-events: none; }
+.tt-dl-orb.is-b { left: auto; right: -16%; top: auto; bottom: -30%; width: min(60vw, 760px); background: radial-gradient(closest-side, rgba(212, 251, 12, .14), transparent 72%); animation-delay: .4s, 2s; animation-direction: normal, alternate-reverse; }
+.tt-dl-sweep { position: fixed; z-index: -1; inset: -20% 0; pointer-events: none; background: linear-gradient(100deg, transparent 38%, rgba(236, 255, 150, .06) 50%, transparent 62%) no-repeat; background-size: 240% 100%; background-position: 140% 0; animation: tt-dl-sweep 11s 2.4s var(--io) infinite; }
+@keyframes tt-dl-fade { to { opacity: 1; } }
+@keyframes tt-dl-drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(5%, 7%, 0) scale(1.1); } }
+@keyframes tt-dl-sweep { 0% { background-position: 140% 0; } 30%, 100% { background-position: -40% 0; } }
+.tt-dl-rise { opacity: 0; transform: translateY(22px); filter: blur(8px); }
+.tt-dl.is-in .tt-dl-rise { animation: tt-dl-rise 1s var(--d, 0s) var(--out) both; }
+@keyframes tt-dl-rise { from { opacity: 0; transform: translateY(22px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@media (prefers-reduced-motion: reduce) { .tt-dl-rise, .tt-dl.is-in .tt-dl-rise { animation: none; opacity: 1; transform: none; filter: none; } .tt-dl-orb, .tt-dl-sweep { animation: none; opacity: 1; } }
+
+.tt-dl-top { width: 100%; max-width: 1120px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 4px; }
+.tt-dl-lock { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+.tt-dl-lock b { font-size: 24px; font-weight: 800; letter-spacing: -.01em; line-height: 1; }
+.tt-dl-lock b i { font-style: normal; color: var(--lime); }
+.tt-dl-lock svg { filter: drop-shadow(0 0 10px rgba(212, 251, 12, .45)); }
+.tt-dl-ghost { text-decoration: none; font-size: 14px; font-weight: 700; padding: 10px 16px; border-radius: 999px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); transition: background .2s, color .2s; white-space: nowrap; }
+.tt-dl-ghost:hover { background: rgba(212, 251, 12, .12); color: var(--lime); }
+
+.tt-dl-main { width: 100%; max-width: 1120px; margin: 0 auto; flex: 1; padding: clamp(28px, 7vh, 72px) 4px 24px; }
+.tt-dl-hero { max-width: 680px; }
+.tt-dl-eyebrow { display: inline-block; padding: 6px 11px; border-radius: 99px; background: rgba(212, 251, 12, .12); color: var(--lime); font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.tt-dl-hero h1 { margin: 16px 0 0; font-size: clamp(40px, 6.4vw, 76px); line-height: .98; letter-spacing: -.045em; font-weight: 800; }
+.tt-dl-hero h1 span { color: var(--lime); text-shadow: 0 0 40px rgba(212, 251, 12, .3); }
+.tt-dl-hero p { margin: 18px 0 0; max-width: 520px; font-size: clamp(16px, 1.4vw, 19px); line-height: 1.5; color: var(--muted); font-weight: 500; text-wrap: balance; }
+.tt-dl-inapp { margin-top: 18px; padding: 12px 16px; border-radius: 16px; background: rgba(212, 251, 12, .1); box-shadow: inset 0 0 0 1px rgba(212, 251, 12, .3); font-size: 14.5px; font-weight: 600; }
+.tt-dl-inapp a { color: var(--lime); font-weight: 800; text-decoration: none; margin-left: 4px; }
+
+.tt-dl-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: clamp(30px, 6vh, 56px); }
+.tt-dl-card { position: relative; display: flex; flex-direction: column; padding: 26px; border-radius: 28px; background: linear-gradient(160deg, rgba(255, 255, 255, .075), rgba(255, 255, 255, .025) 60%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 30px 80px -30px rgba(0, 0, 0, .8); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transition: transform .35s var(--out), box-shadow .35s; }
+.tt-dl-card:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(212, 251, 12, .28), 0 36px 90px -30px rgba(0, 0, 0, .85), 0 0 60px -20px rgba(212, 251, 12, .3); }
+.tt-dl-card.is-rec { box-shadow: inset 0 0 0 1.5px rgba(212, 251, 12, .55), 0 30px 80px -30px rgba(0, 0, 0, .8), 0 0 70px -24px rgba(212, 251, 12, .45); }
+.tt-dl-rec { position: absolute; top: 20px; right: 20px; padding: 5px 10px; border-radius: 99px; background: var(--lime); color: #0a1200; font-size: 10.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; box-shadow: 0 0 22px rgba(212, 251, 12, .4); }
+.tt-dl-card-head { display: flex; align-items: center; gap: 18px; }
+.tt-dl-appicon { position: relative; flex: none; width: 76px; height: 76px; }
+.tt-dl-appicon img { display: block; width: 76px; height: 76px; border-radius: 20px; box-shadow: 0 12px 30px -8px rgba(0, 0, 0, .7), 0 0 34px -6px rgba(212, 251, 12, .35); }
+.tt-dl-os { position: absolute; right: -7px; bottom: -7px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #0d130e; color: var(--lime); box-shadow: 0 0 0 3px #0a0f0b; }
+.tt-dl-os svg { width: 17px; height: 17px; }
+.tt-dl-card h2 { margin: 0; font-size: 28px; letter-spacing: -.03em; font-weight: 800; }
+.tt-dl-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.tt-dl-meta span { padding: 4px 9px; border-radius: 99px; background: rgba(255, 255, 255, .07); font-size: 12px; font-weight: 700; color: var(--muted); }
+.tt-dl-meta span:first-child { color: var(--lime); background: rgba(212, 251, 12, .1); }
+.tt-dl-req { margin-top: 7px; font-size: 12.5px; color: var(--faint); font-weight: 600; }
+.tt-dl-btn { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 24px; height: 56px; border-radius: 18px; background: var(--lime); color: #0a1200 !important; text-decoration: none; font-size: 16.5px; font-weight: 800; letter-spacing: -.01em; box-shadow: 0 14px 40px -12px rgba(212, 251, 12, .6), 0 0 0 0 rgba(212, 251, 12, .4); transition: transform .2s var(--out), box-shadow .3s, filter .2s; }
+.tt-dl-btn svg { width: 21px; height: 21px; }
+.tt-dl-btn:hover { filter: brightness(1.05); box-shadow: 0 18px 50px -12px rgba(212, 251, 12, .75), 0 0 0 6px rgba(212, 251, 12, .12); }
+.tt-dl-btn:active { transform: scale(.98); }
+.tt-dl-btn:focus-visible, .tt-dl-ghost:focus-visible, .tt-dl-browser:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+.tt-dl-steps { list-style: none; counter-reset: s; margin: 22px 0 0; padding: 0; display: grid; gap: 11px; }
+.tt-dl-steps li { counter-increment: s; position: relative; padding-left: 36px; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+.tt-dl-steps li::before { content: counter(s); position: absolute; left: 0; top: -1px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(212, 251, 12, .12); color: var(--lime); font-size: 12px; font-weight: 800; }
+.tt-dl-steps b { color: var(--ink); font-weight: 700; }
+.tt-dl-note { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .07); font-size: 12.5px; line-height: 1.5; color: var(--faint); }
+
+.tt-dl-more { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 20px; padding: 18px 22px; border-radius: 22px; background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.tt-dl-soon { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1 1 380px; }
+.tt-dl-soon strong { display: block; font-size: 15px; }
+.tt-dl-soon span { display: block; margin-top: 2px; font-size: 13.5px; color: var(--muted); }
+.tt-dl-dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px var(--lime); animation: tt-dl-pulse 2s ease-in-out infinite; }
+@keyframes tt-dl-pulse { 50% { opacity: .35; } }
+.tt-dl-browser { flex: none; text-decoration: none; font-weight: 800; font-size: 14.5px; color: var(--lime) !important; padding: 12px 18px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px rgba(212, 251, 12, .4); transition: background .2s; }
+.tt-dl-browser:hover { background: rgba(212, 251, 12, .1); }
+
+.tt-dl-foot { width: 100%; max-width: 1120px; margin: 0 auto; display: flex; justify-content: space-between; gap: 6px 18px; flex-wrap: wrap; padding: 18px 4px 4px; font-size: 12px; color: var(--faint); font-weight: 600; letter-spacing: .02em; }
+
+@media (max-width: 760px) {
+  .tt-dl { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  .tt-dl-lock b { font-size: 20px; }
+  .tt-dl-ghost { padding: 9px 13px; font-size: 13px; }
+  .tt-dl-main { padding-top: 30px; }
+  .tt-dl-cards { grid-template-columns: 1fr; gap: 14px; margin-top: 28px; }
+  .tt-dl-card { padding: 20px; border-radius: 24px; }
+  .tt-dl-rec { top: 16px; right: 16px; }
+  .tt-dl-appicon, .tt-dl-appicon img { width: 64px; height: 64px; }
+  .tt-dl-appicon img { border-radius: 17px; }
+  .tt-dl-card h2 { font-size: 24px; }
+  .tt-dl-btn { height: 54px; margin-top: 20px; }
+  .tt-dl-more { padding: 16px; }
+  .tt-dl-browser { width: 100%; text-align: center; }
+  .tt-dl-foot { flex-direction: column; }
+}

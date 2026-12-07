@@ -57,6 +57,8 @@ import { CommunityIcon } from "./communities/CommunityIcon.jsx";
 import { watchNotifications, markNotificationsRead, deleteNotification } from "./communities/communityService.js";
 import { UserAvatar, UserName } from "./profiles/liveProfiles.jsx";
 import { DecoratedAvatar, decorationId } from "./components/profileCosmetics.jsx";
+import { isNativeApp } from "./native/nativeBridge.js"; // out14
+import GetAppCard from "./native/GetAppCard.jsx"; // out14
 
 
 
@@ -2371,6 +2373,11 @@ useEffect(() => {
               <Icon name={icon} size={22} /><span>{label}</span>
             </button>
           ))}
+          {!isNativeApp() && (
+            <button type="button" className="tt-drawer-getapp" tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); window.location.assign("/download"); }}>
+              <Icon name="down" size={22} /><span>Get the app</span>
+            </button>
+          )}
         </nav>
         <div className="tt-account-drawer-foot">
           <button type="button" tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); openAccountManager(); }}>
@@ -2528,6 +2535,7 @@ useEffect(() => {
                     <button type="button" onClick={() => navigate("messages")}><strong>{messageContacts.length}</strong><span>Friends</span></button>
                   </div>
                 </section>
+                <GetAppCard />
                 <p className="tt-rail-footer">TrenchTalk · Community without limits.</p>
                 <LegalLinks onOpen={openLegal} />
               </aside>

@@ -3,6 +3,7 @@ import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase.js";
 import "./ProfileSettings.css";
 import Icon from "./Icon.jsx";
+import { isNativeApp } from "../native/nativeBridge.js"; // out14
 import { THEMES, APPEARANCE_KEYS, broadcastAppearance, readDeviceAppearance, writeDeviceAppearance } from "../theme.js";
 
 const STORAGE_KEY = "tt-profile-settings-v1";
@@ -28,7 +29,7 @@ const GROUPS = [
     ["system", "System", "⌨", "system hardware startup reset"]
   ]},
   { title: "Help & Legal", items: [
-    ["help-legal", "Help & Legal", "§", "help tutorial replay tour onboarding terms privacy legal risk disclaimer guidelines cookies financial advice"]
+    ["help-legal", "Help & Legal", "§", "help get the app download apk exe android windows desktop tutorial replay tour onboarding terms privacy legal risk disclaimer guidelines cookies financial advice"]
   ]}
 ];
 
@@ -288,6 +289,11 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
         <Panel title="Getting started">
           <SettingRow title="Replay tutorial" description="Take the quick tour of Home, Explore, Communities, Messages and Profile Customisation again."><button type="button" className="tt-settings-action" onClick={() => onReplayTutorial ? onReplayTutorial() : actionMessage("The tutorial is not available here.")}>Replay tutorial</button></SettingRow>
         </Panel>
+        {!isNativeApp() && (
+          <Panel title="Get the app">
+            <SettingRow title="TrenchTalk for Android & Windows" description="Install the app for a full-screen TrenchTalk with its own icon and window. Free, about 1–2 MB."><button type="button" className="tt-settings-action" onClick={() => window.location.assign("/download")}>Get the app</button></SettingRow>
+          </Panel>
+        )}
         <Panel title="Legal" description="Nothing on TrenchTalk is financial, investment or tax advice.">
           {LEGAL_LINKS.map(([id, title, description]) => <SettingRow key={id} title={title} description={description}><button type="button" className="tt-settings-action" onClick={() => onOpenLegal ? onOpenLegal(id) : window.open(`/legal/${id}.html`, "_blank", "noopener,noreferrer")}>Read</button></SettingRow>)}
         </Panel>
