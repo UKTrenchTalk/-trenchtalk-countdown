@@ -2247,6 +2247,7 @@ useEffect(() => {
               title={item.label}
               aria-current={activePage === item.id ? "page" : undefined}
               className={`tt-nav-item ${activePage === item.id ? "active" : ""}`}
+              data-tour={item.id === "bookmarks" ? "saved" : item.id}
               onClick={() => { navigate(item.id); setMobileSidebarOpen(false); }}
             >
               <span className="tt-nav-icon">
@@ -2273,6 +2274,7 @@ useEffect(() => {
             type="button"
             className="tt-post-button"
             title="Create"
+            data-tour="create"
             onClick={() => setCreateMenuOpen((open) => !open)}
             aria-expanded={createMenuOpen}
             aria-haspopup="menu"
@@ -2316,10 +2318,7 @@ useEffect(() => {
           )}
         </div>
 
-        <div className="tt-sidebar-spacer" />
-        <LegalLinks onOpen={openLegal} />
-
-        <div className="tt-profile-area">
+        <div className="tt-profile-area" data-tour="profile">
           <RailProfile
             profile={profile}
             name={displayName}
@@ -2368,7 +2367,7 @@ useEffect(() => {
             ["profile-settings", "settings", "Settings"],
             ["wallet", "wallet", "Wallet"],
           ].map(([id, icon, label]) => (
-            <button key={id} type="button" className={activePage === id ? "active" : ""} tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); navigate(id); }}>
+            <button key={id} type="button" className={activePage === id ? "active" : ""} data-tour={id === "profile-settings" ? "settings" : id} tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); navigate(id); }}>
               <Icon name={icon} size={22} /><span>{label}</span>
             </button>
           ))}
@@ -2833,7 +2832,7 @@ useEffect(() => {
 
       {/* Phone floating compose button (X-style) */}
       {["home", "explore", "communities", "notifications", "profile"].includes(activePage) && !(activePage === "communities" && activeCommunityId) && (
-        <button type="button" className="tt-fab" aria-label="Create a post" onClick={() => { setMobileSidebarOpen(false); navigate("create"); }}>
+        <button type="button" className="tt-fab" data-tour="create" aria-label="Create a post" onClick={() => { setMobileSidebarOpen(false); navigate("create"); }}>
           <Icon name="plus" size={26} stroke={2.4} />
         </button>
       )}
@@ -2845,6 +2844,7 @@ useEffect(() => {
             key={item.id}
             type="button"
             className={`tt-tabbar-item ${item.id === "create" ? "is-create" : ""} ${activePage === item.id ? "active" : ""}`}
+            data-tour={item.id}
             aria-current={activePage === item.id ? "page" : undefined}
             aria-label={item.label}
             onClick={() => { setMobileSidebarOpen(false); navigate(item.id); }}
@@ -2867,6 +2867,8 @@ useEffect(() => {
           name={profile?.displayName || displayName}
           onFinish={completeOnboarding}
           onNavigate={(page) => { if (page === "explore") setExploreTab("people"); navigate(page); }}
+          onOpenDrawer={() => setMobileSidebarOpen(true)}
+          onCloseDrawer={() => setMobileSidebarOpen(false)}
         />
       )}
 

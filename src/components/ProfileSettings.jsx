@@ -330,7 +330,7 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
           <div className="tt-settings-nav-group">
             <div className="tt-settings-nav-list">
               <button type="button" className="tt-settings-nav-item" onClick={() => onNavigate("profile")}><span className="tt-settings-nav-icon">◉</span><span className="tt-settings-nav-label">My Profile</span><span className="tt-settings-nav-chevron"><Icon name="chevron" size={16} /></span></button>
-              <button type="button" className="tt-settings-nav-item" onClick={() => onNavigate("wallet")}><span className="tt-settings-nav-icon">◈</span><span className="tt-settings-nav-label">Wallet</span><span className="tt-settings-nav-chevron"><Icon name="chevron" size={16} /></span></button>
+              <button type="button" className="tt-settings-nav-item" data-tour="wallet" onClick={() => onNavigate("wallet")}><span className="tt-settings-nav-icon">◈</span><span className="tt-settings-nav-label">Wallet</span><span className="tt-settings-nav-chevron"><Icon name="chevron" size={16} /></span></button>
               <button type="button" className="tt-settings-nav-item is-danger" onClick={onLogout}><span className="tt-settings-nav-icon"><Icon name="logout" size={16} /></span><span className="tt-settings-nav-label">Log out</span></button>
             </div>
           </div>
