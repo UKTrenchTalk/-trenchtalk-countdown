@@ -1,3 +1,4 @@
+import MobileSearchSheet from "./MobileSearchSheet.jsx";
 // out23: phone "community home" laid out like a chat app (left rail of your communities, channel panel on the
 // right) but in TrenchTalk's own theme. Desktop is untouched. Tapping a channel opens the normal CommunityView
 // full screen (class tt23-chat on the page hides the big header / channel bar / pills).
@@ -54,7 +55,7 @@ function ChannelRow({ id, ch, locked, priv, unread, pinned, fav, onOpen, onMenu 
   return (
     <div className={`tt23-chrow ${unread ? "is-unread" : "is-read"} ${locked ? "is-locked" : ""}`}>
       <button type="button" className="tt23-chbtn" onClick={() => { if (!lp.wasLong()) onOpen(id); }} {...lp}>
-        {unread && <i className="tt23-unread-dot" aria-hidden="true" />}
+        {unread > 0 && <i className="tt23-unread-dot" aria-hidden="true" />}
         <ChannelGlyph channel={ch} />
         <span className="tt23-chname">{ch.name}</span>
         {ch.content === "nsfw" && <i className="tt-cm-chflag is-nsfw">18+</i>}
@@ -106,12 +107,14 @@ function ChannelSheet({ id, onClose, marks, prefs, onNotify, onOpen, setMembersh
   );
 }
 
-export function MobileCommunityHub({ user, initialId, notifications = [], onOpenChannel, onMessages, onDiscover, onCreate, children, render }) {
+export function MobileCommunityHub({ user, initialId, notifications = [], onOpenChannel, onMessages, onDiscover, onCreate, children, render, joinedIds = new Set() }) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [pick, setPick] = useState("");
   const [mine, setMine] = useState(null);
   const [selected, setSelected] = useState(() => initialId || readLS(`tt23-last-${user.uid}`, "") || "");
   useEffect(() => { let live = true; listMyCommunities(user.uid).then(list => { if (live) setMine(list); }).catch(() => { if (live) setMine([]); }); return () => { live = false; }; }, [user.uid]);
   const list = mine || [];
-  const sel = list.some(c => c.id === selected) ? selected : (list[0]?.id || "");
+  const sel = pick ? pick : (list.some(c => c.id === selected) ? selected : (list[0]?.id || ""));
   useEffect(() => { if (sel) writeLS(`tt23-last-${user.uid}`, sel); }, [sel, user.uid]);
   const unreadBy = useMemo(() => {
     const m = new Map();
@@ -126,14 +129,14 @@ export function MobileCommunityHub({ user, initialId, notifications = [], onOpen
         {list.map(c => {
           const n = unreadBy.get(c.id) || 0;
           return (
-            <button key={c.id} type="button" className={`tt23-rail-item ${sel === c.id ? "is-active" : ""}`} aria-label={c.name} aria-current={sel === c.id ? "true" : undefined} onClick={() => setSelected(c.id)}>
+            <button key={c.id} type="button" className={`tt23-rail-item ${sel === c.id ? "is-active" : ""}`} aria-label={c.name} aria-current={sel === c.id ? "true" : undefined} onClick={() => { setPick(""); setSelected(c.id); setSearchOpen(false); }}>
               <i className="tt23-rail-ind" aria-hidden="true" />
               <CommunityIcon community={c} size={46} className="tt23-rail-icon" />
               {n > 0 && <span className="tt23-badge is-rail">{n > 99 ? "99+" : n}</span>}
             </button>
           );
         })}
-        <button type="button" className="tt23-rail-btn tt23-rail-add" aria-label="Discover communities" onClick={onDiscover}><Icon name="search" size={22} /></button>
+        <button type="button" className="tt23-rail-btn tt23-rail-add" aria-label="Search communities" onClick={() => setSearchOpen(true)}><Icon name="search" size={22} /></button>
         <button type="button" className="tt23-rail-btn tt23-rail-add" aria-label="Create a community" onClick={onCreate}><Icon name="plus" size={22} stroke={2.4} /></button>
       </nav>
       <section className="tt23-panel">
@@ -141,6 +144,8 @@ export function MobileCommunityHub({ user, initialId, notifications = [], onOpen
           : !sel ? <div className="tt23-panel-empty"><span>🌱</span><h3>No communities yet</h3><p>Join one from Discover or start your own.</p><button type="button" className="tt-button-primary" onClick={onDiscover}>Discover communities</button></div>
             : (render || children)(sel, notifications)}
       </section>
+      {searchOpen && <MobileSearchSheet user={user} joinedIds={joinedIds} onClose={() => setSearchOpen(false)}
+        onOpen={(id) => { setSearchOpen(false); setPick(id); window.scrollTo({ top: 0 }); }} />}
     </div>
   );
 }

@@ -124,7 +124,7 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
   if (communityId && !(phone && hub)) return <CommunityView key={communityId} user={user} profile={profile} communityId={communityId} onBack={() => onSelect(null)} onOpenProfile={onOpenProfile} />;
   if (phone && hub) return (<>
     <MobileCommunityHub user={user} initialId={communityId} notifications={notifications}
-      onMessages={onMessages} onDiscover={() => { setHubMode(false); onSelect(null); }} onCreate={() => setCreating(true)}
+      onMessages={onMessages} onDiscover={() => { setHubMode(false); onSelect(null); }} onCreate={() => setCreating(true)} joinedIds={joinedIds}
       render={(sel) => <CommunityView key={sel} user={user} profile={profile} communityId={sel} mobileHome notifications={notifications}
         onBack={() => { if (communityId) onSelect(null); }} onOpenProfile={onOpenProfile} />} />
     {creating && <CreateModal user={user} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); onSelect(id); }} />}

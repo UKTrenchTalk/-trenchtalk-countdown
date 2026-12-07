@@ -27,6 +27,31 @@ import { db } from "../firebase.js";
 import "./communities21.css";
 import "./communities12.css";
 import MobileHomePanel, { ChannelSheet, useChannelMarks, useIsPhone } from "./MobileCommunityHub.jsx";
+
+/* out24: phone full-screen channel chat. The layout itself is pure CSS (mobile23.css). This only tells CSS how
+   much of the screen the on-screen keyboard covers, for WebViews where the keyboard shrinks the *visual* viewport
+   but not the layout viewport (position: fixed elements would otherwise sit behind the keyboard). */
+function useKeyboardInsetVar(active) {
+  useEffect(() => {
+    const root = document.documentElement;
+    const vv = window.visualViewport;
+    if (!active || !vv) return undefined;
+    const sync = () => {
+      const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      root.style.setProperty("--tt24-kb", `${covered}px`);
+    };
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+      root.style.removeProperty("--tt24-kb");
+    };
+  }, [active]);
+}
 import { readLS as readLS23 } from "./mobile23store.js";
 import { registerNativeBack } from "../native/nativeBridge.js";
 
@@ -695,6 +720,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   const [searchText, setSearchText] = useState("");
   const [collapsedCats, setCollapsedCats] = useState(() => readLS23(`tt-cm-collapsed-${communityId}`, []));
   const [chatMode, setChatMode] = useState(false);
+  useKeyboardInsetVar(Boolean(mobileHome) && isPhone && chatMode);
   useEffect(() => registerNativeBack(() => { if (chatMode && window.matchMedia("(max-width: 750px)").matches) { setChatMode(false); return true; } return false; }), [chatMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const chanDrag = useSheetDrag(() => setSheet(false));
   const memDrag = useSheetDrag(() => setMembersSheet(false));
