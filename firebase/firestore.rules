@@ -1,0 +1,947 @@
+rules_version = '2';
+
+// TrenchTalk: Cloud Firestore security rules (out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
+// Paste the WHOLE file into Firebase console > Firestore Database > Rules > Publish.
+// Anything not matched below is denied by default.
+// users/{uid} may record acceptedTermsVersion/acceptedAt and onboardingCompleted/onboardingCompletedAt (owner only).
+// plus communities, community membership index and community notifications.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------- Helpers ----------------
+    function signedIn() { return request.auth != null; }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // ----- out13: server-side cooldowns -----
+    // Each throttled write must be batched with users/{uid}/rate/{kind} = { at: request.time },
+    // and that doc can only move forward once the gap has passed. Bots that skip the app hit the same wall.
+    function rateGapMs() { return {'follow': 1000, 'friendRequest': 3000, 'cpost': 1500, 'dm': 300}; }
+    function ratePath(uid, kind) { return /databases/$(database)/documents/users/$(uid)/rate/$(kind); }
+    function stamped(uid, kind) { return getAfter(ratePath(uid, kind)).data.at == request.time; }
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function incoming() { return request.resource.data; }
+    function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function isStr(v, max) { return v is string && v.size() <= max; }
+    function isUrlOrEmpty(v, max) { return v is string && v.size() <= max && (v == '' || v.matches('^https?://[^\\s<>"]+$')); }
+    function isHttpsOrEmpty(v, max) { return v is string && v.size() <= max && (v == '' || v.matches('^https://[^\\s<>"]+$')); }
+    function nowOrMissing(m, k) { return !(k in m) || m[k] == request.time; }
+    function userDoc(uid) { return /databases/$(database)/documents/users/$(uid); }
+
+    // Communities (out11)
+    function communityPath(cid) { return /databases/$(database)/documents/communities/$(cid); }
+    function memberPath(cid, uid) { return /databases/$(database)/documents/communities/$(cid)/members/$(uid); }
+    function banPath(cid, uid) { return /databases/$(database)/documents/communities/$(cid)/bans/$(uid); }
+    function isMemberOf(cid) { return signedIn() && exists(memberPath(cid, request.auth.uid)); }
+    function canReadCommunity(cid) {
+      return signedIn() && (get(communityPath(cid)).data.visibility == 'public' || isMemberOf(cid));
+    }
+
+    function validUsername(username) {
+      return username is string
+        && username.matches('^[a-z0-9_]{3,20}$')
+        && !(username in ['admin', 'administrator', 'moderator', 'support', 'staff', 'help',
+                          'security', 'official', 'system', 'root', 'null', 'undefined',
+                          'elonmusk', 'mrbeast', 'youtube', 'discord', 'instagram', 'tiktok',
+                          'twitter', 'google', 'facebook', 'microsoft', 'apple', 'trenchtalk']);
+    }
+
+    // Profile fields shared by users/{uid} and publicProfiles/{uid}.
+    // `m` is the incoming data, `k` the set of keys being written (only those are checked,
+    // so older documents with legacy values are never locked).
+    function validProfileFields(m, k) {
+      return (!k.hasAny(['displayName']) || isStr(m.displayName, 50))
+        && (!k.hasAny(['bio']) || isStr(m.bio, 300))
+        && (!k.hasAny(['avatarUrl']) || isHttpsOrEmpty(m.avatarUrl, 600))
+        && (!k.hasAny(['bannerUrl']) || isHttpsOrEmpty(m.bannerUrl, 600))
+        && (!k.hasAny(['website']) || isUrlOrEmpty(m.website, 300))
+        && (!k.hasAny(['twitter']) || isUrlOrEmpty(m.twitter, 300))
+        && (!k.hasAny(['telegram']) || isUrlOrEmpty(m.telegram, 300))
+        && (!k.hasAny(['badgeText']) || isStr(m.badgeText, 32))
+        && (!k.hasAny(['accentColor']) || isStr(m.accentColor, 40))
+        && (!k.hasAny(['cardColor']) || isStr(m.cardColor, 40))
+        && (!k.hasAny(['borderColor']) || isStr(m.borderColor, 40))
+        && (!k.hasAny(['nameColor']) || isStr(m.nameColor, 40))
+        && (!k.hasAny(['avatarBorderColor']) || isStr(m.avatarBorderColor, 40))
+        && (!k.hasAny(['nameSize']) || isStr(m.nameSize, 40))
+        && (!k.hasAny(['fontFamily']) || isStr(m.fontFamily, 40))
+        && (!k.hasAny(['avatarShape']) || isStr(m.avatarShape, 40))
+        && (!k.hasAny(['avatarSize']) || isStr(m.avatarSize, 40))
+        && (!k.hasAny(['bannerPosition']) || isStr(m.bannerPosition, 40))
+        && (!k.hasAny(['profileTheme']) || isStr(m.profileTheme, 40))
+        && (!k.hasAny(['profileLayout']) || isStr(m.profileLayout, 40))
+        && (!k.hasAny(['decoration']) || isStr(m.decoration, 40))
+        && (!k.hasAny(['profileEffect']) || isStr(m.profileEffect, 40))
+        && (!k.hasAny(['nameStyle']) || isStr(m.nameStyle, 40))
+        && (!k.hasAny(['bannerHeight']) || (m.bannerHeight is number && m.bannerHeight >= 0 && m.bannerHeight <= 1000))
+        && (!k.hasAny(['updatedAt']) || m.updatedAt is timestamp);
+    }
+
+    function profileKeys() {
+      return ['displayName', 'bio', 'avatarUrl', 'bannerUrl', 'accentColor', 'cardColor',
+              'borderColor', 'nameColor', 'nameSize', 'fontFamily', 'avatarShape', 'avatarSize',
+              'avatarBorderColor', 'bannerHeight', 'bannerPosition', 'profileTheme',
+              'profileLayout', 'decoration', 'badgeText', 'website', 'twitter', 'telegram',
+              'updatedAt', 'profileEffect', 'nameStyle'];
+    }
+
+    // Small "person card" stored in follow / friend docs.
+    function validPersonCard(m, uid) {
+      return m.keys().hasOnly(['uid', 'displayName', 'username', 'avatarUrl', 'createdAt'])
+        && m.uid == uid
+        && (!('displayName' in m) || isStr(m.displayName, 60))
+        && (!('username' in m) || isStr(m.username, 20))
+        && (!('avatarUrl' in m) || isStr(m.avatarUrl, 600))
+        && m.createdAt == request.time;
+    }
+
+    function validFriendRequest(m, fromUid, toUid) {
+      return m.keys().hasOnly(['fromUid', 'toUid', 'fromName', 'fromUsername', 'fromAvatarUrl', 'toName', 'createdAt'])
+        && m.fromUid == fromUid && m.toUid == toUid && fromUid != toUid
+        && (!('fromName' in m) || isStr(m.fromName, 60))
+        && (!('fromUsername' in m) || isStr(m.fromUsername, 20))
+        && (!('fromAvatarUrl' in m) || isStr(m.fromAvatarUrl, 600))
+        && (!('toName' in m) || isStr(m.toName, 60))
+        && m.createdAt == request.time;
+    }
+
+    // ---------------- Usernames ----------------
+    match /usernames/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn()
+        && validUsername(username)
+        && incoming().keys().hasOnly(['uid', 'username', 'createdAt'])
+        && incoming().uid == request.auth.uid
+        && incoming().username == username
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---------------- Private user documents ----------------
+    match /users/{userId} {
+      allow get: if isUser(userId);
+      allow list: if false;
+
+      // Created once at sign-up (inside the username transaction). Role is always "user".
+      allow create: if isUser(userId)
+        && incoming().keys().hasOnly(['username', 'usernameLower', 'email', 'photoURL', 'bio', 'role',
+                                      'createdAt', 'acceptedTermsVersion', 'acceptedAt'])
+        && incoming().keys().hasAll(['username', 'usernameLower', 'email', 'role', 'createdAt'])
+        && validUsername(incoming().usernameLower)
+        && incoming().username == incoming().usernameLower
+        && incoming().email == request.auth.token.email
+        && incoming().role == 'user'
+        && incoming().createdAt == request.time
+        && (!('photoURL' in incoming()) || incoming().photoURL == null || isStr(incoming().photoURL, 600))
+        && (!('bio' in incoming()) || isStr(incoming().bio, 300))
+        && (!('acceptedTermsVersion' in incoming()) || isStr(incoming().acceptedTermsVersion, 20))
+        && nowOrMissing(incoming(), 'acceptedAt')
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.uid == request.auth.uid;
+
+      // Owner can edit profile fields, record Terms acceptance and tutorial completion.
+      // username, usernameLower, email, createdAt and role can never be changed by a client.
+      allow update: if isUser(userId)
+        && changedKeys().hasOnly(profileKeys().concat(['onboardingCompleted', 'onboardingCompletedAt',
+                                                       'acceptedTermsVersion', 'acceptedAt']))
+        && validProfileFields(incoming(), changedKeys())
+        && (!changedKeys().hasAny(['onboardingCompleted']) || incoming().onboardingCompleted is bool)
+        && (!changedKeys().hasAny(['onboardingCompletedAt']) || incoming().onboardingCompletedAt == request.time)
+        && (!changedKeys().hasAny(['acceptedTermsVersion']) || isStr(incoming().acceptedTermsVersion, 20))
+        && (!changedKeys().hasAny(['acceptedAt']) || incoming().acceptedAt == request.time);
+
+      allow delete: if false;
+
+      // ----- out13: cooldown stamps (see rateGapMs) -----
+      match /rate/{kind} {
+        allow get: if isUser(userId);
+        allow list: if false;
+        allow create, update: if isUser(userId)
+          && kind in rateGapMs()
+          && incoming().keys().hasOnly(['at'])
+          && incoming().at == request.time
+          && (resource == null || resource.data.at + duration.value(rateGapMs()[kind], 'ms') <= request.time);
+        allow delete: if false;
+      }
+
+      // ----- Follows -----
+      match /following/{targetUid} {
+        allow read: if signedIn();
+        allow create: if isUser(userId) && targetUid != userId && validPersonCard(incoming(), targetUid)
+          && stamped(userId, 'follow');
+        allow update: if false;
+        allow delete: if isUser(userId);
+      }
+
+      match /followers/{followerUid} {
+        allow read: if signedIn();
+        allow create: if isUser(followerUid) && followerUid != userId && validPersonCard(incoming(), followerUid)
+          && stamped(followerUid, 'follow');
+        allow update: if false;
+        allow delete: if isUser(followerUid);
+      }
+
+      // ----- Friend requests (sender writes both copies; either side can remove) -----
+      match /friendRequestsSent/{recipientUid} {
+        allow read: if isUser(userId);
+        allow create, update: if isUser(userId) && validFriendRequest(incoming(), userId, recipientUid)
+          && stamped(userId, 'friendRequest')
+          && !exists(/databases/$(database)/documents/users/$(userId)/friends/$(recipientUid));
+        allow delete: if isUser(userId) || isUser(recipientUid);
+      }
+
+      match /friendRequestsReceived/{senderUid} {
+        allow read: if isUser(userId);
+        allow create, update: if isUser(senderUid) && validFriendRequest(incoming(), senderUid, userId)
+          && stamped(senderUid, 'friendRequest')
+          && !exists(/databases/$(database)/documents/users/$(userId)/friends/$(senderUid));
+        allow delete: if isUser(userId) || isUser(senderUid);
+      }
+
+      // ----- Friends: only created when the recipient accepts a pending request -----
+      match /friends/{friendUid} {
+        allow read: if signedIn();
+        allow create, update: if validPersonCard(incoming(), friendUid) && (
+          // The accepter writes their own friend doc…
+          (isUser(userId) && exists(/databases/$(database)/documents/users/$(userId)/friendRequestsReceived/$(friendUid)))
+          // …and the requester's copy, in the same batch.
+          || (isUser(friendUid) && exists(/databases/$(database)/documents/users/$(friendUid)/friendRequestsReceived/$(userId)))
+        );
+        allow delete: if isUser(userId) || isUser(friendUid);
+      }
+
+      // ----- Private DM inbox entries (users/{me}/conversations/{friendUid}) -----
+      match /conversations/{otherUid} {
+        function inboxKeys() {
+          return ['uid', 'displayName', 'username', 'avatarUrl', 'conversationId', 'createdAt',
+                  'updatedAt', 'lastMessage', 'unreadCount'];
+        }
+        function validInbox(m, k) {
+          return m.uid == otherUid
+            && (!k.hasAny(['displayName']) || isStr(m.displayName, 60))
+            && (!k.hasAny(['username']) || isStr(m.username, 20))
+            && (!k.hasAny(['avatarUrl']) || isStr(m.avatarUrl, 600))
+            && (!k.hasAny(['conversationId']) || m.conversationId in [userId + '_' + otherUid, otherUid + '_' + userId])
+            && (!k.hasAny(['lastMessage']) || isStr(m.lastMessage, 200))
+            && (!k.hasAny(['unreadCount']) || (m.unreadCount is int && m.unreadCount >= 0 && m.unreadCount <= 100000))
+            && (!k.hasAny(['createdAt']) || m.createdAt is timestamp)
+            && (!k.hasAny(['updatedAt']) || m.updatedAt is timestamp);
+        }
+        function areFriends() {
+          return existsAfter(/databases/$(database)/documents/users/$(userId)/friends/$(otherUid));
+        }
+
+        allow read: if isUser(userId);
+        allow delete: if isUser(userId);
+
+        // The owner manages their own inbox.
+        allow create: if isUser(userId) && incoming().keys().hasOnly(inboxKeys()) && validInbox(incoming(), incoming().keys());
+        allow update: if isUser(userId) && changedKeys().hasOnly(inboxKeys()) && validInbox(incoming(), changedKeys());
+
+        // A friend can drop a preview into your inbox and bump your unread count by one.
+        allow create: if isUser(otherUid) && areFriends()
+          && incoming().keys().hasOnly(inboxKeys()) && validInbox(incoming(), incoming().keys())
+          && incoming().get('unreadCount', 0) <= 1;
+        allow update: if isUser(otherUid) && areFriends()
+          && changedKeys().hasOnly(inboxKeys()) && validInbox(incoming(), changedKeys())
+          && incoming().get('unreadCount', 0) <= resource.data.get('unreadCount', 0) + 1;
+      }
+
+      // ----- Synced app settings -----
+      match /preferences/{prefId} {
+        allow read, delete: if isUser(userId);
+        allow create, update: if isUser(userId) && incoming().size() <= 150
+          && !incoming().keys().hasAny(['role', 'admin', 'isAdmin', 'moderator']);
+      }
+
+      // ----- Push notification device tokens -----
+      match /pushTokens/{tokenId} {
+        allow read, delete: if isUser(userId);
+        allow create, update: if isUser(userId)
+          && incoming().keys().hasOnly(['token', 'platform', 'userAgent', 'createdAt', 'updatedAt'])
+          && isStr(incoming().token, 4096)
+          && (!('platform' in incoming()) || isStr(incoming().platform, 20))
+          && (!('userAgent' in incoming()) || isStr(incoming().userAgent, 512));
+      }
+
+      // ----- "My communities" index (out11). Only written alongside a real membership. -----
+      match /communityMemberships/{communityId} {
+        allow read: if signedIn();
+        // create, or overwrite a stale entry left behind after a kick, when re-joining
+        allow create, update: if isUser(userId)
+          && incoming().keys().hasOnly(['communityId', 'joinedAt'])
+          && incoming().communityId == communityId
+          && incoming().joinedAt == request.time
+          && existsAfter(memberPath(communityId, userId));
+        // out12: your own notification settings for that community.
+        allow update: if isUser(userId)
+          && changedKeys().hasOnly(['notify', 'muted', 'hideMuted'])
+          && (!('notify' in incoming()) || incoming().notify in ['all', 'mentions', 'none'])
+          && (!('muted' in incoming()) || (incoming().muted is list && incoming().muted.size() <= 50))
+          && (!('hideMuted' in incoming()) || incoming().hideMuted is bool);
+        allow delete: if isUser(userId);
+      }
+
+      // ----- Community notifications (out11): likes / replies on your community posts. -----
+      match /notifications/{notificationId} {
+        allow read, delete: if isUser(userId);
+        allow update: if isUser(userId) && changedKeys().hasOnly(['read']) && incoming().read == true;
+        allow create: if signedIn() && !isUser(userId)
+          && incoming().keys().hasOnly(['type', 'fromUid', 'communityId', 'postId', 'text', 'read', 'createdAt'])
+          && incoming().keys().hasAll(['type', 'fromUid', 'communityId', 'postId', 'read', 'createdAt'])
+          && incoming().fromUid == request.auth.uid
+          && incoming().type in ['community_like', 'community_reply']
+          && isStr(incoming().communityId, 32) && isStr(incoming().postId, 64)
+          && (!('text' in incoming()) || isStr(incoming().text, 140))
+          && incoming().read == false
+          && incoming().createdAt == request.time
+          // Only members can notify, and only the real author of that post.
+          && exists(memberPath(incoming().communityId, request.auth.uid))
+          && get(/databases/$(database)/documents/communities/$(incoming().communityId)/posts/$(incoming().postId)).data.authorUid == userId;
+      }
+    }
+
+    // ---------------- Public profiles (directory, people cards, profile pages) ----------------
+    match /publicProfiles/{uid} {
+      allow read: if signedIn();
+      allow create: if isUser(uid)
+        && incoming().keys().hasOnly(profileKeys().concat(['uid', 'username']))
+        && incoming().uid == uid
+        && validProfileFields(incoming(), incoming().keys())
+        && incoming().username == getAfter(userDoc(uid)).data.username;
+      allow update: if isUser(uid)
+        && changedKeys().hasOnly(profileKeys().concat(['uid', 'username']))
+        && incoming().uid == uid
+        && validProfileFields(incoming(), changedKeys())
+        && (!changedKeys().hasAny(['username']) || incoming().username == get(userDoc(uid)).data.username);
+      allow delete: if false;
+    }
+
+    // ---------------- Direct-message conversations ----------------
+    match /conversations/{conversationId} {
+      function isParticipant() {
+        return signedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+      }
+
+      allow get: if signedIn() && (resource == null || request.auth.uid in resource.data.participants);
+      allow list: if false;
+
+      allow create: if signedIn()
+        && incoming().keys().hasOnly(['participants', 'createdAt', 'updatedAt', 'lastMessage'])
+        && incoming().participants is list
+        && incoming().participants.size() == 2
+        && request.auth.uid in incoming().participants
+        && incoming().participants[0] != incoming().participants[1]
+        && conversationId == incoming().participants[0] + '_' + incoming().participants[1]
+        && (!('lastMessage' in incoming()) || isStr(incoming().lastMessage, 200))
+        && existsAfter(/databases/$(database)/documents/users/$(incoming().participants[0])/friends/$(incoming().participants[1]))
+        && existsAfter(/databases/$(database)/documents/users/$(incoming().participants[1])/friends/$(incoming().participants[0]));
+
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participants
+        && incoming().participants == resource.data.participants
+        && changedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'lastSenderUid', 'updatedAt'])
+        && (!changedKeys().hasAny(['lastMessage']) || isStr(incoming().lastMessage, 200))
+        && (!changedKeys().hasAny(['lastSenderUid']) || incoming().lastSenderUid == request.auth.uid);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function validAttachment(a) {
+          return a is map
+            && a.keys().hasOnly(['name', 'size', 'contentType', 'url', 'publicId', 'resourceType', 'format'])
+            && isStr(a.url, 1000) && a.url.matches('^https://res\\.cloudinary\\.com/.+')
+            && (!('name' in a) || isStr(a.name, 300))
+            && (!('size' in a) || (a.size is number && a.size <= 25000000))
+            && (!('contentType' in a) || isStr(a.contentType, 120))
+            && (!('publicId' in a) || isStr(a.publicId, 300))
+            && (!('resourceType' in a) || isStr(a.resourceType, 20))
+            && (!('format' in a) || a.format == null || isStr(a.format, 20));
+        }
+        function validReply(r) {
+          return r is map && r.keys().hasOnly(['id', 'text', 'senderName'])
+            && isStr(r.id, 64) && (!('text' in r) || isStr(r.text, 4000)) && (!('senderName' in r) || isStr(r.senderName, 60));
+        }
+
+        allow read: if isParticipant();
+
+        allow create: if isParticipant()
+          && incoming().keys().hasOnly(['senderUid', 'senderName', 'senderAvatarUrl', 'text', 'type',
+                                        'attachment', 'createdAt', 'readBy', 'replyTo'])
+          && incoming().senderUid == request.auth.uid
+          && isStr(incoming().text, 4000)
+          && incoming().type in ['text', 'image', 'video', 'file']
+          && (incoming().type == 'text' ? incoming().text.size() > 0 : validAttachment(incoming().attachment))
+          && (!('senderName' in incoming()) || isStr(incoming().senderName, 60))
+          && (!('senderAvatarUrl' in incoming()) || isStr(incoming().senderAvatarUrl, 600))
+          && (!('replyTo' in incoming()) || validReply(incoming().replyTo))
+          && incoming().createdAt == request.time
+          && incoming().readBy == [request.auth.uid]
+          && stamped(request.auth.uid, 'dm');
+
+        // Sender: edit or delete-for-everyone.
+        allow update: if isParticipant()
+          && resource.data.senderUid == request.auth.uid
+          && changedKeys().hasOnly(['text', 'edited', 'editedAt', 'deleted', 'deletedAt', 'attachment', 'reactions'])
+          && isStr(incoming().text, 4000)
+          && (!changedKeys().hasAny(['attachment']) || incoming().attachment == null)
+          && (!changedKeys().hasAny(['reactions']) || (incoming().reactions is map && incoming().reactions.size() <= 50));
+
+        // Recipient: read receipts (can only add themselves).
+        allow update: if isParticipant()
+          && resource.data.senderUid != request.auth.uid
+          && changedKeys().hasOnly(['readBy', 'readAt'])
+          && incoming().readBy is list
+          && incoming().readBy.size() <= 2
+          && incoming().readBy.hasAll(resource.data.get('readBy', []))
+          && request.auth.uid in incoming().readBy;
+
+        // Anyone in the chat: emoji reactions.
+        allow update: if isParticipant()
+          && changedKeys().hasOnly(['reactions'])
+          && incoming().reactions is map
+          && incoming().reactions.size() <= 50;
+
+        allow delete: if false;
+      }
+
+      match /typing/{typingUid} {
+        function validTyping() {
+          return incoming().keys().hasOnly(['uid', 'displayName', 'updatedAt'])
+            && incoming().uid == request.auth.uid
+            && (!('displayName' in incoming()) || isStr(incoming().displayName, 60))
+            && incoming().updatedAt == request.time;
+        }
+        allow read: if isParticipant();
+        allow create: if isUser(typingUid) && isParticipant() && validTyping();
+        // At most one typing write per second per person.
+        allow update: if isUser(typingUid) && isParticipant() && validTyping()
+          && request.time > resource.data.updatedAt + duration.value(1, 's');
+        allow delete: if isUser(typingUid);
+      }
+    }
+
+    // ---------------- Posts (feed) ----------------
+    match /posts/{postId} {
+      function validPostBody(m, k) {
+        return (!k.hasAny(['text']) || (m.text is string && m.text.size() > 0 && m.text.size() <= 1000))
+          && (!k.hasAny(['media']) || (m.media is list && m.media.size() <= 4))
+          && (!k.hasAny(['coinTags']) || (m.coinTags is list && m.coinTags.size() <= 5))
+          && (!k.hasAny(['communityId']) || isStr(m.communityId, 64));
+      }
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && incoming().keys().hasOnly(['authorUid', 'authorName', 'authorUsername', 'authorAvatarUrl',
+                                      'text', 'media', 'coinTags', 'communityId', 'createdAt'])
+        && incoming().authorUid == request.auth.uid
+        && incoming().keys().hasAll(['text', 'createdAt'])
+        && validPostBody(incoming(), incoming().keys())
+        && (!('authorName' in incoming()) || isStr(incoming().authorName, 60))
+        && (!('authorUsername' in incoming()) || isStr(incoming().authorUsername, 20))
+        && (!('authorAvatarUrl' in incoming()) || isStr(incoming().authorAvatarUrl, 600))
+        && incoming().createdAt == request.time;
+      allow update: if isUser(resource.data.authorUid)
+        && changedKeys().hasOnly(['text', 'media', 'coinTags', 'edited', 'editedAt'])
+        && validPostBody(incoming(), changedKeys())
+        && (!changedKeys().hasAny(['editedAt']) || incoming().editedAt == request.time);
+      allow delete: if isUser(resource.data.authorUid) || isAdmin();
+    }
+
+    // ---------------- Communities (out11 + out12 roles/channels/permissions) ----------------
+    // communities/{slug}            settings, counters and the whole structure:
+    //                               roles, permRoles (perm -> [roleIds]), everyone (perms),
+    //                               categories, channels (with allow/deny overrides).
+    //                               Missing fields (pre-out12 communities) = the defaults below.
+    //   /members/{uid}              roles [ids] (+ legacy role owner|mod|member), nick, timeoutUntil, holder
+    //   /bans/{uid}                 Ban Members
+    //   /requests/{uid}             join requests (private communities), Kick/Approve Members
+    //   /slow/{channel_uid}         last post time per channel (slowmode, checked server-side)
+    //   /audit/{id}                 audit log, View Audit Log
+    //   /posts/{postId}             channel = channel id; every permission checked against that channel
+    //     /likes/{uid}              likeCount moves by exactly 1 with the like doc
+    //     /replies/{replyId}        replyCount moves by exactly 1 with the reply doc
+    match /communities/{communityId} {
+      // ----- defaults (keep in sync with src/communities/permissions.js) -----
+      function defaultEveryone() {
+        return ['viewChannels', 'createInvite', 'changeNickname', 'sendMessages', 'replyThreads',
+                'embedLinks', 'attachFiles', 'addReactions', 'readHistory'];
+      }
+      function defaultRoles() { return {'mod': {'name': 'Moderator', 'position': 1}}; }
+      function defaultPermRoles() {
+        return {'manageChannels': ['mod'], 'manageCommunity': ['mod'], 'viewAuditLog': ['mod'],
+                'manageNicknames': ['mod'], 'kickMembers': ['mod'], 'banMembers': ['mod'],
+                'timeoutMembers': ['mod'], 'manageMessages': ['mod'], 'pinMessages': ['mod'],
+                'bypassSlowmode': ['mod'], 'mentionEveryone': ['mod']};
+      }
+      function defaultChannels() {
+        return {'general': {'type': 'text', 'slowmode': 0, 'content': 'default', 'allow': {}, 'deny': {}},
+                'announcements': {'type': 'announcement', 'slowmode': 0, 'content': 'default',
+                                  'allow': {'sendMessages': ['mod']}, 'deny': {'sendMessages': ['everyone']}}};
+      }
+      function dangerousPerms() { return ['administrator', 'manageRoles', 'manageCommunity', 'banMembers', 'kickMembers']; }
+
+      // ----- permission engine (same order as Discord: @everyone -> roles -> member) -----
+      // Everything is computed once per request into a small map `x` (rules have a
+      // 1000-expression budget), then the cheap helpers below read from it.
+      function cdoc() { return get(communityPath(communityId)).data; }
+      function mdoc(uid) {
+        return exists(memberPath(communityId, uid)) ? get(memberPath(communityId, uid)).data : {};
+      }
+      function rolesOf(m) {
+        return m.get('role', 'member') == 'mod' && !('mod' in m.get('roles', []))
+          ? m.get('roles', []).concat(['mod']) : m.get('roles', []);
+      }
+      function defsOf(c) { return 'roles' in c ? c.roles : defaultRoles(); }
+      function permRolesOf(c) { return 'permRoles' in c ? c.permRoles : defaultPermRoles(); }
+      function chanOf(c, id) { return ('channels' in c ? c.channels : defaultChannels()).get(id, null); }
+      // Owner: ownerUid (older docs may use ownerId / createdBy), or a legacy member doc with role 'owner'
+      // (clients can never set role 'owner' on a member doc, so it can't be forged).
+      function ownerOf(c) { return c.get('ownerUid', c.get('ownerId', c.get('createdBy', ''))); }
+      function eng(c, m, uid) {
+        let roles = rolesOf(m);
+        let pr = permRolesOf(c);
+        let own = ownerOf(c) == uid || (m.size() > 0 && m.get('role', '') == 'owner');
+        return {'c': c, 'uid': uid, 'roles': roles, 'pr': pr, 'mem': m.size() > 0 || own, 'own': own,
+                'ev': 'everyone' in c ? c.everyone : defaultEveryone(),
+                'boss': own || (m.size() > 0 && roles.hasAny(pr.get('administrator', [])))};
+      }
+      function meX() { return eng(cdoc(), mdoc(request.auth.uid), request.auth.uid); }
+      function grantedX(x, p) {
+        return (x.mem || p in ['viewChannels', 'readHistory'])
+          && (p in x.ev || (x.mem && x.roles.hasAny(x.pr.get(p, []))));
+      }
+      // Community-wide permission (roles only). Owner + Administrator have everything.
+      function baseX(x, p) { return x.boss || (x.mem && grantedX(x, p)); }
+      function applyOverrides(ch, p, roles, uid, base) {
+        let al = ch.get('allow', {}).get(p, []);
+        let dn = ch.get('deny', {}).get(p, []);
+        return uid in al || (!(uid in dn)
+          && (roles.hasAny(al) || (!roles.hasAny(dn)
+          && ('everyone' in al || (!('everyone' in dn) && base)))));
+      }
+      // Permission in one channel (`ch` from chanOf, not null). Owner / Administrator bypass overrides.
+      function chanX(x, ch, p) { return x.boss || applyOverrides(ch, p, x.roles, x.uid, grantedX(x, p)); }
+      // You can't do anything in a channel you can't see.
+      function chanIdX(x, chId, p) {
+        let ch = chanOf(x.c, chId);
+        return ch != null && chanX(x, ch, 'viewChannels') && chanX(x, ch, p);
+      }
+      // Role hierarchy: highest role position (members hold at most 10 roles).
+      function mx(a, b) { return a > b ? a : b; }
+      function rp(d, l, i) { return l.size() > i && l[i] in d ? d[l[i]].get('position', 0) : 0; }
+      function top4(d, l) { return mx(mx(rp(d, l, 0), rp(d, l, 1)), mx(rp(d, l, 2), rp(d, l, 3))); }
+      function topPos(d, l) {
+        return l.size() <= 4 ? top4(d, l)
+          : mx(top4(d, l), mx(mx(mx(rp(d, l, 4), rp(d, l, 5)), mx(rp(d, l, 6), rp(d, l, 7))), mx(rp(d, l, 8), rp(d, l, 9))));
+      }
+      function topX(x) { return topPos(defsOf(x.c), x.roles); }
+      // Actor can act on target: never the owner or yourself; owner beats everyone;
+      // otherwise the actor's highest role must be strictly higher.
+      function outranksX(x, tm, tuid) {
+        return x.uid != tuid && ownerOf(x.c) != tuid && tm.get('role', '') != 'owner'
+          && (x.own || topX(x) > topPos(defsOf(x.c), rolesOf(tm)));
+      }
+      function notTimedOut(m) { return m.get('timeoutUntil', null) == null || m.timeoutUntil < request.time; }
+      function ageOk(uid) {
+        let p = /databases/$(database)/documents/users/$(uid)/preferences/ageGate;
+        return exists(p) && get(p).data.get('adult', false) == true;
+      }
+      function canSeeChannel(chId) {
+        let x = meX();
+        let ch = chanOf(x.c, chId);
+        return ch != null && chanX(x, ch, 'viewChannels')
+          && (ch.get('content', 'default') != 'nsfw' || ageOk(x.uid));
+      }
+      function isManagerX(x) {
+        return x.boss || (x.mem && x.roles.hasAny(
+          x.pr.get('manageChannels', []).concat(x.pr.get('manageRoles', [])).concat(x.pr.get('manageCommunity', []))
+            .concat(x.pr.get('kickMembers', [])).concat(x.pr.get('banMembers', [])).concat(x.pr.get('timeoutMembers', []))
+            .concat(x.pr.get('manageMessages', [])).concat(x.pr.get('manageNicknames', []))));
+      }
+
+      // ----- community doc -----
+      function settingsKeys() {
+        return ['name', 'nameLower', 'description', 'iconUrl', 'bannerUrl', 'visibility',
+                'tokenMint', 'tokenSymbol', 'tokenName', 'holderMinAmount', 'tags', 'updatedAt'];
+      }
+      function structureKeys() { return ['channels', 'categories', 'roles', 'permRoles', 'everyone']; }
+      function validSettings(m) {
+        return m.name is string && m.name.size() >= 3 && m.name.size() <= 40
+          && isStr(m.nameLower, 40)
+          && isStr(m.description, 300)
+          && isHttpsOrEmpty(m.iconUrl, 600)
+          && isHttpsOrEmpty(m.bannerUrl, 600)
+          && m.visibility in ['public', 'private']
+          && m.tokenMint is string && (m.tokenMint == '' || m.tokenMint.matches('^[1-9A-HJ-NP-Za-km-z]{32,44}$'))
+          && isStr(m.tokenSymbol, 16)
+          && isStr(m.tokenName, 40)
+          && m.holderMinAmount is number && m.holderMinAmount >= 0
+          && m.tags is list && m.tags.size() <= 5;
+      }
+      function validStructure(d) {
+        return d.get('channels', {}) is map && d.get('channels', {}).size() <= 50
+          && d.get('categories', {}) is map && d.get('categories', {}).size() <= 20
+          && d.get('roles', {}) is map && d.get('roles', {}).size() <= 25
+          && d.get('permRoles', {}) is map && d.get('permRoles', {}).size() <= 30
+          && d.get('everyone', []) is list && d.get('everyone', []).size() <= 30;
+      }
+      // Non-owner / non-Administrator role managers can't touch the dangerous permissions
+      // and can't raise their own rank (role positions).
+      function rolesChangeOk(x) {
+        let oldPR = permRolesOf(resource.data);
+        let newPR = permRolesOf(incoming());
+        let oldE = ('everyone' in resource.data ? resource.data.everyone : defaultEveryone()).toSet();
+        let newE = ('everyone' in incoming() ? incoming().everyone : defaultEveryone()).toSet();
+        return x.boss || (
+          !newPR.diff(oldPR).affectedKeys().hasAny(dangerousPerms())
+          && !newE.difference(oldE).hasAny(dangerousPerms())
+          && !oldE.difference(newE).hasAny(dangerousPerms())
+          && topPos(defsOf(incoming()), x.roles) <= topX(x));
+      }
+      function structureChangeOk(x) {
+        return (!changedKeys().hasAny(['channels', 'categories']) || baseX(x, 'manageChannels'))
+          && (!changedKeys().hasAny(['roles', 'permRoles', 'everyone']) || (baseX(x, 'manageRoles') && rolesChangeOk(x)));
+      }
+      function memberCountMove(m) {
+        return m.lastMemberUid is string && (
+          (m.memberCount == resource.data.memberCount + 1
+            && !exists(memberPath(communityId, m.lastMemberUid))
+            && existsAfter(memberPath(communityId, m.lastMemberUid)))
+          || (m.memberCount == resource.data.memberCount - 1
+            && exists(memberPath(communityId, m.lastMemberUid))
+            && !existsAfter(memberPath(communityId, m.lastMemberUid))));
+      }
+
+      // Community cards (and their channel/role list) are readable by any signed-in user.
+      // A private community's posts and members are members-only; private channels'
+      // posts are hidden by the channel permissions below.
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && communityId.matches('^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$')
+        && !(communityId in ['new', 'create', 'admin', 'trenchtalk', 'official', 'support', 'settings', 'explore', 'mod', 'mods'])
+        && incoming().keys().hasOnly(settingsKeys().concat(structureKeys()).concat(['slug', 'ownerUid', 'memberCount', 'postCount', 'createdAt', 'lastActivityAt']))
+        && incoming().keys().hasAll(settingsKeys().concat(['slug', 'ownerUid', 'memberCount', 'createdAt', 'lastActivityAt']))
+        && incoming().slug == communityId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().memberCount == 1
+        && (!('postCount' in incoming()) || incoming().postCount == 0)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastActivityAt == request.time
+        && validSettings(incoming())
+        && validStructure(incoming())
+        // The creator's owner membership is written in the same batch.
+        && getAfter(memberPath(communityId, request.auth.uid)).data.role == 'owner';
+
+      // Manage Community: profile settings (never ownerUid, counts or slug).
+      allow update: if signedIn()
+        && changedKeys().hasOnly(settingsKeys())
+        && validSettings(incoming())
+        && incoming().updatedAt == request.time
+        && baseX(eng(resource.data, mdoc(request.auth.uid), request.auth.uid), 'manageCommunity');
+
+      // Manage Channels (channels + categories) / Manage Roles (roles, permRoles, @everyone).
+      allow update: if signedIn()
+        && changedKeys().hasOnly(structureKeys().concat(['updatedAt']))
+        && incoming().updatedAt == request.time
+        && validStructure(incoming())
+        && structureChangeOk(eng(resource.data, mdoc(request.auth.uid), request.auth.uid));
+
+      // Join / leave / kick / approve: memberCount moves by exactly one, together
+      // with the member doc named in lastMemberUid.
+      allow update: if signedIn()
+        && changedKeys().hasOnly(['memberCount', 'lastMemberUid'])
+        && memberCountMove(incoming());
+
+      // Members bump "last activity" when they post (drives Trending).
+      allow update: if isMemberOf(communityId)
+        && changedKeys().hasOnly(['lastActivityAt'])
+        && incoming().lastActivityAt == request.time;
+
+      allow delete: if isUser(ownerOf(resource.data));
+
+      // ----- Members -----
+      match /members/{memberUid} {
+        function validNewMember(role) {
+          return incoming().keys().hasOnly(['uid', 'role', 'joinedAt', 'holder'])
+            && incoming().uid == memberUid
+            && incoming().role == role
+            && incoming().joinedAt == request.time
+            && incoming().holder == false;
+        }
+        function countAfter() { return getAfter(communityPath(communityId)).data.memberCount; }
+        function countBefore() { return get(communityPath(communityId)).data.memberCount; }
+        function nickOk(x) {
+          return isUser(memberUid) ? baseX(x, 'changeNickname')
+            : (baseX(x, 'manageNicknames') && outranksX(x, resource.data, memberUid));
+        }
+        function modOk(x, p) { return baseX(x, p) && outranksX(x, resource.data, memberUid); }
+        function dangerousRoleIdsX(x) {
+          return x.pr.get('administrator', []).concat(x.pr.get('manageRoles', [])).concat(x.pr.get('manageCommunity', []))
+            .concat(x.pr.get('banMembers', [])).concat(x.pr.get('kickMembers', []));
+        }
+        // Exactly one role added or removed per write.
+        function assignOk(x, oldM, newM) {
+          let added = rolesOf(newM).removeAll(rolesOf(oldM));
+          let removed = rolesOf(oldM).removeAll(rolesOf(newM));
+          let r = added.size() == 1 ? added[0] : removed[0];
+          let d = defsOf(x.c);
+          return added.size() + removed.size() == 1
+            && (removed.size() == 1 || r in d)
+            && baseX(x, 'manageRoles')
+            && ownerOf(x.c) != memberUid && resource.data.get('role', '') != 'owner'
+            && (x.own || (
+              (r in d ? d[r].get('position', 0) : 0) < topX(x)
+              && (x.uid == memberUid || topPos(d, rolesOf(oldM)) < topX(x))
+              && (x.boss || !(r in dangerousRoleIdsX(x)))));
+        }
+
+        allow read: if isUser(memberUid) || canReadCommunity(communityId);
+
+        // Owner membership, only while creating the community in the same batch.
+        allow create: if isUser(memberUid) && validNewMember('owner')
+          && !exists(communityPath(communityId))
+          && getAfter(communityPath(communityId)).data.ownerUid == request.auth.uid;
+
+        // Join a public community (not if banned). Always a plain member with no roles.
+        allow create: if isUser(memberUid) && validNewMember('member')
+          && !exists(banPath(communityId, memberUid))
+          && get(communityPath(communityId)).data.visibility == 'public'
+          && countAfter() == countBefore() + 1;
+
+        // Kick/Approve Members: approve a join request (private communities).
+        allow create: if !isUser(memberUid) && validNewMember('member')
+          && baseX(meX(), 'kickMembers')
+          && exists(/databases/$(database)/documents/communities/$(communityId)/requests/$(memberUid))
+          && !exists(banPath(communityId, memberUid))
+          && countAfter() == countBefore() + 1;
+
+        // Manage Roles: add or remove one role (below your highest role; dangerous roles
+        // only by the owner / Administrators). Old "mod" members are converted on the way.
+        allow update: if signedIn()
+          && changedKeys().hasOnly(['roles', 'role'])
+          && incoming().get('roles', []) is list && incoming().get('roles', []).size() <= 10
+          && (incoming().get('role', 'member') == resource.data.get('role', 'member')
+              || (resource.data.get('role', 'member') == 'mod' && incoming().role == 'member'))
+          && assignOk(meX(), resource.data, incoming());
+
+        // Members set their own Holder flag (verified client-side from their wallet; see README).
+        allow update: if isUser(memberUid)
+          && changedKeys().hasOnly(['holder', 'holderCheckedAt'])
+          && incoming().holder is bool
+          && incoming().holderCheckedAt == request.time;
+
+        // Change Nickname (own) / Manage Nicknames (members below you).
+        allow update: if signedIn()
+          && changedKeys().hasOnly(['nick'])
+          && isStr(incoming().nick, 32)
+          && nickOk(meX());
+
+        // Time Out Members: up to 28 days, members below you only. null clears it.
+        allow update: if signedIn() && !isUser(memberUid)
+          && changedKeys().hasOnly(['timeoutUntil', 'timeoutBy'])
+          && incoming().timeoutBy == request.auth.uid
+          && (incoming().timeoutUntil == null
+              || (incoming().timeoutUntil is timestamp
+                  && incoming().timeoutUntil <= request.time + duration.value(28, 'd')))
+          && modOk(meX(), 'timeoutMembers');
+
+        // Leave (the owner can't leave their own community).
+        allow delete: if isUser(memberUid) && resource.data.role != 'owner'
+          && ownerOf(cdoc()) != memberUid
+          && countAfter() == countBefore() - 1;
+
+        // Kick Members: members below you only.
+        allow delete: if signedIn() && !isUser(memberUid)
+          && modOk(meX(), 'kickMembers')
+          && countAfter() == countBefore() - 1;
+      }
+
+      // ----- Bans (Ban Members) -----
+      match /bans/{bannedUid} {
+        function banOk(x) {
+          return baseX(x, 'banMembers') && ownerOf(x.c) != bannedUid
+            && outranksX(x, mdoc(bannedUid), bannedUid);
+        }
+        allow read: if isUser(bannedUid) || baseX(meX(), 'banMembers');
+        allow create: if signedIn() && !isUser(bannedUid)
+          && incoming().keys().hasOnly(['uid', 'bannedBy', 'reason', 'createdAt'])
+          && incoming().uid == bannedUid
+          && incoming().bannedBy == request.auth.uid
+          && (!('reason' in incoming()) || isStr(incoming().reason, 200))
+          && incoming().createdAt == request.time
+          && banOk(meX());
+        allow update: if false;
+        allow delete: if baseX(meX(), 'banMembers');
+      }
+
+      // ----- Join requests (private communities) -----
+      match /requests/{requestUid} {
+        allow read: if isUser(requestUid) || baseX(meX(), 'kickMembers');
+        allow create: if isUser(requestUid)
+          && get(communityPath(communityId)).data.visibility == 'private'
+          && !exists(memberPath(communityId, requestUid))
+          && !exists(banPath(communityId, requestUid))
+          && incoming().keys().hasOnly(['uid', 'note', 'createdAt'])
+          && incoming().uid == requestUid
+          && (!('note' in incoming()) || isStr(incoming().note, 140))
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isUser(requestUid) || baseX(meX(), 'kickMembers');
+      }
+
+      // ----- Slowmode clock: one doc per channel+member, only ever set to "now" -----
+      match /slow/{slowId} {
+        allow read: if signedIn() && slowId.matches('^[A-Za-z0-9-]{1,40}_' + request.auth.uid + '$');
+        allow create, update: if isMemberOf(communityId)
+          && slowId.matches('^[A-Za-z0-9-]{1,40}_' + request.auth.uid + '$')
+          && incoming().keys().hasOnly(['at'])
+          && incoming().at == request.time;
+        allow delete: if false;
+      }
+
+      // ----- Audit log (View Audit Log). Written by managers alongside their changes. -----
+      match /audit/{entryId} {
+        allow read: if signedIn() && baseX(meX(), 'viewAuditLog');
+        allow create: if isMemberOf(communityId)
+          && incoming().keys().hasOnly(['actorUid', 'action', 'targetType', 'targetId', 'detail', 'createdAt'])
+          && incoming().actorUid == request.auth.uid
+          && isStr(incoming().action, 40)
+          && isStr(incoming().targetType, 20)
+          && isStr(incoming().targetId, 128)
+          && isStr(incoming().detail, 300)
+          && incoming().createdAt == request.time
+          && isManagerX(meX());
+        allow update, delete: if false;
+      }
+
+      // ----- Posts -----
+      match /posts/{postId} {
+        function postPath() { return /databases/$(database)/documents/communities/$(communityId)/posts/$(postId); }
+        function isCloudinary(u) { return u is string && u.size() <= 600 && u.matches('^https://res\\.cloudinary\\.com/[^\\s<>"]+$'); }
+        function validImages(l) {
+          return l is list && l.size() <= 4
+            && (l.size() < 1 || isCloudinary(l[0]))
+            && (l.size() < 2 || isCloudinary(l[1]))
+            && (l.size() < 3 || isCloudinary(l[2]))
+            && (l.size() < 4 || isCloudinary(l[3]));
+        }
+        function likePath(uid) { return /databases/$(database)/documents/communities/$(communityId)/posts/$(postId)/likes/$(uid); }
+        function replyPath(id) { return /databases/$(database)/documents/communities/$(communityId)/posts/$(postId)/replies/$(id); }
+        function slowPath(chId, uid) { return /databases/$(database)/documents/communities/$(communityId)/slow/$(chId + '_' + uid); }
+        function slowOk(x, ch, chId, seconds) {
+          return seconds == 0 || chanX(x, ch, 'bypassSlowmode')
+            || (getAfter(slowPath(chId, x.uid)).data.at == request.time
+                && (!exists(slowPath(chId, x.uid))
+                    || get(slowPath(chId, x.uid)).data.at + duration.value(seconds, 's') <= request.time));
+        }
+        function postAllowed(p) {
+          let x = meX();
+          let ch = chanOf(x.c, p.channel);
+          return ch != null && ch.get('type', 'text') in ['text', 'announcement', 'forum']
+            && notTimedOut(mdoc(x.uid))
+            && chanX(x, ch, 'viewChannels')
+            && chanX(x, ch, 'sendMessages')
+            && (p.imageUrls.size() == 0 || chanX(x, ch, 'attachFiles'))
+            && (p.coinMint == '' || chanX(x, ch, 'embedLinks'))
+            && (ch.get('type', 'text') != 'forum' || p.get('title', '').size() > 0)
+            && (ch.get('content', 'default') != 'nsfw' || ageOk(x.uid))
+            && slowOk(x, ch, p.channel, ch.get('slowmode', 0))
+            && stamped(x.uid, 'cpost');
+        }
+        // out13 chat: quoted reply snapshot on a channel message.
+        function validReplyTo(r) {
+          return r is map && r.keys().hasOnly(['id', 'authorUid', 'text'])
+            && isStr(r.id, 40) && isStr(r.authorUid, 128) && isStr(r.text, 140);
+        }
+        function canInPostChannel(p) { return chanIdX(meX(), get(postPath()).data.channel, p); }
+
+        allow read: if canReadCommunity(communityId) && canSeeChannel(resource.data.channel);
+
+        allow create: if isMemberOf(communityId)
+          && incoming().keys().hasOnly(['authorUid', 'channel', 'title', 'text', 'imageUrls', 'coinMint', 'likeCount', 'replyCount', 'pinned', 'createdAt', 'replyTo'])
+          && incoming().keys().hasAll(['authorUid', 'channel', 'text', 'imageUrls', 'coinMint', 'likeCount', 'replyCount', 'pinned', 'createdAt'])
+          && incoming().authorUid == request.auth.uid
+          && incoming().channel is string && incoming().channel.matches('^[A-Za-z0-9-]{1,40}$')
+          && (!('title' in incoming()) || isStr(incoming().title, 100))
+          && (!('replyTo' in incoming()) || validReplyTo(incoming().replyTo))
+          && isStr(incoming().text, 2000)
+          && validImages(incoming().imageUrls)
+          && (incoming().text.size() > 0 || incoming().imageUrls.size() > 0)
+          && incoming().coinMint is string
+          && (incoming().coinMint == '' || incoming().coinMint.matches('^[1-9A-HJ-NP-Za-km-z]{32,44}$'))
+          && incoming().likeCount == 0 && incoming().replyCount == 0 && incoming().pinned == false
+          && incoming().createdAt == request.time
+          && postAllowed(incoming());
+
+        // Pin Messages (in that channel).
+        allow update: if signedIn()
+          && changedKeys().hasOnly(['pinned', 'pinnedAt', 'pinnedBy'])
+          && incoming().pinned is bool
+          && (incoming().pinned == false || (incoming().pinnedAt == request.time && incoming().pinnedBy == request.auth.uid))
+          && chanIdX(meX(), resource.data.channel, 'pinMessages');
+
+        // Like counter: exactly ±1, tied to your own like doc in the same batch.
+        allow update: if signedIn()
+          && changedKeys().hasOnly(['likeCount'])
+          && ((incoming().likeCount == resource.data.likeCount + 1
+                && !exists(likePath(request.auth.uid)) && existsAfter(likePath(request.auth.uid)))
+              || (incoming().likeCount == resource.data.likeCount - 1
+                && exists(likePath(request.auth.uid)) && !existsAfter(likePath(request.auth.uid))));
+
+        // Reply counter: exactly ±1, tied to the reply doc named in lastReplyId.
+        allow update: if signedIn()
+          && changedKeys().hasOnly(['replyCount', 'lastReplyId', 'lastReplyAt'])
+          && incoming().lastReplyId is string
+          && ((incoming().replyCount == resource.data.replyCount + 1
+                && !exists(replyPath(incoming().lastReplyId)) && existsAfter(replyPath(incoming().lastReplyId))
+                && incoming().lastReplyAt == request.time)
+              || (incoming().replyCount == resource.data.replyCount - 1
+                && exists(replyPath(incoming().lastReplyId)) && !existsAfter(replyPath(incoming().lastReplyId))));
+
+        // Author, or Manage Messages in that channel.
+        allow delete: if isUser(resource.data.authorUid)
+          || chanIdX(meX(), resource.data.channel, 'manageMessages');
+
+        match /likes/{likeUid} {
+          allow read: if canReadCommunity(communityId) && canSeeChannel(get(postPath()).data.channel);
+          allow create: if isUser(likeUid) && isMemberOf(communityId)
+            && incoming().keys().hasOnly(['uid', 'createdAt'])
+            && incoming().uid == likeUid
+            && incoming().createdAt == request.time
+            && notTimedOut(mdoc(request.auth.uid))
+            && canInPostChannel('addReactions')
+            && getAfter(postPath()).data.likeCount == get(postPath()).data.likeCount + 1;
+          allow update: if false;
+          allow delete: if isUser(likeUid)
+            && getAfter(postPath()).data.likeCount == get(postPath()).data.likeCount - 1;
+        }
+
+        match /replies/{replyId} {
+          allow read: if canReadCommunity(communityId) && canSeeChannel(get(postPath()).data.channel);
+          allow create: if isMemberOf(communityId)
+            && incoming().keys().hasOnly(['authorUid', 'text', 'createdAt'])
+            && incoming().authorUid == request.auth.uid
+            && incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 1000
+            && incoming().createdAt == request.time
+            && notTimedOut(mdoc(request.auth.uid))
+            && canInPostChannel('replyThreads')
+            && getAfter(postPath()).data.replyCount == get(postPath()).data.replyCount + 1
+            && getAfter(postPath()).data.lastReplyId == replyId;
+          allow update: if false;
+          allow delete: if (isUser(resource.data.authorUid) || canInPostChannel('manageMessages'))
+            && getAfter(postPath()).data.replyCount == get(postPath()).data.replyCount - 1;
+        }
+      }
+    }
+
+    // ---------------- Token metadata cache ----------------
+    // Unchanged from the live (pre-out10) rules: public read, signed-in writes keyed by mint.
+    // (out10 tightens this to server-only writes.)
+    match /solanaTokens/{mint} {
+      allow read: if true;
+      allow write: if signedIn() && request.resource.data.mint == mint;
+    }
+  }
+}

@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// TrenchTalk — Firebase Storage rules (out10).
+// The app uploads media to Cloudinary, not Firebase Storage, so Storage is locked shut.
+// Paste into Firebase console → Storage → Rules → Publish (only if Storage is enabled).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

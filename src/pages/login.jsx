@@ -80,6 +80,33 @@ function messageFor(error) {
 }
 const CREDENTIAL_ERRORS = ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email", "auth/user-disabled", "auth/invalid-login-credentials"];
 
+
+// Decorative featured community on the login hero. Change this object to spotlight a different one.
+// Member counts are omitted: community docs aren't readable while signed out, and we never invent numbers.
+const FEATURED_COMMUNITY = {
+  name: "TrenchTalk",
+  handle: "c/trenchtalkhq",
+  line: "Official updates and news"
+};
+
+function FeaturedCard({ compact = false, className = "" }) {
+  const { name, handle, line } = FEATURED_COMMUNITY;
+  const focusForm = () => { try { document.getElementById("email")?.focus(); } catch { /* ignore */ } };
+  return (
+    <button type="button" className={`tt-lg-feat ${compact ? "is-compact" : ""} ${className}`} onClick={focusForm} aria-label={`Featured community: ${name}`}>
+      <em>Featured community</em>
+      <div className="tt-lg-feat-row">
+        <span className="tt-lg-feat-av" aria-hidden="true"><TTIcon size={compact ? 22 : 36} /></span>
+        <span className="tt-lg-feat-meta">
+          <strong>{name}</strong>
+          <span>{handle}</span>
+        </span>
+      </div>
+      {!compact && <p>{line}</p>}
+    </button>
+  );
+}
+
 export default function Login() {
   const [mode, setMode] = useState("login");
   const [showPassword, setShowPassword] = useState(false);
@@ -398,7 +425,6 @@ export default function Login() {
     }
   }
 
-  const heroWords = [["Where", ""], ["the", ""], ["trenches", "lime"], ["talk.", ""]];
   const stripItems = [
     ["M", "moonboi_7", "wait what 👀", "#b9e24a"], ["", "", "$APE  +312%", "hot"], ["D", "degen88", "this one is moving 🔥", "#8fd3ff"],
     ["A", "ape_anon", "dev?", "#ffc46b"], ["", "", "CA 7xKp…9fQz", "hot"], ["G", "gm_trench", "gm trenches ☀️", "#e4a2ff"]
@@ -495,6 +521,18 @@ export default function Login() {
         .tt-lg-coin footer { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; font-weight: 700; color: var(--muted); }
         .tt-lg-coin footer i { font-style: normal; padding: 4px 9px; border-radius: 99px; background: rgba(255, 255, 255, .07); font-size: 11.5px; }
 
+
+        .tt-lg-feat { display: block; width: 252px; padding: 14px 16px 15px; border: 0; text-align: left; cursor: default; pointer-events: auto; border-radius: 24px; background: linear-gradient(160deg, rgba(38, 46, 34, .94), rgba(22, 28, 20, .94)); box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .06); color: inherit; font: inherit; }
+        .tt-lg-feat em { display: block; margin: 0 0 10px; font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--lime); }
+        .tt-lg-feat-row { display: flex; align-items: center; gap: 11px; }
+        .tt-lg-feat-av { flex: none; width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; background: #0a1200; box-shadow: inset 0 0 0 1px rgba(212, 251, 12, .35); }
+        .tt-lg-feat-av .tt-mark { width: 28px; height: 28px; }
+        .tt-lg-feat-meta { min-width: 0; }
+        .tt-lg-feat strong { display: block; font-size: 16px; font-weight: 800; color: #fff; letter-spacing: -.01em; }
+        .tt-lg-feat-meta > span { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+        .tt-lg-feat p { margin: 10px 0 0; font-size: 13.5px; font-weight: 500; line-height: 1.4; color: var(--faint); }
+        .tt-lg-feat-phone { display: none; }
+
         /* copy */
         .tt-lg-copy { position: relative; max-width: 640px; }
         .tt-lg-h1 { margin: 0; text-wrap: balance; font-size: clamp(46px, 5.7vw, 92px); font-weight: 800; line-height: .98; letter-spacing: -.045em; }
@@ -579,6 +617,11 @@ export default function Login() {
           .tt-lg-hero { position: relative; height: auto; display: block; padding: 0 22px 46px; overflow: hidden; }
           .tt-lg-vig { display: none; }
           .tt-lg-scene, .tt-lg-orb.is-b, .tt-lg-trust, .tt-lg-sub { display: none; }
+          .tt-lg-feat-phone { display: block; margin-top: 18px; max-width: 320px; }
+          .tt-lg-feat.is-compact { width: 100%; padding: 12px 14px; }
+          .tt-lg-feat.is-compact em { margin-bottom: 8px; }
+          .tt-lg-feat.is-compact .tt-lg-feat-av { width: 32px; height: 32px; border-radius: 10px; }
+          .tt-lg-feat.is-compact .tt-lg-feat-av .tt-mark { width: 22px; height: 22px; }
           .tt-lg-orb { left: -30%; top: -30%; width: 120%; }
           .tt-lg-strip { display: block; position: relative; margin: 0 -22px; padding: 18px 0 6px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
           .tt-lg-track { display: flex; gap: 12px; width: max-content; animation: tt-lg-marq 34s linear infinite; }
@@ -597,7 +640,7 @@ export default function Login() {
           .tt-lg-title { margin-top: 24px; font-size: 30px; }
           .tt-lg-form { margin-top: 20px; }
           /* keyboard open: give the form the room and keep the focused field visible */
-          .tt-lg.is-kb .tt-lg-strip, .tt-lg.is-kb .tt-lg-copy { display: none; }
+          .tt-lg.is-kb .tt-lg-strip, .tt-lg.is-kb .tt-lg-copy, .tt-lg.is-kb .tt-lg-feat-phone { display: none; }
           .tt-lg.is-kb .tt-lg-hero { padding-bottom: 34px; }
           .tt-lg.is-kb .tt-lg-top { margin-top: 14px; }
           .tt-lg.is-kb .tt-lg-panel { min-height: 0; padding-bottom: 44vh; }
@@ -648,6 +691,7 @@ export default function Login() {
               </div>
             </div></div>
             <div className="tt-lg-in" style={{ left: "52%", top: "51%", "--d": "1.2s" }}><div className="tt-lg-float" style={{ "--dur": "7s", "--dy": "-10px", "--dx": "8px", "--dl": "-2s" }}><div className="tt-lg-react">🔥 24 &nbsp;🚀 9 &nbsp;💎 5</div></div></div>
+            <div className="tt-lg-in" style={{ left: "7%", top: "62%", "--d": ".5s" }}><div className="tt-lg-float" style={{ "--dur": "11s", "--dy": "-14px", "--dx": "8px", "--r0": "-1deg", "--r1": ".6deg" }}><FeaturedCard /></div></div>
           </div>
         </div>
 
@@ -669,16 +713,8 @@ export default function Login() {
           <span className="tt-lg-beta">BETA</span>
         </div>
 
-        <div className="tt-lg-copy">
-          <h1 className="tt-lg-h1" aria-label="Where the trenches talk.">
-            {heroWords.map(([word, tone], index) => (
-              <React.Fragment key={word}><span className={`tt-lg-word ${tone}`} style={{ "--d": `${0.18 + index * 0.09}s` }} aria-hidden="true">{word}</span>{index < heroWords.length - 1 ? " " : ""}</React.Fragment>
-            ))}
-          </h1>
-          <p className="tt-lg-sub tt-lg-rise" style={{ "--d": ".6s" }}>Live rooms for every coin. Find your people before you ape.</p>
-          <p className="tt-lg-trust tt-lg-rise" style={{ "--d": ".72s" }}>
-            <span>Non-custodial wallet</span><span>Free to join</span><span>18+</span>
-          </p>
+        <div className="tt-lg-feat-phone tt-lg-rise" style={{ "--d": ".3s" }}>
+          <FeaturedCard compact />
         </div>
       </section>
 
