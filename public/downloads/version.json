@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "updated": "2026-12-07T17:52:10Z",
+  "updated": "2026-12-07T18:15:28Z",
   "android": {
-    "version": "1.1.0",
-    "code": 3,
-    "file": "TrenchTalk-1.1.0.apk",
-    "url": "https://www.trenchtalk.live/downloads/TrenchTalk-1.1.0.apk",
-    "bytes": 1514671,
-    "sha256": "d83582bc13e854c3417715b3193d19aa75e592decea74882207290b00ddd1f1d",
+    "version": "1.1.1",
+    "code": 4,
+    "file": "TrenchTalk-1.1.1.apk",
+    "url": "https://www.trenchtalk.live/downloads/TrenchTalk-1.1.1.apk",
+    "bytes": 1517479,
+    "sha256": "d407e11c09a02fb527ba09b5830c6c72777d76d8dbd59f887e358e2c22e16dc6",
     "minOs": "Android 8.0 or newer",
-    "notes": "Native notifications, custom title bar, one-tap / automatic updates."
+    "notes": "Push notifications on Android, plus native notifications, custom title bar and one-tap updates."
   },
   "windows": {
-    "version": "1.1.0",
-    "file": "TrenchTalk-Setup-1.1.0.exe",
-    "url": "https://www.trenchtalk.live/downloads/TrenchTalk-Setup-1.1.0.exe",
-    "bytes": 2498120,
-    "sha256": "5cf740c58a528ac3b9c2423f60f24984526dc7cc940af43e1ab713222be3a263",
+    "version": "1.1.1",
+    "file": "TrenchTalk-Setup-1.1.1.exe",
+    "url": "https://www.trenchtalk.live/downloads/TrenchTalk-Setup-1.1.1.exe",
+    "bytes": 2499898,
+    "sha256": "cf6547944f5fcbd1d24996051b201e0edf10c296eda5647d1a3625fa6bd570fc",
     "minOs": "Windows 10 or 11 (64-bit)",
-    "notes": "Native notifications, custom title bar, one-tap / automatic updates."
+    "notes": "Fixes the double Windows title bar, keeps Create and your profile visible, and tightens the sidebar."
   }
 }

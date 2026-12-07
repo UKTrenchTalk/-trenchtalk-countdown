@@ -2221,8 +2221,6 @@ useEffect(() => {
           ))}
         </nav>
 
-        <div className="tt-sidebar-spacer" aria-hidden="true" />
-
         <div className="tt-profile-area" data-tour="profile">
           <RailProfile
             profile={profile}

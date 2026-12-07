@@ -191,7 +191,7 @@ button:disabled { cursor: not-allowed; }
 .tt-dashboard :is(input, textarea, select):focus-visible { outline: none; }
 .tt-icon { display: block; flex: 0 0 auto; }
 
-.tt-loading { min-height: 100vh; min-height: 100dvh; background: #000; }
+.tt-loading { min-height: 100%; height: 100%; background: #000; }
 
 /* Avatars (keeps the earlier "fit the circle" fix) */
 .tt-avatar {
@@ -223,11 +223,12 @@ button:disabled { cursor: not-allowed; }
 
 /* ---------- 3. APP SHELL ---------- */
 .tt-dashboard {
-  /* Fill the #root shell (height: 100%) instead of 100vh. 100vh in a short
-     desktop/WebView window can be taller than the visible area, which is why
-     the under-800px compact rule still left Create and the profile card clipped. */
-  min-height: 100%;
+  /* Exactly fill the app shell (the area under the custom title bar). Never
+     use 100vh here: with a title bar, or when WebView2's vh includes OS chrome,
+     100vh is taller than the visible area and clips Create / the right rail. */
   height: 100%;
+  min-height: 0;
+  max-height: 100%;
   display: grid;
   grid-template-columns: var(--tt-sidebar-w) minmax(0, 1fr);
   background: var(--tt-bg);
@@ -288,9 +289,11 @@ button:disabled { cursor: not-allowed; }
   box-shadow: 0 0 0 2.5px var(--tt-sidebar);
 }
 
-/* Create: directly under the nav (X-style). */
-.tt-dashboard .tt-create-wrap { position: relative; margin-top: 8px; flex: 0 0 auto; }
-.tt-dashboard .tt-profile-area, .tt-dashboard .tt-brand { flex: 0 0 auto; min-height: 0; }
+/* Profile card + Create sit directly under the nav. Leftover space is below Create
+   (no flex spacer — that left a large empty gap and pushed Create off short windows). */
+.tt-dashboard .tt-profile-area, .tt-dashboard .tt-brand, .tt-dashboard .tt-create-wrap { flex: 0 0 auto; min-height: 0; }
+.tt-dashboard .tt-profile-area { margin-top: 20px; padding-top: 0; border-top: 0; }
+.tt-dashboard .tt-create-wrap { position: relative; margin-top: 12px; }
 .tt-dashboard .tt-post-button {
   width: 100%; min-height: 50px;
   display: flex; align-items: center; justify-content: center; gap: 9px;
@@ -304,7 +307,7 @@ button:disabled { cursor: not-allowed; }
 .tt-dashboard .tt-post-button:hover { filter: brightness(1.05); transform: translateY(-1px); }
 .tt-dashboard .tt-post-button:active { transform: translateY(0) scale(.98); }
 .tt-create-menu {
-  position: absolute; left: 0; right: -40px; bottom: calc(100% + 8px); top: auto;
+  position: absolute; left: 0; right: -40px; top: calc(100% + 8px); bottom: auto;
   min-width: 250px; padding: 6px; z-index: 50;
   border: 1px solid var(--tt-border); border-radius: var(--tt-radius);
   background: var(--tt-surface); color: var(--tt-text);
@@ -322,10 +325,10 @@ button:disabled { cursor: not-allowed; }
 .tt-create-menu small { display: block; font-size: 12px; color: var(--tt-text-muted); }
 @keyframes tt-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 
-.tt-dashboard .tt-sidebar-spacer { flex: 1 1 0; min-height: 0; }
+.tt-dashboard .tt-sidebar-spacer { display: none; }
 
-/* Profile card pinned to the bottom of the rail */
-.tt-dashboard .tt-profile-area { display: flex; align-items: center; gap: 6px; padding-top: 12px; border-top: 1px solid var(--tt-sidebar-line); }
+/* Profile card, directly under the nav */
+.tt-dashboard .tt-profile-area { display: flex; align-items: center; gap: 6px; }
 .tt-dashboard .tt-profile-button {
   flex: 1; min-width: 0;
   display: flex; align-items: center; gap: 11px; padding: 8px;
@@ -358,7 +361,7 @@ button:disabled { cursor: not-allowed; }
 .tt-dashboard.tt-sidebar-collapsed .tt-nav-item.active::before { left: -12px; }
 .tt-dashboard.tt-sidebar-collapsed .tt-create-wrap { width: 52px; }
 .tt-dashboard.tt-sidebar-collapsed .tt-post-button { width: 52px; min-height: 52px; padding: 0; border-radius: 50%; }
-.tt-dashboard.tt-sidebar-collapsed .tt-create-menu { right: auto; left: calc(100% + 10px); top: auto; bottom: 0; }
+.tt-dashboard.tt-sidebar-collapsed .tt-create-menu { right: auto; left: calc(100% + 10px); top: 0; bottom: auto; }
 .tt-dashboard.tt-sidebar-collapsed .tt-profile-area { border-top: 0; justify-content: center; }
 .tt-dashboard.tt-sidebar-collapsed .tt-profile-button { flex: 0 0 auto; padding: 6px; }
 
@@ -373,7 +376,7 @@ button:disabled { cursor: not-allowed; }
   .tt-dashboard .tt-nav-item.active::before { left: -12px; }
   .tt-dashboard .tt-create-wrap { width: 52px; }
   .tt-dashboard .tt-post-button { width: 52px; min-height: 52px; padding: 0; border-radius: 50%; }
-  .tt-dashboard .tt-create-menu { right: auto; left: calc(100% + 10px); top: auto; bottom: 0; }
+  .tt-dashboard .tt-create-menu { right: auto; left: calc(100% + 10px); top: 0; bottom: auto; }
   .tt-dashboard .tt-profile-area { border-top: 0; justify-content: center; }
   .tt-dashboard .tt-profile-button { flex: 0 0 auto; padding: 6px; }
 }
@@ -386,31 +389,33 @@ button:disabled { cursor: not-allowed; }
   .tt-dashboard .tt-sidebar { padding: 12px 12px 10px; gap: 2px; }
   .tt-dashboard .tt-brand { min-height: 42px; margin-bottom: 6px; }
   .tt-dashboard .tt-nav-item { min-height: 42px; }
-  .tt-dashboard .tt-create-wrap { margin-top: 8px; }
+  .tt-dashboard .tt-profile-area { margin-top: 16px; }
+  .tt-dashboard .tt-create-wrap { margin-top: 10px; }
   .tt-dashboard .tt-post-button { min-height: 44px; }
-  .tt-dashboard .tt-profile-area { padding-top: 8px; }
 }
 @media (min-width: 751px) and (max-height: 620px) {
   .tt-dashboard .tt-sidebar { padding: 8px 10px 8px; gap: 1px; }
   .tt-dashboard .tt-brand { min-height: 36px; margin-bottom: 4px; padding: 4px 8px; }
   .tt-dashboard .tt-nav-item { min-height: 36px; gap: 12px; }
-  .tt-dashboard .tt-create-wrap { margin-top: 6px; }
+  .tt-dashboard .tt-profile-area { margin-top: 14px; }
+  .tt-dashboard .tt-create-wrap { margin-top: 8px; }
   .tt-dashboard .tt-post-button { min-height: 40px; font-size: 15px; }
-  .tt-dashboard .tt-profile-area { padding-top: 6px; }
   .tt-sidecard-row { min-height: 48px; padding: 5px 4px 5px 6px; }
+  .tt-create-menu { top: auto; bottom: calc(100% + 8px); }
 }
 @media (min-width: 751px) and (max-height: 540px) {
   .tt-dashboard .tt-sidebar { padding: 6px 8px 6px; gap: 0; }
   .tt-dashboard .tt-brand { min-height: 32px; margin-bottom: 2px; padding: 2px 6px; }
   .tt-dashboard .tt-brand-mark { width: 28px; height: 28px; flex-basis: 28px; }
   .tt-dashboard .tt-nav-item { min-height: 32px; gap: 10px; font-size: 14px; }
-  .tt-dashboard .tt-create-wrap { margin-top: 4px; }
+  .tt-dashboard .tt-profile-area { margin-top: 12px; }
+  .tt-dashboard .tt-create-wrap { margin-top: 8px; }
   .tt-dashboard .tt-post-button { min-height: 34px; font-size: 14px; gap: 6px; box-shadow: none; }
   .tt-dashboard.tt-sidebar-collapsed .tt-post-button,
   .tt-dashboard .tt-post-button { min-height: 34px; }
-  .tt-dashboard .tt-profile-area { padding-top: 4px; }
   .tt-sidecard-row { min-height: 42px; padding: 3px 3px 3px 5px; }
   .tt-sidecard .tt-mini-avatar { width: 30px; height: 30px; }
+  .tt-create-menu { top: auto; bottom: calc(100% + 8px); }
 }
 /* Main column */
 .tt-dashboard .tt-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
@@ -519,7 +524,7 @@ button:disabled { cursor: not-allowed; }
   .tt-dashboard .tt-sidebar .tt-create-wrap { width: auto; }
   .tt-dashboard .tt-sidebar .tt-post-button { width: 100%; border-radius: 999px; }
   .tt-dashboard .tt-sidebar .tt-create-menu { left: 0; right: 0; top: auto; bottom: calc(100% + 8px); min-width: 0; }
-  .tt-dashboard .tt-sidebar .tt-profile-area { order: -1; border-top: 0; border-bottom: 1px solid var(--tt-sidebar-line); padding: 0 0 12px; margin-bottom: 10px; }
+  .tt-dashboard .tt-sidebar .tt-profile-area { order: -1; border-top: 0; border-bottom: 1px solid var(--tt-sidebar-line); padding: 0 0 12px; margin-top: 0; margin-bottom: 10px; }
   .tt-dashboard .tt-sidebar .tt-brand { order: -2; }
   .tt-dashboard .tt-sidebar-backdrop {
     display: block; position: fixed; inset: 0; z-index: 65; border: 0;
@@ -829,7 +834,7 @@ button:disabled { cursor: not-allowed; }
 /* ---------- 8. MESSAGES (Discord-style DMs) ---------- */
 .ttdm-shell {
   display: grid; grid-template-columns: 320px minmax(0, 1fr);
-  height: calc(100vh - 36px); height: calc(100dvh - 36px); min-height: 480px;
+  height: calc(100% - 36px); min-height: 0; max-height: 100%;
   max-width: 1280px; margin: 0 auto;
   border: 1px solid var(--tt-border); border-radius: var(--tt-radius-lg);
   background: var(--tt-surface); box-shadow: var(--tt-shadow);
@@ -1720,10 +1725,9 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 }
 .tt-person-card.tt-mini:hover { border-color: color-mix(in srgb, var(--mini-accent) 55%, var(--tt-border-strong)); }
 
-/* Desktop bottom-left profile card (out12: compact again).
-   One slim row: the banner sits behind the whole card (dimmed so text stays
-   readable), small decorated avatar, name + badge pill, @handle, cog. */
-.tt-dashboard .tt-profile-area { padding-top: 12px; }
+/* Desktop rail profile card.
+   Banner sits behind the row as a blurred colour wash only — a wordmark
+   or busy photo must not remain readable over the name. */
 .tt-sidecard.tt-mini {
   position: relative; flex: 0 1 auto; width: 100%; min-width: 0; isolation: isolate; overflow: hidden; contain: paint;
   border-radius: 14px; border: 1px solid var(--profile-border, var(--tt-sidebar-line));
@@ -1734,11 +1738,10 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 .tt-sidecard.tt-mini:not(.has-card) { --tt-text: var(--tt-sidebar-text); --tt-text-muted: var(--tt-sidebar-muted); background: var(--tt-sidebar-2); }
 .tt-sidecard.tt-mini:hover, .tt-sidecard.tt-mini.active, .tt-sidecard.tt-mini:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mini-accent) 65%, transparent); }
 .tt-sidecard-banner {
-  position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden;
-  background-size: cover; background-repeat: no-repeat; background-position: center; opacity: .5;
+  position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none;
+  background: color-mix(in srgb, var(--mini-accent) 16%, transparent);
 }
-.tt-sidecard-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--profile-card, var(--tt-sidebar-2)) 18%, color-mix(in srgb, var(--profile-card, var(--tt-sidebar-2)) 55%, transparent) 100%); }
-.tt-sidecard-row { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 54px; padding: 7px 5px 7px 8px; }
+.tt-sidecard-row { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 54px; padding: 7px 5px 7px 8px; }
 .tt-sidecard-open {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 0; margin: 0;
   border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 10px;
@@ -1748,9 +1751,14 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 .tt-sidecard .tt-mini-avatar { width: 36px; height: 36px; font-size: 14px; border-width: 2px; border-color: var(--profile-avatar-border, var(--profile-card, var(--tt-sidebar-2))); }
 .tt-sidecard-identity { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 1px; }
 .tt-sidecard .tt-mini-name { font-size: 13.5px; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tt-sidecard-sub { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.tt-sidecard-handle { min-width: 0; flex: 0 1 auto; color: var(--tt-text-muted); font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tt-sidecard-badge.tt-mini-badge { flex: 0 1 auto; min-width: 0; margin: 0; padding: 1px 5px; font-size: 8.5px; line-height: 1.35; letter-spacing: .25px; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-sidecard-sub { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.tt-sidecard-handle { display: block; min-width: 0; max-width: 100%; color: var(--tt-text-muted); font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-sidecard-badge.tt-mini-badge {
+  display: inline-block; flex: 0 0 auto; max-width: 100%;
+  margin: 2px 0 0; padding: 1px 6px;
+  font-size: 8.5px; line-height: 1.35; letter-spacing: .15px; text-transform: uppercase;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .tt-mini-badge-more { margin-left: 4px; font-style: normal; opacity: .7; }
 .tt-sidecard-settings.tt-sidebar-settings { width: 32px; height: 32px; flex: 0 0 32px; align-self: center; margin: 0; border-radius: 9px; color: var(--tt-text-muted); }
 .tt-sidecard-settings.tt-sidebar-settings:hover { background: var(--tt-hover-strong, rgb(255 255 255 / .08)); color: var(--tt-text); }

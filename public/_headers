@@ -38,11 +38,11 @@
   ! Cache-Control
   Content-Type: application/json
   Cache-Control: no-store
-/downloads/TrenchTalk-1.1.0.apk
+/downloads/TrenchTalk-1.1.1.apk
   Content-Type: application/vnd.android.package-archive
-  Content-Disposition: attachment; filename="TrenchTalk-1.1.0.apk"
-/downloads/TrenchTalk-Setup-1.1.0.exe
+  Content-Disposition: attachment; filename="TrenchTalk-1.1.1.apk"
+/downloads/TrenchTalk-Setup-1.1.1.exe
   Content-Type: application/vnd.microsoft.portable-executable
-  Content-Disposition: attachment; filename="TrenchTalk-Setup-1.1.0.exe"
+  Content-Disposition: attachment; filename="TrenchTalk-Setup-1.1.1.exe"
 /manifest.webmanifest
   Content-Type: application/manifest+json

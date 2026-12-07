@@ -5,10 +5,10 @@
 // VITE_APP_DOWNLOAD_BASE (optional, not secret) points the fallback at another host, e.g. GitHub Releases.
 const BASE = (import.meta.env.VITE_APP_DOWNLOAD_BASE || "/downloads").replace(/\/$/, "");
 
-export const APP_VERSION = "1.1.0";
+export const APP_VERSION = "1.1.1";
 export const APP_DOWNLOADS = {
-  android: { version: "1.1.0", code: 3, file: "TrenchTalk-1.1.0.apk", bytes: 1514671, sha256: "d83582bc13e854c3417715b3193d19aa75e592decea74882207290b00ddd1f1d", minOs: "Android 8.0 or newer" },
-  windows: { version: "1.1.0", file: "TrenchTalk-Setup-1.1.0.exe", bytes: 2498120, minOs: "Windows 10 or 11 (64-bit)" },
+  android: { version: "1.1.1", code: 4, file: "TrenchTalk-1.1.1.apk", bytes: 1517479, sha256: "d407e11c09a02fb527ba09b5830c6c72777d76d8dbd59f887e358e2c22e16dc6", minOs: "Android 8.0 or newer" },
+  windows: { version: "1.1.1", file: "TrenchTalk-Setup-1.1.1.exe", bytes: 2499898, minOs: "Windows 10 or 11 (64-bit)" },
 };
 export const downloadUrl = (key, info = APP_DOWNLOADS[key]) => info?.url || `${BASE}/${info.file}`;
 export function formatSize(bytes) {

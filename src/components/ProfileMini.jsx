@@ -87,16 +87,14 @@ export function TopBadge({ text, className = "" }) {
 export function RailProfile({ profile, name, username, active, onOpen, onSettings }) {
   return (
     <div className={miniClass(profile, `tt-sidecard ${active ? "active" : ""}`)} style={miniVars(profile)}>
-      <div className="tt-sidecard-banner" style={miniBannerStyle(profile)} aria-hidden="true" />
+      <div className="tt-sidecard-banner" aria-hidden="true" />
       <div className="tt-sidecard-row">
         <button type="button" className="tt-sidecard-open" onClick={onOpen} aria-label={`Open my profile (${name})`} title="My profile">
           <MiniAvatar profile={profile} name={name} className="tt-sidecard-avatar" />
           <span className="tt-sidecard-identity tt-profile-details">
             <h2 className="tt-mini-name">{name}</h2>
-            <span className="tt-sidecard-sub">
-              <small className="tt-sidecard-handle">@{username}</small>
-              {profile?.badgeText && <TopBadge text={profile.badgeText} className="tt-sidecard-badge" />}
-            </span>
+            <small className="tt-sidecard-handle">@{username}</small>
+            {profile?.badgeText && <TopBadge text={profile.badgeText} className="tt-sidecard-badge" />}
           </span>
         </button>
         {onSettings && (
