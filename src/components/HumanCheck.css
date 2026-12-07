@@ -1,0 +1,11 @@
+.tt-human { position: fixed; inset: 0; z-index: 4800; display: grid; place-items: center; padding: 20px; background: rgba(2, 6, 3, .78); backdrop-filter: blur(6px); animation: tt-human-in .2s ease-out; }
+.tt-human-card { width: min(400px, 100%); padding: 26px 22px 18px; border-radius: 20px; background: #0b120c; border: 1px solid rgba(212, 251, 12, .28); box-shadow: 0 0 0 1px rgba(212,251,12,.06), 0 24px 60px rgba(0,0,0,.6), 0 0 40px rgba(212,251,12,.08); color: #eef5e6; text-align: center; font-family: 'DM Sans', system-ui, sans-serif; }
+.tt-human-icon { font-size: 30px; display: block; margin-bottom: 6px; }
+.tt-human-card h2 { margin: 0 0 8px; font-size: 1.15rem; color: #D4FB0C; }
+.tt-human-card p { margin: 0 0 14px; font-size: .9rem; line-height: 1.45; color: rgba(238,245,230,.75); }
+.tt-human-widget { min-height: 70px; display: flex; justify-content: center; }
+.tt-human-status { margin-top: 10px !important; color: #D4FB0C !important; }
+.tt-human-cancel { margin-top: 8px; background: none; border: 0; color: rgba(238,245,230,.6); font: inherit; font-size: .85rem; cursor: pointer; padding: 8px 12px; }
+.tt-human-cancel:hover { color: #fff; }
+@keyframes tt-human-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tt-human { animation: none; } }

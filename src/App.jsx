@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { onAuthStateChanged, signOut, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider } from "firebase/auth";
 
-import { collection, doc, getDoc, getDocs, limit, query, setDoc, deleteDoc, serverTimestamp, writeBatch, onSnapshot } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch, onSnapshot } from "firebase/firestore";
 import Messages from "./components/Messages.jsx";
 
 import { auth, db, googleProvider } from "./firebase.js";
@@ -25,6 +25,27 @@ import ProfilePage from "./components/ProfilePage.jsx";
 import ProfileSettings from "./components/ProfileSettings.jsx";
 import { applyAppearance, resolvePreferences, APPEARANCE_EVENT } from "./theme.js";
 import Icon from "./components/Icon.jsx";
+import Onboarding, { onboardingStorageKey } from "./components/Onboarding.jsx";
+import { holdSplash, releaseSplash } from "./components/Splash.jsx";
+import LegalPage from "./legal/LegalPage.jsx";
+import TermsGate from "./legal/TermsGate.jsx";
+import NotAdvice from "./legal/NotAdvice.jsx";
+import { LEGAL_DOCS, LEGAL_VERSION } from "./legal/legalContent.js";
+import { cleanText, limits, retryMessage } from "./security/guard.js";
+import { addRateStamp, cooldownMessage } from "./security/rateStamp.js";
+import { guardHuman } from "./security/suspicion.js";
+
+const termsStorageKey = (uid) => `tt-terms-accepted-${uid}`;
+const readLocal = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const writeLocal = (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage blocked */ } };
+
+function LegalLinks({ onOpen }) {
+  return (
+    <nav className="tt-legal-links" aria-label="Legal">
+      {LEGAL_DOCS.map(item => <button key={item.id} type="button" onClick={() => onOpen(item.id)}>{item.short}</button>)}
+    </nav>
+  );
+}
 import { PersonCard, RailProfile, DrawerProfile } from "./components/ProfileMini.jsx";
 import { getCachedProfile, primeProfile } from "./profiles/liveProfiles.jsx";
 // Wallet (Solana libraries) loads only when the Wallet page is opened.
@@ -606,6 +627,7 @@ function TokenCard({ token, index, onImageError }) {
 
       </div>
 
+    <NotAdvice />
     </article>
 
   );
@@ -657,6 +679,10 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [activePage, setActivePage] = useState(() => (["communities", "messages", "notifications"].includes(initialLink.page) ? initialLink.page : "home"));
   const [activeCommunityId, setActiveCommunityId] = useState(() => (initialLink.page === "communities" && /^[a-z0-9-]{3,32}$/.test(initialLink.community) ? initialLink.community : null));
   const [communityNotifications, setCommunityNotifications] = useState([]);
+  const [legalDoc, setLegalDoc] = useState("terms");
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [profileRetryDone, setProfileRetryDone] = useState(false);
+  const [termsAcceptedLocal, setTermsAcceptedLocal] = useState("");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const drawerTouchRef = useRef(null);
   useEffect(() => {
@@ -905,6 +931,12 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
   async function handleFollow(target, shouldFollow) {
     if (!user?.uid || !target?.uid || target.uid === user.uid) return;
+    const followGate = limits.follow.hit(user.uid);
+    if (!followGate.ok) { setSocialState(current => ({ ...current, error: retryMessage(followGate.retryIn) })); return; }
+    if (shouldFollow) {
+      try { await guardHuman("follow"); }
+      catch (checkError) { setSocialState(current => ({ ...current, error: checkError.message })); return; }
+    }
     setSocialState(current => ({ ...current, busy: true, error: "" }));
     const me = user.uid, them = target.uid;
     const batch = writeBatch(db);
@@ -914,25 +946,34 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
       const data = { uid: them, displayName: target.displayName || target.username || "Member", username: target.username || "", avatarUrl: target.avatarUrl || "", createdAt: serverTimestamp() };
       batch.set(followingRef, data);
       batch.set(followerRef, { uid: me, displayName: profile?.displayName || user.displayName || user.email?.split("@")[0], username: profile?.username || "", avatarUrl: profile?.avatarUrl || "", createdAt: serverTimestamp() });
+      addRateStamp(batch, db, me, "follow"); // server-side cooldown (firestore.rules)
     } else {
       batch.delete(followingRef); batch.delete(followerRef);
     }
     try { await batch.commit(); if (shouldFollow) sendPushNotification(them, "New follower", `${profile?.displayName || user.displayName || "Someone"} started following you.`, "/?page=notifications", "follow").catch(error => console.warn("Follow push failed:", error)); await refreshSocialState(target); }
-    catch (error) { console.error("Follow update failed:", error); setSocialState(current => ({ ...current, busy: false, error: error.message || "Follow update failed." })); }
+    catch (error) { console.error("Follow update failed:", error); setSocialState(current => ({ ...current, busy: false, error: error?.code === "permission-denied" ? cooldownMessage("following") : (error.message || "Follow update failed.") })); }
   }
 
   async function handleFriendRequest(target) {
     if (!user?.uid || !target?.uid || target.uid === user.uid) return;
+    const requestGate = limits.friendRequest.hit(user.uid);
+    if (!requestGate.ok) { setSocialState(current => ({ ...current, error: retryMessage(requestGate.retryIn, "sending requests") })); return; }
+    try { await guardHuman("friendRequest"); }
+    catch (checkError) { setSocialState(current => ({ ...current, error: checkError.message })); return; }
     setSocialState(current => ({ ...current, busy: true, error: "" }));
     const me = user.uid, them = target.uid;
     const outgoing = doc(db, "users", me, "friendRequestsSent", them);
     const incoming = doc(db, "users", them, "friendRequestsReceived", me);
     const payload = { fromUid: me, toUid: them, fromName: profile?.displayName || user.displayName || user.email?.split("@")[0] || "Member", fromUsername: profile?.username || "", fromAvatarUrl: profile?.avatarUrl || "", toName: target.displayName || target.username || "Member", createdAt: serverTimestamp() };
     try {
-      await Promise.all([setDoc(outgoing, payload), setDoc(incoming, payload)]);
+      // One batch with the cooldown stamp: the rules reject requests sent faster than every 3 s.
+      const requestBatch = writeBatch(db);
+      requestBatch.set(outgoing, payload); requestBatch.set(incoming, payload);
+      addRateStamp(requestBatch, db, me, "friendRequest");
+      await requestBatch.commit();
       sendPushNotification(them, "Friend request", `${payload.fromName} sent you a friend request.`, "/?page=notifications", "friend_request").catch(error => console.warn("Friend request push failed:", error));
       await refreshSocialState(target);
-    } catch (error) { console.error("Friend request failed:", error); setSocialState(current => ({ ...current, busy: false, error: error.message || "Could not send request." })); }
+    } catch (error) { console.error("Friend request failed:", error); setSocialState(current => ({ ...current, busy: false, error: error?.code === "permission-denied" ? cooldownMessage("sending a request") : (error.message || "Could not send request.") })); }
   }
 
   async function handleFriendRequestDecision(request, accept) {
@@ -1140,7 +1181,13 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
   useEffect(() => {
 
+    let firstAuthEvent = true;
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      // Splash: shown on first load (held from boot) and again after a sign-in
+      // while the profile loads. Released at the end of this callback.
+      const splashKey = firstAuthEvent ? "boot" : "login";
+      firstAuthEvent = false;
+      if (currentUser && splashKey === "login") holdSplash("login");
 
       setUser(currentUser);
       if (currentUser) rememberAccount(currentUser);
@@ -1223,12 +1270,10 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
       setAuthLoading(false);
-
+      releaseSplash(splashKey);
     });
 
-
-
-    return unsubscribe;
+    return () => { unsubscribe(); releaseSplash("login"); };
 
   }, []);
 
@@ -1803,6 +1848,68 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
 
+  // ---- out10: Terms acceptance, first-login tutorial and legal pages ----
+  // A brand-new account's users/{uid} doc is written just after sign-in, so the
+  // first profile read can miss it. Retry a couple of times before giving up.
+  useEffect(() => {
+    setProfileRetryDone(false);
+    if (!user?.uid || authLoading) return undefined;
+    if (profile) { setProfileRetryDone(true); return undefined; }
+    let cancelled = false;
+    let attempt = 0;
+    let timer;
+    const tryLoad = async () => {
+      attempt += 1;
+      try {
+        const snapshot = await getDoc(doc(db, "users", user.uid));
+        if (cancelled) return;
+        if (snapshot.exists()) { setProfile(snapshot.data()); return; }
+      } catch (error) { console.warn("Profile retry failed:", error); }
+      if (cancelled) return;
+      if (attempt < 3) timer = setTimeout(tryLoad, 1500 * attempt);
+      else setProfileRetryDone(true);
+    };
+    timer = setTimeout(tryLoad, 1200);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [user?.uid, authLoading, Boolean(profile)]);
+
+  useEffect(() => { setTermsAcceptedLocal(user?.uid ? readLocal(termsStorageKey(user.uid)) || "" : ""); }, [user?.uid]);
+
+  const needsTerms = Boolean(user?.uid && profile && profile.acceptedTermsVersion !== LEGAL_VERSION && termsAcceptedLocal !== LEGAL_VERSION);
+
+  useEffect(() => {
+    if (!user?.uid || needsTerms) return undefined;
+    if (!profile && !profileRetryDone) return undefined;
+    if (profile?.onboardingCompleted === true || readLocal(onboardingStorageKey(user.uid))) return undefined;
+    const timer = setTimeout(() => setShowOnboarding(true), 700);
+    return () => clearTimeout(timer);
+  }, [user?.uid, needsTerms, profile?.onboardingCompleted, Boolean(profile), profileRetryDone]);
+
+  async function acceptTerms() {
+    if (!user?.uid) return;
+    writeLocal(termsStorageKey(user.uid), LEGAL_VERSION);
+    setTermsAcceptedLocal(LEGAL_VERSION);
+    setProfile(current => current ? { ...current, acceptedTermsVersion: LEGAL_VERSION } : current);
+    try { await updateDoc(doc(db, "users", user.uid), { acceptedTermsVersion: LEGAL_VERSION, acceptedAt: serverTimestamp() }); }
+    catch (error) { console.warn("Could not save Terms acceptance to your account (saved on this device):", error); }
+  }
+
+  function completeOnboarding(reason) {
+    setShowOnboarding(false);
+    if (!user?.uid) return;
+    writeLocal(onboardingStorageKey(user.uid), reason || "completed");
+    if (profile?.onboardingCompleted === true) return;
+    setProfile(current => current ? { ...current, onboardingCompleted: true } : current);
+    updateDoc(doc(db, "users", user.uid), { onboardingCompleted: true, onboardingCompletedAt: serverTimestamp() })
+      .catch(error => console.warn("Could not save tutorial progress to your account (saved on this device):", error));
+  }
+
+  function openLegal(id = "terms") {
+    setLegalDoc(id);
+    setMobileSidebarOpen(false);
+    navigate("legal");
+  }
+
   // Remember where you came from so closing Settings returns you there (like Discord).
   const returnPageRef = useRef("home");
   function navigate(page) {
@@ -1857,11 +1964,14 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
 
-    if (!postText.trim()) return;
+    const cleanPost = cleanText(postText, 1000);
+    if (!cleanPost) return;
+    const allowed = limits.post.hit(user?.uid);
+    if (!allowed.ok) { alert(retryMessage(allowed.retryIn, "posting")); return; }
 
 
 
-    console.log("Post ready for submission:", postText.trim());
+    console.log("Post ready for submission:", cleanPost);
 
     setPostText("");
 
@@ -2054,19 +2164,8 @@ useEffect(() => {
 
 
   if (authLoading) {
-
-    return (
-
-      <div className="tt-loading">
-
-        <img src="/logo2.png" alt="TrenchTalk" />
-
-        <span>LOADING TRENCHTALK</span>
-
-      </div>
-
-    );
-
+    // The animated splash (components/Splash.jsx) is drawn on top of this.
+    return <div className="tt-loading" aria-hidden="true" />;
   }
 
 
@@ -2111,6 +2210,7 @@ useEffect(() => {
 
     profile: "Your profile",
     "profile-customisation": "Profile customisation",
+    legal: "Legal & safety",
 
   };
 
@@ -2217,6 +2317,7 @@ useEffect(() => {
         </div>
 
         <div className="tt-sidebar-spacer" />
+        <LegalLinks onOpen={openLegal} />
 
         <div className="tt-profile-area">
           <RailProfile
@@ -2280,6 +2381,7 @@ useEffect(() => {
             <Icon name="logout" size={20} /><span>Log out</span>
           </button>
         </div>
+        <LegalLinks onOpen={openLegal} />
       </aside>
 
       {/* MAIN CONTENT */}
@@ -2417,6 +2519,7 @@ useEffect(() => {
                   ) : (
                     <p className="tt-rail-empty">Live market data is loading…</p>
                   )}
+                  <NotAdvice variant="rail" onOpenRisk={() => openLegal("risk")} />
                 </section>
                 <section className="tt-rail-card">
                   <header><h3>Your circle</h3></header>
@@ -2427,6 +2530,7 @@ useEffect(() => {
                   </div>
                 </section>
                 <p className="tt-rail-footer">TrenchTalk · Community without limits.</p>
+                <LegalLinks onOpen={openLegal} />
               </aside>
             </div>
           )}
@@ -2471,6 +2575,7 @@ useEffect(() => {
                     <div><span className={`tt-live-indicator ${tokenConnected ? "" : "tt-live-offline"}`} />{tokenConnected ? "LIVE SOLANA DATA" : "CONNECTING TO SOLANA DATA"}</div>
                     <span>{search.trim() ? `${searchResults.length} coin results` : `${trendingTokens.length} trending coins`}</span>
                   </div>
+                  <NotAdvice variant="banner" onOpenRisk={() => openLegal("risk")} />
                   {searchLoading ? <div className="tt-search-status">Searching the full token catalogue...</div> : filteredTrendingTokens.length ? (
                     <div className="tt-token-grid">
                       {filteredTrendingTokens.map((token, index) => <TokenCard key={token.mint} token={token} index={index} onImageError={handleTokenImageError} />)}
@@ -2698,7 +2803,13 @@ useEffect(() => {
               onAddAccount={() => openAccountManager()}
               onSelectAccount={selectRememberedAccount}
               onClose={() => navigate(returnPageRef.current || "home")}
+              onReplayTutorial={() => setShowOnboarding(true)}
+              onOpenLegal={openLegal}
             />
+          )}
+
+          {activePage === "legal" && (
+            <LegalPage docId={legalDoc} onDocChange={setLegalDoc} />
           )}
 
           {activePage === "profile-customisation" && (
@@ -2750,7 +2861,16 @@ useEffect(() => {
 
 
 
-      {pushPromptOpen && user && typeof Notification !== "undefined" && Notification.permission === "default" && (
+      {needsTerms && <TermsGate updated={Boolean(profile?.acceptedTermsVersion)} onAccept={acceptTerms} onLogout={handleLogout} />}
+      {showOnboarding && !needsTerms && (
+        <Onboarding
+          name={profile?.displayName || displayName}
+          onFinish={completeOnboarding}
+          onNavigate={(page) => { if (page === "explore") setExploreTab("people"); navigate(page); }}
+        />
+      )}
+
+      {pushPromptOpen && !needsTerms && !showOnboarding && user && typeof Notification !== "undefined" && Notification.permission === "default" && (
         <div className="tt-push-prompt-backdrop" role="presentation">
           <section className="tt-push-prompt" role="dialog" aria-modal="true" aria-labelledby="tt-push-prompt-title">
             <div className="tt-push-prompt-icon">♧</div>

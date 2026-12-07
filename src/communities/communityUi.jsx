@@ -1,6 +1,6 @@
 // Shared bits for the out12 community screens: context, modal, switch,
 // emoji-or-image icon picker, channel glyphs, role chips and live member docs.
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Icon from "../components/Icon.jsx";
 import { UserName } from "../profiles/liveProfiles.jsx";
 import { uploadProfileImage } from "../Services/cloudinaryService.js";
@@ -23,7 +23,7 @@ export function useMemberLook(uid) {
   const member = useMemberDoc(ctx?.community?.id, uid);
   if (!ctx || !member) return { member, color: "", nick: "", role: null };
   const { colorRole, hoistRole } = displayRole(ctx.struct, member);
-  const owner = ctx.community.ownerUid === uid;
+  const owner = ctx.community.ownerUid === uid || member.role === "owner";
   return { member, color: colorRole?.color || "", nick: member.nick || "", role: hoistRole || colorRole, owner };
 }
 
@@ -151,4 +151,40 @@ export function CommunityName({ uid, onClick, badge = false, handle = false, sho
       {look.member?.holder && <span className="tt-cm-role is-holder" title="Verified token holder">Holder</span>}
     </span>
   );
+}
+
+/* ---------- settings drafts (out13) ---------- */
+// Compare two settings values ignoring key order, the order of id/perm lists,
+// and empty lists/maps (the saved structure drops those), so the "unsaved
+// changes" bar disappears as soon as what's saved matches what's on screen.
+function canon(value) {
+  if (Array.isArray(value)) {
+    const list = value.map(canon);
+    return list.every(item => typeof item === "string") ? [...list].sort() : list;
+  }
+  if (value && typeof value === "object" && !(value.toMillis)) {
+    const out = {};
+    for (const key of Object.keys(value).sort()) {
+      const item = canon(value[key]);
+      if (item === undefined || (Array.isArray(item) && !item.length) || (item && typeof item === "object" && !Array.isArray(item) && !Object.keys(item).length)) continue;
+      out[key] = item;
+    }
+    return out;
+  }
+  return value;
+}
+export const sameValue = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+
+/** Draft state for a settings panel. Call markSaved() after a successful save:
+ *  the draft then follows the saved value, so the save bar closes. */
+export function useDraft(original, resetKey) {
+  const [draft, setDraft] = useState(original);
+  const originalRef = useRef(original);
+  originalRef.current = original;
+  const following = useRef(0);
+  useEffect(() => { setDraft(originalRef.current); }, [resetKey]);
+  useEffect(() => { if (following.current > Date.now()) setDraft(original); }, [original]);
+  const markSaved = useCallback(() => { following.current = Date.now() + 5000; setDraft(originalRef.current); }, []);
+  const reset = useCallback(() => setDraft(originalRef.current), []);
+  return { draft, setDraft, dirty: Boolean(original && draft) && !sameValue(draft, original), markSaved, reset };
 }

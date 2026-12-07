@@ -8,9 +8,9 @@ import {
   approveRequest, declineRequest, deleteCommunity, listAudit, listBans, listMembers, listRequests, listRoleMembers,
   removeMember, setMemberRole, setNickname, setTimeoutFor, unban, updateCommunitySettings
 } from "./communityService.js";
-import { CommunityName, IconPicker, Modal, RoleChip, RoleIcon, Switch, useCommunity } from "./communityUi.jsx";
+import { CommunityName, IconPicker, Modal, RoleChip, RoleIcon, Switch, useCommunity, useDraft } from "./communityUi.jsx";
 import {
-  ALL_PERMS, DANGEROUS_PERMS, MAX_MEMBER_ROLES, MAX_ROLES, PERM_GROUPS, PERM_LABEL, isTimedOut, memberRoles, newId, outranks, sortedRoles, topPosition
+  ALL_PERMS, DANGEROUS_PERMS, MAX_MEMBER_ROLES, MAX_ROLES, PERM_GROUPS, PERM_LABEL, isOwner, isTimedOut, memberRoles, newId, outranks, sortedRoles, topPosition
 } from "./permissions.js";
 
 const SWATCHES = ["#5b8def", "#3ba55c", "#faa61a", "#ed4245", "#eb459e", "#9b59b6", "#1abc9c", "#e67e22", "#f1c40f", "#99aab5", "#c5ff4a", "#7fe0d4"];
@@ -28,19 +28,17 @@ function RoleEditor({ roleId, onBack }) {
   const original = useMemo(() => isEveryone
     ? { name: "@everyone", perms: struct.everyone }
     : { ...struct.roles[roleId], perms: ALL_PERMS.filter(perm => struct.permRoles[perm].includes(roleId)) }, [struct, roleId, isEveryone]);
-  const [draft, setDraft] = useState(original);
+  const { draft, setDraft, dirty, markSaved } = useDraft(original, roleId);
   const [tab, setTab] = useState(isEveryone ? "permissions" : "display");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { setDraft(original); }, [roleId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const editable = isEveryone || isBoss || (original.position ?? 0) < myTop;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(original);
+  const editable = isEveryone || isBoss || (original?.position ?? 0) < myTop;
   const set = (patch) => setDraft(current => ({ ...current, ...patch }));
   const togglePerm = (perm, on) => set({ perms: on ? [...new Set([...draft.perms, perm])] : draft.perms.filter(item => item !== perm) });
   async function commit() {
     setBusy(true); setError("");
     try {
-      if (isEveryone) await save({ everyone: draft.perms }, { action: "role_update", targetType: "role", targetId: "everyone", detail: "@everyone permissions" });
+      if (isEveryone) await save({ everyone: [...draft.perms] }, { action: "role_update", targetType: "role", targetId: "everyone", detail: "@everyone permissions" });
       else {
         const permRoles = Object.fromEntries(ALL_PERMS.map(perm => {
           const list = struct.permRoles[perm].filter(id => id !== roleId);
@@ -51,6 +49,7 @@ function RoleEditor({ roleId, onBack }) {
         await save({ roles: { ...struct.roles, [roleId]: { ...display, name: display.name.trim().slice(0, 32) || "new role" } }, permRoles },
           { action: "role_update", targetType: "role", targetId: roleId, detail: display.name });
       }
+      markSaved();
     } catch (saveError) { setError(permissionError(saveError, "Couldn't save the role.")); }
     finally { setBusy(false); }
   }
@@ -120,7 +119,12 @@ function RoleMembers({ roleId, editable }) {
   useEffect(() => { load(); }, [load]);
   async function toggle(member, on) {
     setError("");
-    try { await setMemberRole(actor, community.id, { uid: member.uid || member.id, ...member }, roleId, on); await load(); }
+    const target = { ...member, uid: member.uid || member.id };
+    try {
+      await setMemberRole(actor, community.id, target, roleId, on);
+      setRows(list => on ? [...(list || []).filter(row => (row.uid || row.id) !== target.uid), target] : (list || []).filter(row => (row.uid || row.id) !== target.uid));
+      load();
+    }
     catch (toggleError) { setError(permissionError(toggleError)); }
   }
   return (
@@ -149,7 +153,7 @@ function AddMemberList({ exclude, onPick }) {
     setRows(list => [...(next ? list || [] : []), ...page.items]); setCursor(page.cursor); setDone(page.done);
   }
   useEffect(() => { load(null); }, [community.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = (rows || []).filter(row => !exclude.includes(row.uid || row.id) && community.ownerUid !== (row.uid || row.id));
+  const list = (rows || []).filter(row => !exclude.includes(row.uid || row.id) && !isOwner(community, row.uid || row.id, row));
   return (
     <div className="tt-cm-picker">
       {rows === null ? <div className="tt-cm-skel-line" /> : list.map(row => (
@@ -237,9 +241,9 @@ function MemberRow({ row, onChanged }) {
   const roles = memberRoles(row);
   const myTop = topPosition(community, struct, me, user.uid);
   const assignable = sortedRoles(struct).filter(([id, role]) => !roles.includes(id) && (ctx.isBoss || (role.position < myTop && !Object.entries(struct.permRoles).some(([perm, list]) => DANGEROUS_PERMS.includes(perm) && list.includes(id)))));
-  const canRoles = base.has("manageRoles") && community.ownerUid !== uid && (above || uid === user.uid);
+  const canRoles = base.has("manageRoles") && !isOwner(community, uid, row) && (above || uid === user.uid);
   const timedOut = isTimedOut(row);
-  async function act(fn) { setBusy(true); setError(""); try { await fn(); onChanged?.(); } catch (actError) { setError(permissionError(actError)); } finally { setBusy(false); } }
+  async function act(fn) { setBusy(true); setError(""); try { const next = await fn(); onChanged?.(next && typeof next === "object" ? next : null); } catch (actError) { setError(permissionError(actError)); } finally { setBusy(false); } }
   return (
     <div className="tt-cm-member is-settings">
       <UserAvatar uid={uid} size={36} />
@@ -247,7 +251,7 @@ function MemberRow({ row, onChanged }) {
         <CommunityName uid={uid} showRole={false} />
         <small>{live.username ? `@${live.username}` : "Member"}{row.nick ? ` · nickname “${row.nick}”` : ""}{timedOut ? ` · ⏳ timed out until ${new Date(timedOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}</small>
         <span className="tt-cm-rolechips">
-          {community.ownerUid === uid && <span className="tt-cm-rolechip is-owner">👑 Owner</span>}
+          {isOwner(community, uid, row) && <span className="tt-cm-rolechip is-owner">👑 Owner</span>}
           {roles.filter(id => struct.roles[id]).sort((a, b) => struct.roles[b].position - struct.roles[a].position).map(id => (
             <RoleChip key={id} role={struct.roles[id]} removable={canRoles && (ctx.isBoss || struct.roles[id].position < myTop)} onRemove={() => act(() => setMemberRole(actor, community.id, { ...row, uid }, id, false))} />
           ))}
@@ -292,7 +296,7 @@ function MembersSection() {
     <div className="tt-cm-members-admin">
       <div className="tt-cm-section-head"><div><h3 className="tt-cm-settings-h">Members <span className="tt-cm-count-pill">{community.memberCount || 0}</span></h3><p className="tt-cm-note">Assign roles, change nicknames, time out, kick or ban. You can only act on members below your highest role.</p></div></div>
       <input className="tt-cm-search-input" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search loaded members by name or @handle" aria-label="Search members" />
-      {rows === null ? <div className="tt-cm-skel-line" /> : rows.filter(row => !term || SearchMatch(row, term)).map(row => <MemberRow key={row.id} row={row} onChanged={() => load(null)} />)}
+      {rows === null ? <div className="tt-cm-skel-line" /> : rows.filter(row => !term || SearchMatch(row, term)).map(row => <MemberRow key={row.id} row={row} onChanged={next => next ? setRows(list => (list || []).map(item => item.id === row.id ? { ...item, ...next } : item)) : load(null)} />)}
       {!done && rows && <button type="button" className="tt-cm-more" onClick={() => load(cursor)}>Load more members</button>}
     </div>
   );
@@ -429,3 +433,41 @@ export default function CommunitySettingsModal({ initialTab = "profile", onClose
 }
 
 export { PERM_LABEL };
+
+/** Compact role picker used from the member list (out13). */
+export function QuickRoleMenu({ row, onUpdated }) {
+  const ctx = useCommunity();
+  const { community, struct, user, actor, base, member: me } = ctx;
+  const uid = row.uid || row.id;
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  if (!base.has("manageRoles") || isOwner(community, uid, row)) return null;
+  if (!(outranks(community, struct, me, user.uid, row, uid) || uid === user.uid)) return null;
+  const myTop = topPosition(community, struct, me, user.uid);
+  const roles = memberRoles(row);
+  const options = sortedRoles(struct).filter(([id, role]) => ctx.isBoss || (role.position < myTop && !Object.entries(struct.permRoles).some(([perm, list]) => DANGEROUS_PERMS.includes(perm) && list.includes(id))));
+  if (!options.length) return null;
+  async function toggle(id, on) {
+    if (on && roles.length >= MAX_MEMBER_ROLES) { setError(`Members can have up to ${MAX_MEMBER_ROLES} roles.`); return; }
+    setBusy(id); setError("");
+    try { const next = await setMemberRole(actor, community.id, { ...row, uid }, id, on); onUpdated?.(next); }
+    catch (toggleError) { setError(permissionError(toggleError)); }
+    finally { setBusy(""); }
+  }
+  return (
+    <div className="tt-cm-quickroles">
+      <button type="button" className="tt-cm-icon-button" aria-label="Edit roles" aria-expanded={open} title="Roles" onClick={() => setOpen(value => !value)}>＋</button>
+      {open && <div className="tt-cm-menu tt-cm-quickroles-menu" role="menu">
+        <strong>Roles</strong>
+        {options.map(([id, role]) => {
+          const on = roles.includes(id);
+          return <label key={id} className="tt-cm-quickrole"><input type="checkbox" checked={on} disabled={Boolean(busy)} onChange={event => toggle(id, event.target.checked)} />
+            <i className="tt-cm-dot" style={role.color ? { background: role.color } : undefined} /><span>{role.name}</span>{busy === id && <small>…</small>}</label>;
+        })}
+        {error && <p className="tt-cm-error" role="alert">{error}</p>}
+        <button type="button" className="tt-cm-small-button" onClick={() => setOpen(false)}>Done</button>
+      </div>}
+    </div>
+  );
+}

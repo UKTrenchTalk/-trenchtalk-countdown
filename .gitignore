@@ -30,3 +30,4 @@ dist-ssr
 # Firebase private credentials
 serviceAccountKey.json
 *-firebase-adminsdk-*.json
+out13-backup/

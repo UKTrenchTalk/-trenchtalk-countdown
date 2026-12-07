@@ -150,11 +150,13 @@ export function memberRoles(member) {
   return list;
 }
 
-export function isOwner(community, uid) { return Boolean(uid) && community?.ownerUid === uid; }
+/** Owner = ownerUid (or older ownerId / createdBy), or a legacy member doc with role "owner". */
+export function ownerUidOf(community) { return community?.ownerUid || community?.ownerId || community?.createdBy || ""; }
+export function isOwner(community, uid, member = null) { return Boolean(uid) && (ownerUidOf(community) === uid || (member?.role === "owner" && (member.uid || uid) === uid)); }
 
 /** Permissions from roles only (no channel overrides). */
 export function basePerms(community, struct, member, uid) {
-  if (isOwner(community, uid)) return new Set(ALL_PERMS);
+  if (isOwner(community, uid, member)) return new Set(ALL_PERMS);
   const roles = memberRoles(member);
   if (roles.some(id => struct.permRoles.administrator.includes(id))) return new Set(ALL_PERMS);
   const set = new Set(member ? struct.everyone : struct.everyone.filter(perm => ["viewChannels", "readHistory", "createInvite"].includes(perm)));
@@ -165,7 +167,7 @@ export function basePerms(community, struct, member, uid) {
 /** Same order as Discord (and the rules): @everyone → roles → member; allow beats deny at each step. */
 export function channelPerms(community, struct, member, uid, channelId) {
   const base = basePerms(community, struct, member, uid);
-  if (isOwner(community, uid) || base.has("administrator")) return base;
+  if (isOwner(community, uid, member) || base.has("administrator")) return base;
   const ch = struct.channels[channelId];
   if (!ch) return new Set();
   const roles = memberRoles(member);
@@ -187,7 +189,7 @@ export function channelPerms(community, struct, member, uid, channelId) {
 
 /** Highest role position (owner = Infinity, no roles = 0). */
 export function topPosition(community, struct, member, uid) {
-  if (isOwner(community, uid)) return Infinity;
+  if (isOwner(community, uid, member)) return Infinity;
   return memberRoles(member).reduce((max, id) => Math.max(max, struct.roles[id]?.position ?? 0), 0);
 }
 /** Highest role that has a colour/icon, for name colour and the member list. */
@@ -209,7 +211,7 @@ export function channelSlug(text) {
 /** "Can this person act on that member?" — owner > everyone; otherwise strictly higher top role. */
 export function outranks(community, struct, actor, actorUid, target, targetUid) {
   if (!targetUid || actorUid === targetUid) return false;
-  if (isOwner(community, targetUid)) return false;
-  if (isOwner(community, actorUid)) return true;
+  if (isOwner(community, targetUid, target)) return false;
+  if (isOwner(community, actorUid, actor)) return true;
   return topPosition(community, struct, actor, actorUid) > topPosition(community, struct, target, targetUid);
 }

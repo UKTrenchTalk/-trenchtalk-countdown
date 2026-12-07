@@ -122,6 +122,7 @@ export async function setMemberRole(actor, id, member, roleId, on) {
   batch.update(memberRef(id, member.uid), data);
   audit(batch, actor, id, on ? "role_add" : "role_remove", "member", member.uid, roleId);
   await batch.commit();
+  return { ...member, ...data };
 }
 export async function setNickname(actor, id, uid, nick) {
   const batch = writeBatch(db);
@@ -258,7 +259,12 @@ export async function deleteCommunity(id) {
 
 /* ---------- reads ---------- */
 export function watchCommunity(id, cb, onError) {
-  return onSnapshot(communityRef(id), snap => cb(snap.exists() ? { id: snap.id, ...snap.data() } : null), onError);
+  // Older docs may name the creator ownerId / createdBy: always expose it as ownerUid.
+  return onSnapshot(communityRef(id), snap => {
+    if (!snap.exists()) { cb(null); return; }
+    const data = snap.data();
+    cb({ id: snap.id, ...data, ownerUid: data.ownerUid || data.ownerId || data.createdBy || "" });
+  }, onError);
 }
 export function watchMembership(id, uid, cb) {
   return onSnapshot(memberRef(id, uid), snap => cb(snap.exists() ? snap.data() : null), () => cb(null));
@@ -320,8 +326,28 @@ export async function listPosts(id, channel, cursor = null) {
   const snap = await getDocs(query(...parts));
   return { items: rows(snap), cursor: snap.docs[snap.docs.length - 1] || null, done: snap.docs.length < PAGE_SIZE };
 }
-export function watchNewestPosts(id, channel, cb) {
-  return onSnapshot(query(collection(db, "communities", id, "posts"), where("channel", "==", channel), orderBy("createdAt", "desc"), limit(PAGE_SIZE)), snap => cb(rows(snap), snap.docs[snap.docs.length - 1] || null), () => {});
+// Pending serverTimestamp() values read as the local estimate, so a post you just
+// sent sorts at the top straight away instead of showing with no time.
+const liveRows = (snap) => snap.docs.map(item => ({ id: item.id, ...item.data({ serverTimestamps: "estimate" }), pending: item.metadata.hasPendingWrites }));
+const createdMs = (post) => (post.createdAt?.toMillis ? post.createdAt.toMillis() : Date.now());
+/** Newest posts in a channel, live. Falls back to an equality-only query (no composite
+ *  index needed) if the indexed query fails, e.g. before `firebase deploy --only firestore:indexes`. */
+export function watchNewestPosts(id, channel, cb, size = PAGE_SIZE) {
+  const posts = collection(db, "communities", id, "posts");
+  let stopFallback = null;
+  const stop = onSnapshot(query(posts, where("channel", "==", channel), orderBy("createdAt", "desc"), limit(size)), { includeMetadataChanges: true },
+    snap => cb(liveRows(snap), snap.docs[snap.docs.length - 1] || null),
+    error => {
+      console.warn("[communities] live posts query failed; using the fallback listener.", error?.code || error);
+      if (stopFallback) return;
+      stopFallback = onSnapshot(query(posts, where("channel", "==", channel), limit(Math.max(60, size * 2))),
+        snap => {
+          const list = liveRows(snap).sort((a, b) => createdMs(b) - createdMs(a));
+          cb(list.slice(0, size), null);
+        },
+        fallbackError => { console.warn("[communities] fallback posts listener failed.", fallbackError?.code || fallbackError); cb([], null); });
+    });
+  return () => { stop(); stopFallback?.(); };
 }
 // Per channel (private channels are hidden by the rules). Equality-only: no composite index.
 const pinnedMs = (post) => post.pinnedAt?.toMillis ? post.pinnedAt.toMillis() : 0;
@@ -363,7 +389,7 @@ export function extractMint(text) {
 }
 
 /** slowmode: true when the channel has slowmode and you can't bypass it (writes the server-checked clock). */
-export async function createPost(user, id, { channel, title = "", text, imageUrls = [], coinMint = "", slowmode = false }) {
+export async function createPost(user, id, { channel, title = "", text, imageUrls = [], coinMint = "", slowmode = false, replyTo = null }, onLocal = null) {
   const batch = writeBatch(db);
   const ref = doc(collection(db, "communities", id, "posts"));
   const data = {
@@ -371,10 +397,17 @@ export async function createPost(user, id, { channel, title = "", text, imageUrl
     coinMint: BASE58.test(coinMint) ? coinMint : "", likeCount: 0, replyCount: 0, pinned: false, createdAt: serverTimestamp()
   };
   if (String(title).trim()) data.title = String(title).trim().slice(0, 100);
+  // out13 chat: inline reply quote (a snapshot, so it still shows if the original is deleted).
+  if (replyTo?.id) data.replyTo = { id: String(replyTo.id).slice(0, 40), authorUid: String(replyTo.authorUid || "").slice(0, 128), text: String(replyTo.text || "").slice(0, 140) };
   batch.set(ref, data);
   if (slowmode) batch.set(doc(db, "communities", id, "slow", `${channel}_${user.uid}`), { at: serverTimestamp() });
+  // out13: per-user posting cooldown, checked by firestore.rules (users/{uid}/rate/cpost).
+  batch.set(doc(db, "users", user.uid, "rate", "cpost"), { at: serverTimestamp() });
   batch.update(communityRef(id), { lastActivityAt: serverTimestamp() });
-  await batch.commit();
+  const commit = batch.commit();
+  // The write is already in the local cache (and on screen); this resolves on server ack.
+  onLocal?.({ id: ref.id, ...data, createdAt: Timestamp.now(), pending: true });
+  await commit;
   return ref.id;
 }
 export async function deletePost(id, postId, actor = null, post = null) {

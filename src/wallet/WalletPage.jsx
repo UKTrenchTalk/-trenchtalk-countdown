@@ -295,7 +295,7 @@ function SendSheet({ assets, initialMint, onClose, onSent }) {
           </div>
           <dl className="tt-wallet-review-rows">
             <div><dt>To</dt><dd className="tt-wallet-mono">{to.toBase58()}</dd></div>
-            {!asset.isSol && <div><dt>Token</dt><dd><a href={solscanToken(asset.mint)} target="_blank" rel="noreferrer">{asset.name} · {shortAddress(asset.mint)}</a></dd></div>}
+            {!asset.isSol && <div><dt>Token</dt><dd><a href={solscanToken(asset.mint)} target="_blank" rel="noopener noreferrer">{asset.name} · {shortAddress(asset.mint)}</a></dd></div>}
             <div><dt>Network fee</dt><dd>{(review.fee / LAMPORTS_PER_SOL).toFixed(6)} SOL</dd></div>
             {review.createsAccount && <div><dt>Account setup</dt><dd>{(review.rentLamports / LAMPORTS_PER_SOL).toFixed(5)} SOL <small>(one-off, creates their {asset.symbol} account)</small></dd></div>}
             <div><dt>From</dt><dd className="tt-wallet-mono">{shortAddress(publicKey?.toBase58(), 6)}</dd></div>
@@ -315,7 +315,7 @@ function SendSheet({ assets, initialMint, onClose, onSent }) {
           <div className="tt-wallet-status-mark">{step === "pending" ? <span className="tt-wallet-spinner" /> : step === "done" ? <Icon name="check" size={30} /> : <Icon name="close" size={30} />}</div>
           <h3>{step === "pending" ? "Sending…" : step === "done" ? "Sent" : "Failed"}</h3>
           <p>{step === "pending" ? "Waiting for the Solana network to confirm." : step === "done" ? `${amountText(fromBaseUnits(amountRaw, asset.decimals))} ${asset.symbol} sent to ${shortAddress(to.toBase58())}.` : error || "The transaction didn't go through."}</p>
-          {signature && <a className="tt-wallet-link" href={solscanTx(signature)} target="_blank" rel="noreferrer">View on Solscan ↗</a>}
+          {signature && <a className="tt-wallet-link" href={solscanTx(signature)} target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>}
           {step !== "pending" && <button type="button" className="tt-wallet-primary" onClick={onClose}>Done</button>}
         </div>
       )}
@@ -335,7 +335,7 @@ function ReceiveSheet({ address, onClose }) {
       <p className="tt-wallet-muted">Send only Solana (SOL) and Solana tokens to this address.</p>
       <div className="tt-wallet-receive-box tt-wallet-mono">{address}</div>
       <div className="tt-wallet-actions">
-        <a className="tt-wallet-secondary" href={solscanAccount(address)} target="_blank" rel="noreferrer">Solscan ↗</a>
+        <a className="tt-wallet-secondary" href={solscanAccount(address)} target="_blank" rel="noopener noreferrer">Solscan ↗</a>
         <button type="button" className="tt-wallet-primary" onClick={copy}>{copied ? "Copied" : "Copy address"}</button>
       </div>
     </Sheet>
@@ -450,7 +450,7 @@ function WalletHome() {
             <div className="tt-wallet-quick">
               <button type="button" onClick={() => setSheet({ type: "send" })} disabled={!portfolio}><span><Icon name="send" size={19} /></span>Send</button>
               <button type="button" onClick={() => setSheet({ type: "receive" })}><span><Icon name="down" size={19} /></span>Receive</button>
-              <a href={solscanAccount(address)} target="_blank" rel="noreferrer"><span><Icon name="search" size={19} /></span>Solscan</a>
+              <a href={solscanAccount(address)} target="_blank" rel="noopener noreferrer"><span><Icon name="search" size={19} /></span>Solscan</a>
             </div>
           </div>
 
@@ -473,10 +473,10 @@ function WalletHome() {
             </section>
 
             <section className="tt-wallet-panel">
-              <header><h2>Recent activity</h2><a className="tt-wallet-text-button" href={solscanAccount(address)} target="_blank" rel="noreferrer">All ↗</a></header>
+              <header><h2>Recent activity</h2><a className="tt-wallet-text-button" href={solscanAccount(address)} target="_blank" rel="noopener noreferrer">All ↗</a></header>
               {!activity.length && <p className="tt-wallet-muted tt-wallet-empty">{loading ? "Loading…" : "No transactions yet."}</p>}
               {activity.map(item => (
-                <a key={item.signature} className="tt-wallet-activity" href={solscanTx(item.signature)} target="_blank" rel="noreferrer">
+                <a key={item.signature} className="tt-wallet-activity" href={solscanTx(item.signature)} target="_blank" rel="noopener noreferrer">
                   <span className={`tt-wallet-activity-mark ${item.failed ? "is-failed" : item.solChange > 0 ? "is-in" : "is-out"}`}>
                     {item.failed ? "!" : item.solChange > 0 ? "↓" : "↑"}
                   </span>

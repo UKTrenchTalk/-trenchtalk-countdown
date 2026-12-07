@@ -26,7 +26,18 @@ const GROUPS = [
     ["voice", "Voice & Video", "♬", "voice video microphone audio"],
     ["language", "Language & Time", "文", "language time zone date format"],
     ["system", "System", "⌨", "system hardware startup reset"]
+  ]},
+  { title: "Help & Legal", items: [
+    ["help-legal", "Help & Legal", "§", "help tutorial replay tour onboarding terms privacy legal risk disclaimer guidelines cookies financial advice"]
   ]}
+];
+
+const LEGAL_LINKS = [
+  ["terms", "Terms of Service", "The agreement between you and TrenchTalk."],
+  ["privacy", "Privacy Policy", "What data we collect and your UK GDPR rights."],
+  ["risk", "Risk Disclaimer", "Crypto is high risk. Nothing here is financial advice."],
+  ["guidelines", "Community Guidelines", "What is and isn’t allowed on TrenchTalk."],
+  ["cookies", "Cookie Notice", "The strictly necessary storage we use."]
 ];
 
 const DEFAULTS = {
@@ -72,7 +83,7 @@ function SelectControl({ value, onChange, options, label }) {
   return <select className="tt-setting-select" aria-label={label} value={value} onChange={event => onChange(event.target.value)}>{options.map(option => <option key={option} value={option}>{option}</option>)}</select>;
 }
 
-export default function ProfileSettings({ page = "profile-settings", user, profile, onNavigate, onLogout, savedAccounts = [], onAddAccount, onSelectAccount, onClose }) {
+export default function ProfileSettings({ page = "profile-settings", user, profile, onNavigate, onLogout, savedAccounts = [], onAddAccount, onSelectAccount, onClose, onReplayTutorial, onOpenLegal }) {
   const isWallet = page === "wallet";
   const [activeSection, setActiveSection] = useState("account-info");
   const [settings, setSettings] = useState(loadSettings);
@@ -271,6 +282,18 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
       case "language": return <>
         <SectionHeading title="Language & Time" description="Set the language, time zone and date format used by TrenchTalk." />
         <Panel title="Language & region">{select("language", "Language", "Choose the language used for the interface.", ["English (UK)", "English (US)", "Español", "Français", "Deutsch"])}{select("timezone", "Time zone", "Choose the time zone used to display dates and times.", ["Europe/London", "Europe/Dublin", "Europe/Paris", "America/New_York", "America/Los_Angeles", "Asia/Tokyo", "UTC"])}{select("timeFormat", "Time format", "Choose how times are displayed.", ["24-hour", "12-hour"])}{select("dateFormat", "Date format", "Choose how dates are displayed.", ["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"])}</Panel>
+      </>;
+      case "help-legal": return <>
+        <SectionHeading title="Help & Legal" description="Replay the welcome tour and read TrenchTalk’s legal documents." />
+        <Panel title="Getting started">
+          <SettingRow title="Replay tutorial" description="Take the quick tour of Home, Explore, Communities, Messages and Profile Customisation again."><button type="button" className="tt-settings-action" onClick={() => onReplayTutorial ? onReplayTutorial() : actionMessage("The tutorial is not available here.")}>Replay tutorial</button></SettingRow>
+        </Panel>
+        <Panel title="Legal" description="Nothing on TrenchTalk is financial, investment or tax advice.">
+          {LEGAL_LINKS.map(([id, title, description]) => <SettingRow key={id} title={title} description={description}><button type="button" className="tt-settings-action" onClick={() => onOpenLegal ? onOpenLegal(id) : window.open(`/legal/${id}.html`, "_blank", "noopener,noreferrer")}>Read</button></SettingRow>)}
+        </Panel>
+        <Panel title="Your agreement">
+          <SettingRow title="Terms accepted" description={profile?.acceptedAt?.toDate ? `Accepted ${profile.acceptedAt.toDate().toLocaleDateString("en-GB")}` : "Recorded on your account when you agreed."}><div className="tt-settings-value">{profile?.acceptedTermsVersion ? `Version ${profile.acceptedTermsVersion}` : "Not recorded yet"}</div></SettingRow>
+        </Panel>
       </>;
       default: return null;
     }

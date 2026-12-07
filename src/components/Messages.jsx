@@ -1,17 +1,24 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   addDoc, collection, deleteDoc, doc, getDoc, limit, onSnapshot, orderBy,
-  query, serverTimestamp, setDoc, updateDoc, where, increment
+  query, serverTimestamp, setDoc, updateDoc, where, increment, writeBatch
 } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { sendPushNotification } from "../pushNotifications.js";
 import Icon from "./Icon.jsx";
+import { UserAvatar, UserName, getCachedProfile, useLiveProfile, profileName } from "../profiles/liveProfiles.jsx";
+import { cleanText, limits, retryMessage, safeUrl } from "../security/guard.js";
+import { addRateStamp, cooldownMessage } from "../security/rateStamp.js";
+import { guardHuman } from "../security/suspicion.js";
+
+const MAX_MESSAGE_LENGTH = 2000;
 
 const CLOUDINARY_CLOUD_NAME = "uv53gojj";
 const CLOUDINARY_UPLOAD_PRESET = "trenchtalk_uploads";
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "🎉"];
 const QUICK_REACTIONS = ["👍", "😂", "🔥"];
+const LONG_PRESS_MS = 500;
 const PICKER_EMOJIS = ["😂", "🤣", "😭", "💀", "🔥", "🚀", "📈", "📉", "💎", "🙌", "👀", "🫡", "😎", "🤝", "❤️", "👍", "🎉", "🤡", "🐸", "🌙"];
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
@@ -52,9 +59,15 @@ function stamp(value) {
   if (!date || Number.isNaN(date.getTime())) return "";
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
-function Avatar({ contact, size = "normal" }) {
-  const label = (contact?.displayName || contact?.username || "M").slice(0, 1).toUpperCase();
-  return <div className={`ttdm-avatar ${size}`}>{contact?.avatarUrl ? <img src={contact.avatarUrl} alt="" /> : label}</div>;
+// Avatars and names resolve LIVE from publicProfiles/{uid}; the copies saved on
+// inbox/message docs are only a fallback while the profile loads.
+function Avatar({ contact, uid, size = "normal", onOpen }) {
+  const id = uid || contact?.uid;
+  const px = size === "large" ? 76 : 40;
+  return <UserAvatar uid={id} fallback={contact} size={px} className={`ttdm-avatar-live ${size}`} onClick={onOpen && id ? () => onOpen(id) : undefined} />;
+}
+function LiveName({ uid, fallback }) {
+  return profileName(useLiveProfile(uid, fallback));
 }
 function fileKind(file) {
   if (file?.type?.startsWith("image/")) return "image";
@@ -109,7 +122,7 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
 
   return <form className={`ttdm-composer ${hasReply ? "has-reply" : ""}`} onSubmit={submit}>
     <input ref={fileRef} type="file" hidden onChange={e => { onAttach(e.target.files?.[0]); e.target.value = ""; }} accept="image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.zip,.ppt,.pptx,.xls,.xlsx" />
-    <button type="button" className="ttdm-attach" title="Attach a file (up to 20 MB)" aria-label="Attach a file" disabled={uploading} onClick={() => fileRef.current?.click()}>{uploading ? <span className="ttdm-spinner" /> : <Icon name="plus" size={18} stroke={2.4} />}</button>
+    <button type="button" className="ttdm-attach" title="Attach a file · images, video or documents up to 20 MB" aria-label="Attach a file" disabled={uploading} onClick={() => fileRef.current?.click()}>{uploading ? <span className="ttdm-spinner" /> : <Icon name="plus" size={18} stroke={2.4} />}</button>
     <textarea
       ref={areaRef}
       rows={1}
@@ -117,7 +130,7 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
       onChange={e => change(e.target.value)}
       onKeyDown={keyDown}
       placeholder={placeholder}
-      maxLength={4000}
+      maxLength={MAX_MESSAGE_LENGTH}
       aria-label={placeholder}
       enterKeyHint="send"
       autoComplete="off"
@@ -130,7 +143,7 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
   </form>;
 }));
 
-export default function Messages({ user, profile, contacts = [], preferences = null }) {
+export default function Messages({ user, profile, contacts = [], preferences = null, onOpenProfile }) {
   const shellRef = useRef(null);
   const [activeUid, setActiveUid] = useState("");
   const [messages, setMessages] = useState([]);
@@ -166,7 +179,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const activeContact = contacts.find(c => c.uid === activeUid) || null;
   const conversationId = useMemo(() => activeUid && user?.uid ? [user.uid, activeUid].sort().join("_") : "", [user?.uid, activeUid]);
   const filteredContacts = useMemo(() => contacts
-    .filter(c => `${c.displayName || ""} ${c.username || ""}`.toLowerCase().includes(searchTerm.trim().toLowerCase()))
+    .filter(c => { const live = getCachedProfile(c.uid) || {}; return `${live.displayName || c.displayName || ""} ${live.username || c.username || ""} ${c.displayName || ""}`.toLowerCase().includes(searchTerm.trim().toLowerCase()); })
     .sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt)), [contacts, searchTerm]);
 
   useEffect(() => {
@@ -468,8 +481,12 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   }, []);
 
   async function sendMessage(value) {
-    const text = String(value || "").trim();
+    const text = cleanText(value, MAX_MESSAGE_LENGTH);
     if (!text || !activeUid || sending) return;
+    const gate = limits.message.hit(user?.uid);
+    if (!gate.ok) { composerRef.current?.restore(String(value || "")); setError(retryMessage(gate.retryIn, "sending")); return; }
+    try { await guardHuman("message", text); }
+    catch (checkError) { composerRef.current?.restore(String(value || "")); setError(checkError.message); return; }
     setSending(true); setError("");
     let optimisticId = "";
     try {
@@ -488,12 +505,15 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       // copy when the server confirms the write.
       setMessages(current => [...current.filter(item => item.id !== optimisticId), optimisticMessage]);
       setReplyTo(null);
-      await setDoc(messageRef, {
+      const sendBatch = writeBatch(db);
+      sendBatch.set(messageRef, {
         senderUid: user.uid, senderName,
         senderAvatarUrl: profile?.avatarUrl || user.photoURL || "",
         text, type: "text", createdAt: serverTimestamp(),
         readBy: [user.uid], ...(optimisticMessage.replyTo ? { replyTo: optimisticMessage.replyTo } : {})
       });
+      addRateStamp(sendBatch, db, user.uid, "dm"); // server-side cooldown (firestore.rules)
+      await sendBatch.commit();
       await updateDoc(doc(db, "conversations", id), { lastMessage: text.slice(0, 180), lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
       await Promise.all([
         setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp() }, { merge: true }),
@@ -504,13 +524,15 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     } catch (err) {
       composerRef.current?.restore(text);
       if (optimisticId) setMessages(current => current.filter(item => item.id !== optimisticId));
-      console.error("Send message failed:", err); setError(err.message || "Message could not be sent.");
+      console.error("Send message failed:", err); setError(err?.code === "permission-denied" ? cooldownMessage("sending") : (err.message || "Message could not be sent."));
     } finally { setSending(false); }
   }
 
   async function sendAttachment(file) {
     if (!file || !activeUid) return;
     if (file.size > MAX_FILE_BYTES) { setError("Files must be 20 MB or smaller."); return; }
+    const attachGate = limits.attachment.hit(user?.uid);
+    if (!attachGate.ok) { setError(retryMessage(attachGate.retryIn, "uploading")); if (fileInput.current) fileInput.current.value = ""; return; }
     setUploading(true); setError("");
     try {
       const id = await ensureConversation();
@@ -527,15 +549,18 @@ export default function Messages({ user, profile, contacts = [], preferences = n
         throw new Error(uploaded.error?.message || "Cloudinary could not upload this file.");
       }
       const kind = fileKind(file);
-      await addDoc(collection(db, "conversations", id, "messages"), {
+      const attachBatch = writeBatch(db);
+      addRateStamp(attachBatch, db, user.uid, "dm");
+      attachBatch.set(doc(collection(db, "conversations", id, "messages")), {
         senderUid: user.uid, senderName: profile?.displayName || user.displayName || "Member", senderAvatarUrl: profile?.avatarUrl || "",
-        text: "", type: kind, attachment: { name: file.name, size: file.size, contentType: file.type, url: uploaded.secure_url, publicId: uploaded.public_id, resourceType: uploaded.resource_type, format: uploaded.format },
+        text: "", type: kind, attachment: { name: cleanText(file.name, 180) || "file", size: file.size, contentType: file.type, url: uploaded.secure_url, publicId: uploaded.public_id, resourceType: uploaded.resource_type, format: uploaded.format },
         createdAt: serverTimestamp(), readBy: [user.uid]
       });
-      await updateDoc(doc(db, "conversations", id), { lastMessage: kind === "image" ? "📷 Image" : kind === "video" ? "🎬 Video" : `📎 ${file.name}`, lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
+      await attachBatch.commit();
+      await updateDoc(doc(db, "conversations", id), { lastMessage: kind === "image" ? "📷 Image" : kind === "video" ? "🎬 Video" : `📎 ${cleanText(file.name, 120)}`, lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
       await Promise.all([
-        setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${file.name}`, updatedAt: serverTimestamp() }, { merge: true }),
-        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${file.name}`, updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
+        setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${cleanText(file.name, 120)}`, updatedAt: serverTimestamp() }, { merge: true }),
+        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${cleanText(file.name, 120)}`, updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
       ]);
     } catch (err) { console.error("Attachment upload failed:", err); setError(err.message || "Attachment upload failed."); }
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
@@ -544,8 +569,9 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   attachRef.current = sendAttachment;
 
   async function editMessage(message) {
-    if (!editingText.trim()) return;
-    try { await updateDoc(doc(db, "conversations", conversationId, "messages", message.id), { text: editingText.trim(), edited: true, editedAt: serverTimestamp() }); setEditingId(""); setEditingText(""); }
+    const nextText = cleanText(editingText, MAX_MESSAGE_LENGTH);
+    if (!nextText) return;
+    try { await updateDoc(doc(db, "conversations", conversationId, "messages", message.id), { text: nextText, edited: true, editedAt: serverTimestamp() }); setEditingId(""); setEditingText(""); }
     catch (err) { setError("Could not edit this message."); }
   }
   async function removeMessage(message) {
@@ -600,7 +626,17 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const onComposerEscape = useCallback(() => escapeRef.current?.(), []);
   escapeRef.current = () => { if (replyTo) setReplyTo(null); };
 
-  const contactName = contact => contact?.displayName || contact?.username || "TrenchTalk member";
+  // Live (current) name, falling back to the copy saved on the inbox doc.
+  const contactName = contact => profileName({ ...(contact || {}), ...(getCachedProfile(contact?.uid) || {}) });
+  const liveActive = useLiveProfile(activeContact?.uid, activeContact);
+  const openProfile = onOpenProfile ? (uid) => onOpenProfile(uid) : undefined;
+  const contactPressRef = useRef(null);
+  const startContactPress = (contact) => {
+    if (!openProfile) return;
+    clearTimeout(contactPressRef.current?.timer);
+    contactPressRef.current = { uid: contact.uid, fired: false, timer: setTimeout(() => { contactPressRef.current.fired = true; navigator.vibrate?.(12); openProfile(contact.uid); }, LONG_PRESS_MS) };
+  };
+  const cancelContactPress = () => clearTimeout(contactPressRef.current?.timer);
 
   // Build the chat timeline: day dividers + consecutive messages grouped like Discord.
   const timeline = [];
@@ -635,11 +671,17 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             type="button"
             key={contact.uid}
             className={`ttdm-contact ${activeUid === contact.uid ? "active" : ""} ${unread ? "is-unread" : ""}`}
-            onClick={() => { setActiveUid(contact.uid); setMobileChatOpen(true); setError(""); }}
+            title={openProfile ? "Right-click or long-press to view profile" : undefined}
+            onClick={() => { if (contactPressRef.current?.fired) { contactPressRef.current.fired = false; return; } setActiveUid(contact.uid); setMobileChatOpen(true); setError(""); }}
+            onContextMenu={openProfile ? (event) => { event.preventDefault(); openProfile(contact.uid); } : undefined}
+            onTouchStart={() => startContactPress(contact)}
+            onTouchMove={cancelContactPress}
+            onTouchEnd={cancelContactPress}
+            onTouchCancel={cancelContactPress}
           >
             <span className="ttdm-contact-avatar"><Avatar contact={contact} />{unread && <i className="ttdm-unread-dot" aria-hidden="true" />}</span>
             <span className="ttdm-contact-meta">
-              <span className="ttdm-contact-top"><strong>{contactName(contact)}</strong><time>{listTime(contact.updatedAt)}</time></span>
+              <span className="ttdm-contact-top"><strong><UserName uid={contact.uid} fallback={contact} /></strong><time>{listTime(contact.updatedAt)}</time></span>
               <span className="ttdm-contact-bottom"><small>{contact.lastMessage || (contact.username ? `@${contact.username}` : "Say hello 👋")}</small>{unread && <i className="ttdm-unread">{contact.unreadCount > 99 ? "99+" : contact.unreadCount}</i>}</span>
             </span>
           </button>;
@@ -656,19 +698,19 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       {activeContact ? <>
         <header className="ttdm-chat-head">
           <button type="button" className="ttdm-mobile-back" aria-label="Back to conversations" onClick={() => setMobileChatOpen(false)}><Icon name="back" size={22} stroke={2.2} /></button>
-          <Avatar contact={activeContact} />
+          <Avatar contact={activeContact} onOpen={openProfile} />
           <div className="ttdm-chat-title">
-            <strong>{contactName(activeContact)}</strong>
-            <small className={typingUsers.length ? "is-typing" : ""}>{typingUsers.length ? "typing…" : activeContact.username ? `@${activeContact.username}` : "Friend"}</small>
+            <strong><UserName uid={activeContact.uid} fallback={activeContact} badge onClick={openProfile ? () => openProfile(activeContact.uid) : undefined} /></strong>
+            <small className={typingUsers.length ? "is-typing" : ""}>{typingUsers.length ? "typing…" : liveActive.username ? `@${liveActive.username}` : "Friend"}</small>
           </div>
           <span className="ttdm-encrypted-label">DIRECT MESSAGE</span>
         </header>
 
         <div className="ttdm-message-scroll" ref={scrollRef} onScroll={handleScroll} onLoadCapture={handleMediaLoad} onLoadedMetadataCapture={handleMediaLoad}>
           <div className="ttdm-welcome">
-            <Avatar contact={activeContact} size="large" />
-            <h2>{contactName(activeContact)}</h2>
-            <p>This is the beginning of your direct message history with <b>{contactName(activeContact)}</b>.</p>
+            <Avatar contact={activeContact} size="large" onOpen={openProfile} />
+            <h2><UserName uid={activeContact.uid} fallback={activeContact} onClick={openProfile ? () => openProfile(activeContact.uid) : undefined} /></h2>
+            <p>This is the beginning of your direct message history with <b>{profileName(liveActive)}</b>.</p>
             {messages.length === 0 && <span className="ttdm-welcome-hint">Say hi — your first message starts the conversation 👋</span>}
           </div>
 
@@ -676,10 +718,12 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             if (item.kind === "day") return <div className="ttdm-day-divider" key={item.key} role="separator"><span>{item.label}</span></div>;
             const { message, grouped } = item;
             const mine = message.senderUid === user.uid;
-            const name = mine ? (profile?.displayName || message.senderName || "You") : (message.senderName || contactName(activeContact));
-            const avatarContact = mine
-              ? { displayName: name, avatarUrl: profile?.avatarUrl || message.senderAvatarUrl }
-              : { displayName: name, avatarUrl: message.senderAvatarUrl || activeContact.avatarUrl };
+            const senderUid = message.senderUid || (mine ? user.uid : activeContact.uid);
+            const fallbackSender = mine
+              ? { displayName: profile?.displayName || message.senderName || "You", username: profile?.username, avatarUrl: profile?.avatarUrl || message.senderAvatarUrl }
+              : { displayName: message.senderName || activeContact.displayName, username: activeContact.username, avatarUrl: message.senderAvatarUrl || activeContact.avatarUrl };
+            const openSender = openProfile ? () => openProfile(senderUid) : undefined;
+            const quoted = message.replyTo ? messages.find(item => item.id === message.replyTo.id) : null;
             return <article
               key={item.key}
               onContextMenu={event => openMessageMenu(event, message)}
@@ -690,17 +734,17 @@ export default function Messages({ user, profile, contacts = [], preferences = n
               className={`ttdm-message ${mine ? "mine" : "theirs"} ${grouped ? "is-grouped" : ""} ${message.optimistic ? "is-pending" : ""}`}
             >
               <div className="ttdm-message-gutter">
-                {grouped ? <time className="ttdm-gutter-time" title={fullStamp(message.createdAt)}>{stamp(message.createdAt)}</time> : <Avatar contact={avatarContact} />}
+                {grouped ? <time className="ttdm-gutter-time" title={fullStamp(message.createdAt)}>{stamp(message.createdAt)}</time> : <Avatar uid={senderUid} contact={fallbackSender} onOpen={openProfile} />}
               </div>
               <div className="ttdm-message-body">
-                {!grouped && <div className="ttdm-message-meta"><strong>{name}</strong><time title={fullStamp(message.createdAt)}>{fullStamp(message.createdAt)}</time></div>}
-                {message.replyTo && <div className="ttdm-reply-quote"><Icon name="reply" size={13} /><b>{message.replyTo.senderName}</b><span>{message.replyTo.text}</span></div>}
+                {!grouped && <div className="ttdm-message-meta"><strong><UserName uid={senderUid} fallback={fallbackSender} onClick={openSender} /></strong><time title={fullStamp(message.createdAt)}>{fullStamp(message.createdAt)}</time></div>}
+                {message.replyTo && <div className="ttdm-reply-quote"><Icon name="reply" size={13} /><b>{quoted?.senderUid ? <LiveName uid={quoted.senderUid} fallback={{ displayName: message.replyTo.senderName }} /> : message.replyTo.senderName}</b><span>{message.replyTo.text}</span></div>}
                 {message.deleted ? <p className="ttdm-deleted">This message was deleted.</p> : editingId === message.id ? <div className="ttdm-edit-box">
                   <input autoFocus value={editingText} onChange={e => setEditingText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") editMessage(message); if (e.key === "Escape") setEditingId(""); }} aria-label="Edit message" />
                   <div><span>Enter to save · Esc to cancel</span><button type="button" onClick={() => setEditingId("")}>Cancel</button><button type="button" className="is-primary" onClick={() => editMessage(message)}>Save</button></div>
                 </div> : <>
                   {message.text && <p className="ttdm-message-text">{message.text}{message.edited && <small className="ttdm-edited"> (edited)</small>}</p>}
-                  {message.attachment?.url && <div className="ttdm-attachment">{message.type === "image" ? <a href={message.attachment.url} target="_blank" rel="noreferrer"><img src={message.attachment.url} alt={message.attachment.name} loading="lazy" /></a> : message.type === "video" ? <video src={message.attachment.url} controls preload="metadata" /> : <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noreferrer" download><span><Icon name="paperclip" size={18} /></span><div><b>{message.attachment.name}</b><small>{(message.attachment.size / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}</div>}
+                  {safeUrl(message.attachment?.url) && <div className="ttdm-attachment">{message.type === "image" ? <a href={message.attachment.url} target="_blank" rel="noopener noreferrer"><img src={message.attachment.url} alt={message.attachment.name} loading="lazy" /></a> : message.type === "video" ? <video src={message.attachment.url} controls preload="metadata" /> : <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noopener noreferrer" download><span><Icon name="paperclip" size={18} /></span><div><b>{message.attachment.name}</b><small>{(message.attachment.size / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}</div>}
                 </>}
                 {message.reactions && <div className="ttdm-reactions">{Object.entries(message.reactions).filter(([, ids]) => ids?.length).map(([emoji, ids]) => <button type="button" key={emoji} className={ids.includes(user.uid) ? "selected" : ""} onClick={() => react(message, emoji)}>{emoji} <span>{ids.length}</span></button>)}</div>}
                 {mine && message.optimistic && <small className="ttdm-read-state is-sending">Sending…</small>}
@@ -715,7 +759,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
               </div>}
             </article>;
           })}
-          {typingUsers.length > 0 && <div className="ttdm-typing" aria-live="polite"><span className="ttdm-typing-dots"><i /><i /><i /></span><b>{contactName(activeContact)}</b> is typing…</div>}
+          {typingUsers.length > 0 && <div className="ttdm-typing" aria-live="polite"><span className="ttdm-typing-dots"><i /><i /><i /></span><b>{profileName(liveActive)}</b> is typing…</div>}
           <div ref={bottomRef} />
         </div>
 
@@ -738,7 +782,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
           {error && <div className="ttdm-error" role="alert"><span>{error}</span><button type="button" aria-label="Dismiss" onClick={() => setError("")}><Icon name="close" size={14} /></button></div>}
           <Composer
             ref={composerRef}
-            placeholder={`Message ${contactName(activeContact)}`}
+            placeholder={`Message ${profileName(liveActive)}`}
             resetKey={activeUid}
             sending={sending}
             uploading={uploading}
@@ -748,7 +792,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             onAttach={onComposerAttach}
             onEscape={onComposerEscape}
           />
-          <div className="ttdm-composer-hint"><b>Enter</b> to send · <b>Shift + Enter</b> for a new line · attachments up to 20 MB</div>
+          <div className="ttdm-composer-hint" aria-hidden="true"><b>Enter</b> to send · <b>Shift + Enter</b> new line</div>
         </div>
       </> : <div className="ttdm-empty-chat"><div><Icon name="mail" size={34} /></div><h2>Your conversations, in one place.</h2><p>{contacts.length ? "Pick a conversation on the left to start chatting." : "Add friends from Explore — once they accept, you can message them here."}</p></div>}
     </main>

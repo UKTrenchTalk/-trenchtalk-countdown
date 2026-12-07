@@ -17,7 +17,8 @@ import {
 } from "./permissions.js";
 import { ChannelGlyph, CommunityCtx, CommunityName, Modal, RoleIcon, Switch, formatWait, useCommunity } from "./communityUi.jsx";
 import { CategorySettingsModal, ChannelSettingsModal, CreateCategoryModal, CreateChannelModal } from "./ChannelSettings.jsx";
-import CommunitySettingsModal from "./CommunitySettings.jsx";
+import CommunitySettingsModal, { QuickRoleMenu } from "./CommunitySettings.jsx";
+import ChatChannel from "./ChatChannel.jsx";
 import "./communities12.css";
 
 function timeAgo(value) {
@@ -61,7 +62,7 @@ export function TokenCard({ mint, compact = false }) {
 }
 
 /* ---------- text with mint chips ---------- */
-function RichText({ text }) {
+export function RichText({ text }) {
   const parts = String(text || "").split(/([1-9A-HJ-NP-Za-km-z]{32,44})/g);
   return <p className="tt-cm-post-text">{parts.map((part, index) => index % 2
     ? <a key={index} className="tt-cm-ca" href={`https://solscan.io/token/${part}`} target="_blank" rel="noreferrer">{short(part)}</a>
@@ -73,7 +74,7 @@ const slowLabel = (seconds) => SLOWMODE_OPTIONS.find(([value]) => value === seco
 const denied = (error, fallback) => (error?.code === "permission-denied" ? "You don't have permission to do that here." : fallback);
 
 /* ---------- replies ---------- */
-function Replies({ post, perms, onOpenProfile }) {
+export function Replies({ post, perms, onOpenProfile }) {
   const { user, profile, community, member } = useCommunity();
   const [replies, setReplies] = useState(null);
   const [text, setText] = useState("");
@@ -152,12 +153,12 @@ const PostCard = memo(function PostCard({ post, perms, channel, onOpenProfile })
     try { await removeMember(actor, community.id, post.authorUid, { ban }); } catch (error) { window.alert(denied(error, "That didn't work.")); }
   }
   return (
-    <article className={`tt-cm-post ${post.pinned ? "is-pinned" : ""}`}>
+    <article className={`tt-cm-post ${post.pinned ? "is-pinned" : ""} ${post.pending ? "is-pending" : ""}`}>
       <UserAvatar uid={post.authorUid} size={42} onClick={() => onOpenProfile?.(post.authorUid)} />
       <div className="tt-cm-post-body">
         <header className="tt-cm-post-meta">
           <CommunityName uid={post.authorUid} badge onClick={() => onOpenProfile?.(post.authorUid)} />
-          <time>{timeAgo(post.createdAt)}</time>
+          <time>{post.pending ? "sending…" : timeAgo(post.createdAt)}</time>
           {post.pinned && <span className="tt-cm-pin-label"><Icon name="bookmark" size={12} /> Pinned</span>}
           {(canDelete || canPin || canModerate) && (
             <div className="tt-cm-post-menu">
@@ -195,7 +196,7 @@ const PostCard = memo(function PostCard({ post, perms, channel, onOpenProfile })
 });
 
 /* ---------- composer ---------- */
-function PostComposer({ channelId, channel, perms, onPosted }) {
+function PostComposer({ channelId, channel, perms, onPosted, onConfirmed, onFailed }) {
   const { user, profile, community } = useCommunity();
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
@@ -230,11 +231,22 @@ function PostComposer({ channelId, channel, perms, onPosted }) {
     event.preventDefault();
     if ((!text.trim() && !images.length) || busy || waiting || (forum && !title.trim())) return;
     setBusy(true); setError("");
+    const draft = { text, title, images };
+    let localId = "";
     try {
-      await createPost(user, community.id, { channel: channelId, title: forum ? title : "", text: text.trim(), imageUrls: images, coinMint: mint, slowmode: slow });
-      setText(""); setTitle(""); setImages([]); onPosted?.();
-      if (slow) { setNextAt(Date.now() + channel.slowmode * 1000); setNow(Date.now()); }
-    } catch (postError) { setError(postError?.code === "permission-denied" ? (slow ? "Slowmode is on — wait a moment and try again." : "You can't post here.") : "Couldn't post. Try again."); }
+      // Optimistic: clear the composer and show the post as soon as it's written locally.
+      await createPost(user, community.id, { channel: channelId, title: forum ? title : "", text: text.trim(), imageUrls: images, coinMint: mint, slowmode: slow }, post => {
+        localId = post.id;
+        setText(""); setTitle(""); setImages([]); setBusy(false); onPosted?.(post);
+        if (slow) { setNextAt(Date.now() + channel.slowmode * 1000); setNow(Date.now()); }
+      });
+      onConfirmed?.(localId);
+    } catch (postError) {
+      if (localId) onFailed?.(localId);
+      setText(draft.text); setTitle(draft.title); setImages(draft.images);
+      if (slow) setNextAt(0);
+      setError(postError?.code === "permission-denied" ? (slow ? "Slowmode is on — wait a moment and try again." : "You can't post here.") : "Couldn't post. Try again.");
+    }
     finally { setBusy(false); }
   }
   const placeholder = channel.type === "announcement" ? `Post an announcement in #${channel.name}…` : forum ? "Write the first message of your post…" : `Message #${channel.name}${canEmbed ? " — paste a CA to attach a price card" : ""}`;
@@ -296,16 +308,24 @@ function Feed({ channelId, onOpenProfile, onBack }) {
   const [pinned, setPinnedPosts] = useState([]);
   const nsfw = channel?.content === "nsfw";
   const visible = Boolean(channel) && canRead && perms.has("viewChannels") && (!nsfw || adult);
+  // out13: text + announcement channels are a chat (ChatChannel); forums keep the post feed.
+  const chat = Boolean(channel) && (channel.type === "text" || channel.type === "announcement" || !channel.type);
+  const [pinsOpen, setPinsOpen] = useState(false);
   useEffect(() => {
-    if (!visible) return undefined;
+    if (!visible || chat) return undefined;
     setLatest(null); setOlder([]); setCursor(null); setDone(false);
     return watchNewestPosts(community.id, channelId, (items, last) => { setLatest(items); latestCursor.current = last; });
-  }, [community.id, channelId, visible]);
+  }, [community.id, channelId, visible, chat]);
   useEffect(() => (visible ? watchPinned(community.id, channelId, setPinnedPosts) : (setPinnedPosts([]), undefined)), [community.id, channelId, visible]);
+  // Posts you just sent, shown until the live listener has them (out13).
+  const [sent, setSent] = useState([]);
+  useEffect(() => { setSent([]); }, [community.id, channelId]);
   const posts = useMemo(() => {
     const seen = new Set();
-    return [...(latest || []), ...older].filter(post => (seen.has(post.id) ? false : seen.add(post.id)));
-  }, [latest, older]);
+    const live = latest || [];
+    const liveIds = new Set(live.map(post => post.id));
+    return [...sent.filter(post => !liveIds.has(post.id)), ...live, ...older].filter(post => (seen.has(post.id) ? false : seen.add(post.id)));
+  }, [latest, older, sent]);
   async function more() {
     setLoadingMore(true);
     try {
@@ -320,16 +340,28 @@ function Feed({ channelId, onOpenProfile, onBack }) {
   const timedOut = isTimedOut(member);
   const canPost = Boolean(member) && perms.has("sendMessages") && !timedOut;
   const typeOk = Boolean(CHANNEL_TYPES[channel.type]);
+  if (chat) return (
+    <div className="tt-cm-chatwrap">
+      {pinned.length > 0 && <div className={`tt-chat-pins ${pinsOpen ? "is-open" : ""}`}>
+        <button type="button" className="tt-chat-pins-toggle" onClick={() => setPinsOpen(value => !value)} aria-expanded={pinsOpen}>📌 {pinned.length} pinned {pinned.length === 1 ? "message" : "messages"} <span aria-hidden="true">{pinsOpen ? "▴" : "▾"}</span></button>
+        {pinsOpen && <div className="tt-chat-pins-list">{pinned.map(post => <PostCard key={`pin-${post.id}`} post={post} perms={perms} channel={channel} onOpenProfile={onOpenProfile} />)}</div>}
+      </div>}
+      <ChatChannel channelId={channelId} channel={channel} perms={perms} visible={visible} onOpenProfile={onOpenProfile} />
+    </div>
+  );
   return (
     <div className="tt-cm-feed">
       {!typeOk ? <div className="tt-cm-composer-locked">This channel type isn't available yet.</div>
-        : canPost ? <PostComposer channelId={channelId} channel={channel} perms={perms} />
+        : canPost ? <PostComposer channelId={channelId} channel={channel} perms={perms}
+            onPosted={post => setSent(list => [post, ...list.filter(item => item.id !== post.id)])}
+            onConfirmed={id => setTimeout(() => setSent(list => list.filter(item => item.id !== id)), 4000)}
+            onFailed={id => setSent(list => list.filter(item => item.id !== id))} />
           : <div className="tt-cm-composer-locked">{!member ? "Join the community to post." : timedOut ? `⏳ You're timed out until ${new Date(timedOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : `You don't have permission to post in #${channel.name}.`}</div>}
       {pinned.length > 0 && <section className="tt-cm-pinned" aria-label="Pinned posts">
         <h4><Icon name="bookmark" size={13} /> Pinned</h4>
         {pinned.map(post => <PostCard key={`pin-${post.id}`} post={post} perms={perms} channel={channel} onOpenProfile={onOpenProfile} />)}
       </section>}
-      {latest === null ? <div className="tt-cm-skel-post" /> : posts.length === 0 ? (
+      {latest === null && !sent.length ? <div className="tt-cm-skel-post" /> : posts.length === 0 ? (
         <div className="tt-cm-empty"><span>{channel.type === "announcement" ? "📣" : channel.type === "forum" ? "🗂️" : "💬"}</span><h3>Welcome to #{channel.name}</h3><p>{channel.topic || (canPost ? "Kick things off: say gm, drop a chart or paste a CA." : "Nothing here yet.")}</p></div>
       ) : posts.filter(post => !post.pinned).map(post => (
         <PostCard key={post.id} post={post} perms={perms} channel={channel} onOpenProfile={onOpenProfile} />
@@ -342,14 +374,17 @@ function Feed({ channelId, onOpenProfile, onBack }) {
 }
 
 /* ---------- members ---------- */
-function MemberLine({ row, onOpenProfile }) {
+function MemberLine({ row, onOpenProfile, onUpdated }) {
   const live = useLiveProfile(row.uid || row.id);
   const uid = row.uid || row.id;
   return (
-    <button type="button" className="tt-cm-member is-list" onClick={() => onOpenProfile?.(uid)}>
-      <UserAvatar uid={uid} size={34} />
-      <span className="tt-cm-member-copy"><CommunityName uid={uid} showRole={false} />{row.holder && <span className="tt-cm-role is-holder" title="Verified token holder">Holder</span>}<small>{live.username ? `@${live.username}` : "Member"}{isTimedOut(row) ? " · ⏳ timed out" : ""}</small></span>
-    </button>
+    <div className="tt-cm-memberline">
+      <button type="button" className="tt-cm-member is-list" onClick={() => onOpenProfile?.(uid)}>
+        <UserAvatar uid={uid} size={34} />
+        <span className="tt-cm-member-copy"><CommunityName uid={uid} showRole={false} />{row.holder && <span className="tt-cm-role is-holder" title="Verified token holder">Holder</span>}<small>{live.username ? `@${live.username}` : "Member"}{isTimedOut(row) ? " · ⏳ timed out" : ""}</small></span>
+      </button>
+      <QuickRoleMenu row={row} onUpdated={onUpdated} />
+    </div>
   );
 }
 function MembersView({ onOpenProfile, onManage }) {
@@ -369,7 +404,7 @@ function MembersView({ onOpenProfile, onManage }) {
     const rest = { id: "members", role: { name: "Members" }, rows: [] };
     for (const row of rows || []) {
       const uid = row.uid || row.id;
-      if (community.ownerUid === uid) { owner.rows.push(row); continue; }
+      if (ownerCheck(community, uid, row)) { owner.rows.push(row); continue; }
       const { hoistRole } = displayRole(struct, row);
       (hoistRole && buckets.get(hoistRole.id) ? buckets.get(hoistRole.id) : rest).rows.push(row);
     }
@@ -382,7 +417,7 @@ function MembersView({ onOpenProfile, onManage }) {
       {rows === null ? <div className="tt-cm-skel-line" /> : groups.map(group => (
         <section key={group.id}>
           <h4 style={group.role.color ? { color: group.role.color } : undefined}><RoleIcon role={group.role} size={12} /> {group.role.name} — {group.rows.length}</h4>
-          {group.rows.map(row => <MemberLine key={row.id} row={row} onOpenProfile={onOpenProfile} />)}
+          {group.rows.map(row => <MemberLine key={row.id} row={row} onOpenProfile={onOpenProfile} onUpdated={next => next && setRows(list => (list || []).map(item => item.id === row.id ? { ...item, ...next } : item))} />)}
         </section>
       ))}
       {rows?.length === 0 && <p className="tt-cm-muted">No members yet. Share c/{community.id} to grow it.</p>}
@@ -502,8 +537,8 @@ function CommunityMenu({ onPick, prefs }) {
     member && ["notify", "Notification settings", "bell"],
     member && (base.has("changeNickname")) && ["nick", "Change nickname", "edit"],
     member && ["hideMuted", prefs?.hideMuted ? "Show muted channels" : "Hide muted channels", "eye"],
-    member && community.ownerUid !== user.uid && "sep",
-    member && community.ownerUid !== user.uid && ["leave", "Leave community", "leave"]
+    member && !ownerCheck(community, user.uid, member) && "sep",
+    member && !ownerCheck(community, user.uid, member) && ["leave", "Leave community", "leave"]
   ].filter(Boolean);
   return (
     <div className="tt-cm-servermenu" ref={ref}>
@@ -661,7 +696,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   const canRead = Boolean(community) && (community.visibility !== "private" || Boolean(member));
   const dobAge = ageFromDob(profile);
   const adult = adultFlag && !(dobAge != null && dobAge < 18);
-  const owner = ownerCheck(community, user.uid);
+  const owner = ownerCheck(community, user.uid, member);
   const isBoss = owner || base.has("administrator");
   const myTop = topPosition(community, struct, member, user.uid);
   const actor = useMemo(() => ({ uid: user.uid, canAudit: Boolean(member) && (isBoss || ["manageChannels", "manageRoles", "manageCommunity", "kickMembers", "banMembers", "timeoutMembers", "manageNicknames", "manageMessages"].some(perm => base.has(perm))) }), [user.uid, member, isBoss, base]);

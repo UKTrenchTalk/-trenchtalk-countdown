@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { UserAvatar, UserName } from "../profiles/liveProfiles.jsx";
 import { listMembers } from "./communityService.js";
-import { ChannelGlyph, IconPicker, Modal, RoleIcon, Switch, TriState, useCommunity } from "./communityUi.jsx";
+import { ChannelGlyph, IconPicker, Modal, RoleIcon, Switch, TriState, useCommunity, useDraft } from "./communityUi.jsx";
 import {
   CHANNEL_PERMS, CHANNEL_TYPES, CONTENT_OPTIONS, MAX_CATEGORIES, MAX_CHANNELS, PERM_GROUPS, SLOWMODE_OPTIONS, TOPIC_MAX,
   channelSlug, newId, sortedRoles
@@ -235,11 +235,9 @@ export function ChannelSettingsModal({ channelId, onClose, onDeleted }) {
   const { struct, save } = useCommunity();
   const original = struct.channels[channelId];
   const [tab, setTab] = useState("overview");
-  const [draft, setDraft] = useState(original);
+  const { draft, setDraft, dirty, markSaved } = useDraft(original, channelId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { setDraft(struct.channels[channelId]); }, [channelId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(original), [draft, original]);
   if (!original || !draft) return null;
   const set = (patch) => setDraft(current => ({ ...current, ...patch }));
   const category = draft.categoryId ? struct.categories[draft.categoryId] : null;
@@ -248,7 +246,7 @@ export function ChannelSettingsModal({ channelId, onClose, onDeleted }) {
     setBusy(true); setError("");
     const next = { ...draft, name: channelSlug(draft.name), topic: String(draft.topic || "").slice(0, TOPIC_MAX) };
     if (next.synced && category) { next.allow = { ...category.allow }; next.deny = { ...category.deny }; }
-    try { await save({ channels: { ...struct.channels, [channelId]: next } }, { action: "channel_update", targetType: "channel", targetId: channelId, detail: `#${next.name}` }); }
+    try { await save({ channels: { ...struct.channels, [channelId]: next } }, { action: "channel_update", targetType: "channel", targetId: channelId, detail: `#${next.name}` }); markSaved(); }
     catch (saveError) { setError(saveError?.code === "permission-denied" ? "You need Manage Channels to change this channel." : "Couldn't save."); }
     finally { setBusy(false); }
   }
@@ -315,16 +313,15 @@ export function ChannelSettingsModal({ channelId, onClose, onDeleted }) {
 export function CategorySettingsModal({ categoryId, onClose }) {
   const { struct, save } = useCommunity();
   const original = struct.categories[categoryId];
-  const [draft, setDraft] = useState(original);
+  const { draft, setDraft, dirty, markSaved } = useDraft(original, categoryId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const dirty = JSON.stringify(draft) !== JSON.stringify(original);
   if (!original || !draft) return null;
   async function commit() {
     setBusy(true); setError("");
     const channels = { ...struct.channels };
     for (const [id, ch] of Object.entries(channels)) if (ch.categoryId === categoryId && ch.synced) channels[id] = { ...ch, allow: { ...draft.allow }, deny: { ...draft.deny } };
-    try { await save({ categories: { ...struct.categories, [categoryId]: { ...draft, name: draft.name.trim().slice(0, 40) || "Category" } }, channels }, { action: "category_update", targetType: "category", targetId: categoryId, detail: draft.name }); }
+    try { await save({ categories: { ...struct.categories, [categoryId]: { ...draft, name: draft.name.trim().slice(0, 40) || "Category" } }, channels }, { action: "category_update", targetType: "category", targetId: categoryId, detail: draft.name }); markSaved(); }
     catch (saveError) { setError(saveError?.code === "permission-denied" ? "You need Manage Channels." : "Couldn't save."); }
     finally { setBusy(false); }
   }
