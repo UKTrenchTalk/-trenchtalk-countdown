@@ -147,3 +147,8 @@
   .tt-dashboard .tt-page > *, .tt-tabbar .tt-nav-badge { animation: none !important; }
   .tt-dashboard .tt-mobile-top-actions, .tt-fab, .tt-tabbar-icon { transition: none !important; }
 }
+
+/* out22 FIX: the page fade-up kept an identity transform (fill-mode both), which made it the box for position:fixed,
+   so the full-screen phone DM chat was pushed up and its composer went off-screen. Fade only, no transform. */
+@keyframes tt22-fade { from { opacity: 0; } }
+.tt-dashboard .tt-page > * { animation-name: tt22-fade; }
