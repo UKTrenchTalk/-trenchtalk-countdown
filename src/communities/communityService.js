@@ -2,26 +2,26 @@
 // batch as the doc it counts, so the security rules can verify it (see README).
 //
 // communities/{slug}                         community settings + counters
-// communities/{slug}/members/{uid}           role: owner | mod | member (+ holder flag)
-// communities/{slug}/bans/{uid}              banned users (mods only)
+// communities/{slug}                         + out12 structure: roles, permRoles, everyone, categories, channels
+// communities/{slug}/members/{uid}           roles [ids] (+ legacy role owner|mod|member), nick, timeoutUntil, holder
+// communities/{slug}/bans/{uid}              banned users (Ban Members)
 // communities/{slug}/requests/{uid}          join requests for private communities
-// communities/{slug}/posts/{postId}          channel: general | announcements
+// communities/{slug}/slow/{channel_uid}      slowmode clock (server-checked)
+// communities/{slug}/audit/{id}              audit log
+// communities/{slug}/posts/{postId}          channel: channel id (general, announcements, …)
 // communities/{slug}/posts/{postId}/likes/{uid}
 // communities/{slug}/posts/{postId}/replies/{replyId}
 // users/{uid}/communityMemberships/{slug}    "my communities" index (owner-written)
 // users/{uid}/notifications/{id}             likes/replies in communities
 import {
   collection, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query,
-  serverTimestamp, startAfter, where, writeBatch, deleteDoc, updateDoc
+  serverTimestamp, setDoc, startAfter, Timestamp, where, writeBatch, deleteDoc, updateDoc
 } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { sendPushNotification } from "../pushNotifications.js";
+import { DEFAULT_CATEGORIES, DEFAULT_CHANNELS, DEFAULT_EVERYONE, DEFAULT_PERM_ROLES, DEFAULT_ROLES } from "./permissions.js";
 
 export const PAGE_SIZE = 15;
-export const CHANNELS = [
-  { id: "general", label: "general", description: "Chat, charts and calls" },
-  { id: "announcements", label: "announcements", description: "Mods post updates here", modOnly: true }
-];
 export const MAX_TAGS = 5;
 export const MAX_POST = 2000;
 export const MAX_REPLY = 1000;
@@ -30,7 +30,6 @@ export const MAX_IMAGES = 4;
 const POST_CLOUD = "uv53gojj";
 const POST_PRESET = "trenchtalk_uploads";
 
-export const isStaff = (role) => role === "owner" || role === "mod";
 export const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,30})[a-z0-9]$/;
 export const RESERVED_SLUGS = new Set(["new", "create", "admin", "trenchtalk", "official", "support", "settings", "explore", "mod", "mods"]);
@@ -77,6 +76,7 @@ export async function createCommunity(user, form) {
   const batch = writeBatch(db);
   batch.set(communityRef(slug), {
     ...settingsPayload(form), slug, ownerUid: user.uid, memberCount: 1, postCount: 0,
+    roles: DEFAULT_ROLES, permRoles: DEFAULT_PERM_ROLES, everyone: DEFAULT_EVERYONE, categories: DEFAULT_CATEGORIES, channels: DEFAULT_CHANNELS,
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastActivityAt: serverTimestamp()
   });
   batch.set(memberRef(slug, user.uid), { uid: user.uid, role: "owner", joinedAt: serverTimestamp(), holder: false });
@@ -85,8 +85,112 @@ export async function createCommunity(user, form) {
   return slug;
 }
 
-export async function updateCommunitySettings(id, form) {
-  await updateDoc(communityRef(id), { ...settingsPayload(form), updatedAt: serverTimestamp() });
+export async function updateCommunitySettings(actor, id, form) {
+  const batch = writeBatch(db);
+  batch.update(communityRef(id), { ...settingsPayload(form), updatedAt: serverTimestamp() });
+  audit(batch, actor, id, "community_update", "community", id, "Profile settings");
+  await batch.commit();
+}
+
+/* ---------- out12: structure (channels, categories, roles, permissions) ---------- */
+const STRUCTURE_KEYS = ["channels", "categories", "roles", "permRoles", "everyone"];
+/** Audit entry written in the same batch as the change (best effort: never blocks the change). */
+function audit(batch, actor, id, action, targetType, targetId, detail = "") {
+  if (!actor?.uid || !actor.canAudit) return;
+  batch.set(doc(collection(db, "communities", id, "audit")), {
+    actorUid: actor.uid, action: String(action).slice(0, 40), targetType: String(targetType).slice(0, 20),
+    targetId: String(targetId || "").slice(0, 128), detail: String(detail || "").slice(0, 300), createdAt: serverTimestamp()
+  });
+}
+/** patch: any of channels / categories / roles / permRoles / everyone (whole maps). */
+export async function updateStructure(actor, id, patch, log = null) {
+  const data = { updatedAt: serverTimestamp() };
+  for (const key of STRUCTURE_KEYS) if (patch[key] !== undefined) data[key] = patch[key];
+  const batch = writeBatch(db);
+  batch.update(communityRef(id), data);
+  if (log) audit(batch, actor, id, log.action, log.targetType, log.targetId, log.detail);
+  await batch.commit();
+}
+/** Add or remove ONE role (the rules allow one change per write). Converts old "mod" members. */
+export async function setMemberRole(actor, id, member, roleId, on) {
+  const current = [...(member.roles || [])];
+  if (member.role === "mod" && !current.includes("mod")) current.push("mod");
+  const next = on ? [...new Set([...current, roleId])] : current.filter(item => item !== roleId);
+  const data = { roles: next };
+  if (member.role === "mod") data.role = "member";
+  const batch = writeBatch(db);
+  batch.update(memberRef(id, member.uid), data);
+  audit(batch, actor, id, on ? "role_add" : "role_remove", "member", member.uid, roleId);
+  await batch.commit();
+}
+export async function setNickname(actor, id, uid, nick) {
+  const batch = writeBatch(db);
+  batch.update(memberRef(id, uid), { nick: String(nick || "").trim().slice(0, 32) });
+  if (uid !== actor.uid) audit(batch, actor, id, "nick_change", "member", uid, nick || "(cleared)");
+  await batch.commit();
+}
+export async function setTimeoutFor(actor, id, uid, seconds) {
+  const batch = writeBatch(db);
+  batch.update(memberRef(id, uid), { timeoutUntil: seconds ? Timestamp.fromMillis(Date.now() + seconds * 1000) : null, timeoutBy: actor.uid });
+  audit(batch, actor, id, seconds ? "member_timeout" : "timeout_clear", "member", uid, seconds ? `${Math.round(seconds / 60)} min` : "");
+  await batch.commit();
+}
+export async function listRoleMembers(id, roleId) {
+  const lists = await Promise.all([
+    getDocs(query(collection(db, "communities", id, "members"), where("roles", "array-contains", roleId), limit(100))),
+    roleId === "mod" ? getDocs(query(collection(db, "communities", id, "members"), where("role", "==", "mod"), limit(100))) : null
+  ]);
+  const seen = new Map();
+  lists.filter(Boolean).forEach(snap => rows(snap).forEach(row => seen.set(row.id, row)));
+  return [...seen.values()];
+}
+export async function listAudit(id) {
+  return rows(await getDocs(query(collection(db, "communities", id, "audit"), orderBy("createdAt", "desc"), limit(60))));
+}
+export async function getMember(id, uid) {
+  const snap = await getDoc(memberRef(id, uid));
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+}
+
+/* Live member docs for authors (role colour, nickname) — one listener per member, shared. */
+const memberCache = new Map();
+export function subscribeMember(id, uid, cb) {
+  const key = `${id}/${uid}`;
+  let entry = memberCache.get(key);
+  if (!entry) {
+    entry = { value: undefined, subs: new Set(), timer: null, unsub: null };
+    entry.unsub = onSnapshot(memberRef(id, uid), snap => { entry.value = snap.exists() ? snap.data() : null; entry.subs.forEach(fn => fn(entry.value)); }, () => { entry.value = null; entry.subs.forEach(fn => fn(null)); });
+    memberCache.set(key, entry);
+  }
+  clearTimeout(entry.timer);
+  entry.subs.add(cb);
+  if (entry.value !== undefined) cb(entry.value);
+  return () => {
+    entry.subs.delete(cb);
+    if (!entry.subs.size) entry.timer = setTimeout(() => { entry.unsub?.(); memberCache.delete(key); }, 60_000);
+  };
+}
+
+/* Your settings for a community, stored on your "my communities" entry. */
+export function watchMembershipPrefs(uid, id, cb) {
+  return onSnapshot(indexRef(uid, id), snap => cb(snap.exists() ? snap.data() : null), () => cb(null));
+}
+export const setMembershipPrefs = (uid, id, prefs) => updateDoc(indexRef(uid, id), prefs);
+
+/* 18+ channels: one-time self-confirmation (no ID checks). */
+const ageRef = (uid) => doc(db, "users", uid, "preferences", "ageGate");
+export function watchAgeGate(uid, cb) { return onSnapshot(ageRef(uid), snap => cb(Boolean(snap.exists() && snap.data().adult === true)), () => cb(false)); }
+export const confirmAdult = (uid) => setDoc(ageRef(uid), { adult: true, confirmedAt: serverTimestamp() });
+/** Age from a date of birth, if the profile has one (null when unknown). */
+export function ageFromDob(profile) {
+  const raw = profile?.dob || profile?.dateOfBirth || profile?.birthDate || profile?.birthday;
+  if (!raw) return null;
+  const date = raw?.toDate ? raw.toDate() : new Date(raw);
+  if (Number.isNaN(date.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - date.getFullYear();
+  if (now.getMonth() < date.getMonth() || (now.getMonth() === date.getMonth() && now.getDate() < date.getDate())) age -= 1;
+  return age;
 }
 
 export async function joinCommunity(user, id) {
@@ -112,8 +216,9 @@ export async function requestToJoin(user, id, note = "") {
 }
 export const cancelRequest = (user, id) => deleteDoc(doc(db, "communities", id, "requests", user.uid));
 
-export async function approveRequest(id, uid) {
+export async function approveRequest(id, uid, actor = null) {
   const batch = writeBatch(db);
+  audit(batch, actor, id, "request_approve", "member", uid);
   batch.set(memberRef(id, uid), { uid, role: "member", joinedAt: serverTimestamp(), holder: false });
   batch.update(communityRef(id), { memberCount: increment(1), lastMemberUid: uid });
   batch.delete(doc(db, "communities", id, "requests", uid));
@@ -121,7 +226,7 @@ export async function approveRequest(id, uid) {
 }
 export const declineRequest = (id, uid) => deleteDoc(doc(db, "communities", id, "requests", uid));
 
-/** Kick (and optionally ban). Mods can remove members; the owner can remove mods. */
+/** Kick (and optionally ban). Only members below your highest role (rules check it too). */
 export async function removeMember(actor, id, uid, { ban = false, reason = "" } = {}) {
   const batch = writeBatch(db);
   const existing = await getDoc(memberRef(id, uid));
@@ -130,10 +235,15 @@ export async function removeMember(actor, id, uid, { ban = false, reason = "" } 
     batch.update(communityRef(id), { memberCount: increment(-1), lastMemberUid: uid });
   }
   if (ban) batch.set(doc(db, "communities", id, "bans", uid), { uid, bannedBy: actor.uid, reason: String(reason).slice(0, 200), createdAt: serverTimestamp() });
+  audit(batch, actor, id, ban ? "member_ban" : "member_kick", "member", uid, reason);
   await batch.commit();
 }
-export const unban = (id, uid) => deleteDoc(doc(db, "communities", id, "bans", uid));
-export const setRole = (id, uid, role) => updateDoc(memberRef(id, uid), { role });
+export async function unban(id, uid, actor = null) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "communities", id, "bans", uid));
+  audit(batch, actor, id, "member_unban", "member", uid);
+  await batch.commit();
+}
 
 // Only a yes/no flag is stored: the wallet address and amount stay on the
 // device so member lists never leak anyone's holdings.
@@ -213,8 +323,11 @@ export async function listPosts(id, channel, cursor = null) {
 export function watchNewestPosts(id, channel, cb) {
   return onSnapshot(query(collection(db, "communities", id, "posts"), where("channel", "==", channel), orderBy("createdAt", "desc"), limit(PAGE_SIZE)), snap => cb(rows(snap), snap.docs[snap.docs.length - 1] || null), () => {});
 }
-export function watchPinned(id, cb) {
-  return onSnapshot(query(collection(db, "communities", id, "posts"), where("pinned", "==", true), orderBy("pinnedAt", "desc"), limit(5)), snap => cb(rows(snap)), () => cb([]));
+// Per channel (private channels are hidden by the rules). Equality-only: no composite index.
+const pinnedMs = (post) => post.pinnedAt?.toMillis ? post.pinnedAt.toMillis() : 0;
+export function watchPinned(id, channel, cb) {
+  return onSnapshot(query(collection(db, "communities", id, "posts"), where("channel", "==", channel), where("pinned", "==", true), limit(10)),
+    snap => cb(rows(snap).sort((a, b) => pinnedMs(b) - pinnedMs(a))), () => cb([]));
 }
 export async function listMembers(id, cursor = null) {
   const parts = [collection(db, "communities", id, "members"), orderBy("joinedAt", "desc")];
@@ -222,9 +335,6 @@ export async function listMembers(id, cursor = null) {
   parts.push(limit(30));
   const snap = await getDocs(query(...parts));
   return { items: rows(snap), cursor: snap.docs[snap.docs.length - 1] || null, done: snap.docs.length < 30 };
-}
-export async function listStaff(id) {
-  return rows(await getDocs(query(collection(db, "communities", id, "members"), where("role", "in", ["owner", "mod"]), limit(30))));
 }
 export async function listRequests(id) {
   return rows(await getDocs(query(collection(db, "communities", id, "requests"), orderBy("createdAt", "desc"), limit(50))));
@@ -252,18 +362,32 @@ export function extractMint(text) {
   return match ? match[1] : "";
 }
 
-export async function createPost(user, id, { channel, text, imageUrls = [], coinMint = "" }) {
+/** slowmode: true when the channel has slowmode and you can't bypass it (writes the server-checked clock). */
+export async function createPost(user, id, { channel, title = "", text, imageUrls = [], coinMint = "", slowmode = false }) {
   const batch = writeBatch(db);
   const ref = doc(collection(db, "communities", id, "posts"));
-  batch.set(ref, {
+  const data = {
     authorUid: user.uid, channel, text: String(text || "").slice(0, MAX_POST), imageUrls: imageUrls.slice(0, MAX_IMAGES),
     coinMint: BASE58.test(coinMint) ? coinMint : "", likeCount: 0, replyCount: 0, pinned: false, createdAt: serverTimestamp()
-  });
+  };
+  if (String(title).trim()) data.title = String(title).trim().slice(0, 100);
+  batch.set(ref, data);
+  if (slowmode) batch.set(doc(db, "communities", id, "slow", `${channel}_${user.uid}`), { at: serverTimestamp() });
   batch.update(communityRef(id), { lastActivityAt: serverTimestamp() });
   await batch.commit();
   return ref.id;
 }
-export const deletePost = (id, postId) => deleteDoc(doc(db, "communities", id, "posts", postId));
+export async function deletePost(id, postId, actor = null, post = null) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "communities", id, "posts", postId));
+  if (actor && post && post.authorUid !== actor.uid) audit(batch, actor, id, "post_delete", "post", postId, `#${post.channel}`);
+  await batch.commit();
+}
+/** Your slowmode clock for a channel (ms of your last post there, 0 if none). */
+export async function lastPostAt(id, channel, uid) {
+  try { const snap = await getDoc(doc(db, "communities", id, "slow", `${channel}_${uid}`)); return snap.exists() && snap.data().at?.toMillis ? snap.data().at.toMillis() : 0; }
+  catch { return 0; }
+}
 export function setPinned(actor, id, postId, pinned) {
   return updateDoc(doc(db, "communities", id, "posts", postId), pinned
     ? { pinned: true, pinnedAt: serverTimestamp(), pinnedBy: actor.uid }
@@ -301,8 +425,14 @@ export async function deleteReply(id, postId, replyId) {
 }
 
 /* ---------- notifications ---------- */
-export async function notify(fromUser, toUid, { type, communityId, communityName = "", postId, text = "", fromName = "" }) {
+export async function notify(fromUser, toUid, { type, communityId, communityName = "", postId, text = "", fromName = "", channel = "" }) {
   if (!toUid || toUid === fromUser.uid) return;
+  // Respect the recipient's notification settings for this community.
+  try {
+    const prefs = (await getDoc(indexRef(toUid, communityId))).data() || {};
+    if (prefs.notify === "none" || (prefs.notify === "mentions" && type === "community_like")) return;
+    if (channel && Array.isArray(prefs.muted) && prefs.muted.includes(channel)) return;
+  } catch { /* unreadable: notify as normal */ }
   try {
     const batch = writeBatch(db);
     batch.set(doc(collection(db, "users", toUid, "notifications")), {

@@ -107,13 +107,13 @@ export const UserAvatar = memo(function UserAvatar({ uid, fallback, size = 40, d
 });
 
 /** Display name with the member's name colour + name style, optional @handle and badge. */
-export const UserName = memo(function UserName({ uid, fallback, handle = false, badge = false, onClick, className = "" }) {
+export const UserName = memo(function UserName({ uid, fallback, handle = false, badge = false, onClick, className = "", nameOverride = "", style = null }) {
   const p = useLiveProfile(uid, fallback);
   const fx = nameStyleId(p.nameStyle);
   return (
     <Clickable onClick={onClick} label={onClick ? `Open ${profileName(p)}'s profile` : undefined}
-      className={`tt-uname ${fx !== "none" ? `name-fx-${fx}` : ""} ${p.nameColor ? "has-colour" : ""} ${className}`} style={profileVars(p)}>
-      <span className="tt-un">{profileName(p)}</span>
+      className={`tt-uname ${fx !== "none" ? `name-fx-${fx}` : ""} ${p.nameColor ? "has-colour" : ""} ${className}`} style={style ? { ...profileVars(p), ...style } : profileVars(p)}>
+      <span className="tt-un" title={nameOverride ? profileName(p) : undefined}>{nameOverride || profileName(p)}</span>
       {badge && p.badgeText && <span className="tt-ubadge" title={p.badgeText}>{p.badgeText}</span>}
       {handle && p.username && <span className="tt-uhandle">@{p.username}</span>}
     </Clickable>

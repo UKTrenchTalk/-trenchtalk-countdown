@@ -141,7 +141,7 @@ export default function CommunityForm({ initial = null, submitLabel = "Create co
         {tags.length > 0 && <div className="tt-cm-tag-row">{tags.map(tag => <span key={tag} className="tt-cm-tag">#{tag}</span>)}</div>}
       </label>
 
-      {!isOwner && editing && <p className="tt-cm-note">Only the owner can delete the community or change mods.</p>}
+      {!isOwner && editing && <p className="tt-cm-note">Only the owner can delete the community.</p>}
       {error && <p className="tt-cm-error" role="alert">{error}</p>}
       <div className="tt-cm-form-actions">
         {onCancel && <button type="button" className="tt-button-ghost" onClick={onCancel}>Cancel</button>}

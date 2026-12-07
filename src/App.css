@@ -1676,13 +1676,13 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 }
 .tt-person-card.tt-mini:hover { border-color: color-mix(in srgb, var(--mini-accent) 55%, var(--tt-border-strong)); }
 
-/* Desktop bottom-left profile card (out11 redesign).
-   Banner = tidy strip clipped by the card's corners; avatar overlaps its lower
-   edge; name over @handle; one small badge pill; cog right + vertically centred. */
-.tt-dashboard .tt-profile-area { padding-top: 14px; }
+/* Desktop bottom-left profile card (out12: compact again).
+   One slim row: the banner sits behind the whole card (dimmed so text stays
+   readable), small decorated avatar, name + badge pill, @handle, cog. */
+.tt-dashboard .tt-profile-area { padding-top: 12px; }
 .tt-sidecard.tt-mini {
-  flex: 1; min-width: 0; isolation: isolate; overflow: hidden; contain: paint;
-  border-radius: 16px; border: 1px solid var(--profile-border, var(--tt-sidebar-line));
+  position: relative; flex: 1; min-width: 0; isolation: isolate; overflow: hidden; contain: paint;
+  border-radius: 14px; border: 1px solid var(--profile-border, var(--tt-sidebar-line));
   background: var(--profile-card, var(--tt-sidebar-2)); color: var(--tt-text);
   transition: box-shadow .15s var(--tt-ease), border-color .15s;
 }
@@ -1690,25 +1690,25 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 .tt-sidecard.tt-mini:not(.has-card) { --tt-text: var(--tt-sidebar-text); --tt-text-muted: var(--tt-sidebar-muted); background: var(--tt-sidebar-2); }
 .tt-sidecard.tt-mini:hover, .tt-sidecard.tt-mini.active, .tt-sidecard.tt-mini:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mini-accent) 65%, transparent); }
 .tt-sidecard-banner {
-  position: relative; height: 40px; margin: 0; border-radius: 15px 15px 0 0; overflow: hidden;
-  background-color: color-mix(in srgb, var(--mini-accent) 75%, var(--profile-card, var(--tt-sidebar-2)));
-  background-size: cover; background-repeat: no-repeat; background-position: center;
+  position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden;
+  background-size: cover; background-repeat: no-repeat; background-position: center; opacity: .5;
 }
-.tt-sidecard-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--profile-card, var(--tt-sidebar-2)) 10%, transparent) 0%, color-mix(in srgb, var(--profile-card, var(--tt-sidebar-2)) 70%, transparent) 100%); }
-.tt-sidecard-row { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 0 6px 11px 10px; }
+.tt-sidecard-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--profile-card, var(--tt-sidebar-2)) 18%, color-mix(in srgb, var(--profile-card, var(--tt-sidebar-2)) 55%, transparent) 100%); }
+.tt-sidecard-row { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 54px; padding: 7px 5px 7px 8px; }
 .tt-sidecard-open {
-  flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 0; margin: 0;
-  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 12px;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 0; margin: 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 10px;
 }
 .tt-sidecard-open:focus-visible { outline: 2px solid var(--mini-accent); outline-offset: 2px; }
-.tt-sidecard-open > .tt-deco-wrap { margin-top: -18px; position: relative; z-index: 2; }
-.tt-sidecard .tt-mini-avatar { width: 44px; height: 44px; font-size: 17px; border-width: 3px; border-color: var(--profile-avatar-border, var(--profile-card, var(--tt-sidebar-2))); }
-.tt-sidecard-identity { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding-top: 5px; }
-.tt-sidecard .tt-mini-name { font-size: 14.5px; line-height: 1.2; max-width: 100%; }
-.tt-sidecard-handle { max-width: 100%; color: var(--tt-text-muted); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tt-sidecard-badge.tt-mini-badge { margin-top: 5px; padding: 2px 6px; font-size: 9px; line-height: 1.35; letter-spacing: .25px; text-transform: uppercase; max-width: 100%; }
+.tt-sidecard-open > .tt-deco-wrap { flex: 0 0 auto; margin: 0; --deco-w: 2px; }
+.tt-sidecard .tt-mini-avatar { width: 36px; height: 36px; font-size: 14px; border-width: 2px; border-color: var(--profile-avatar-border, var(--profile-card, var(--tt-sidebar-2))); }
+.tt-sidecard-identity { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 1px; }
+.tt-sidecard .tt-mini-name { font-size: 13.5px; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-sidecard-sub { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.tt-sidecard-handle { min-width: 0; flex: 0 1 auto; color: var(--tt-text-muted); font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-sidecard-badge.tt-mini-badge { flex: 0 1 auto; min-width: 0; margin: 0; padding: 1px 5px; font-size: 8.5px; line-height: 1.35; letter-spacing: .25px; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tt-mini-badge-more { margin-left: 4px; font-style: normal; opacity: .7; }
-.tt-sidecard-settings.tt-sidebar-settings { width: 34px; height: 34px; flex: 0 0 34px; align-self: center; margin-top: 2px; border-radius: 10px; color: var(--tt-text-muted); }
+.tt-sidecard-settings.tt-sidebar-settings { width: 32px; height: 32px; flex: 0 0 32px; align-self: center; margin: 0; border-radius: 9px; color: var(--tt-text-muted); }
 .tt-sidecard-settings.tt-sidebar-settings:hover { background: var(--tt-hover-strong, rgb(255 255 255 / .08)); color: var(--tt-text); }
 .tt-sidecard:not(.has-card) .tt-sidecard-settings:hover { background: color-mix(in srgb, var(--tt-sidebar-text) 10%, transparent); }
 
@@ -1717,31 +1717,36 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 .tt-dashboard.tt-sidebar-collapsed .tt-sidecard-banner,
 .tt-dashboard.tt-sidebar-collapsed .tt-sidecard-identity,
 .tt-dashboard.tt-sidebar-collapsed .tt-sidecard-settings { display: none; }
-.tt-dashboard.tt-sidebar-collapsed .tt-sidecard-row { padding: 4px; justify-content: center; }
-.tt-dashboard.tt-sidebar-collapsed .tt-sidecard-open > .tt-deco-wrap { margin-top: 0; }
-.tt-dashboard.tt-sidebar-collapsed .tt-sidecard .tt-mini-avatar { border-color: var(--tt-sidebar); }
+.tt-dashboard.tt-sidebar-collapsed .tt-sidecard-row { padding: 4px; min-height: 0; justify-content: center; }
+.tt-dashboard.tt-sidebar-collapsed .tt-sidecard .tt-mini-avatar { width: 40px; height: 40px; border-color: var(--tt-sidebar); }
 @media (min-width: 751px) and (max-width: 1100px) {
   .tt-dashboard .tt-sidecard.tt-mini { flex: 0 0 auto; border: 0; background: transparent; box-shadow: none; overflow: visible; contain: none; }
   .tt-dashboard .tt-sidecard-banner, .tt-dashboard .tt-sidecard-identity, .tt-dashboard .tt-sidecard-settings { display: none !important; }
-  .tt-dashboard .tt-sidecard-row { padding: 4px; justify-content: center; }
-  .tt-dashboard .tt-sidecard-open > .tt-deco-wrap { margin-top: 0; }
+  .tt-dashboard .tt-sidecard-row { padding: 4px; min-height: 0; justify-content: center; }
 }
 @media (max-width: 750px) {
   .tt-dashboard .tt-sidebar .tt-sidecard-identity { display: flex; }
   .tt-dashboard .tt-sidebar .tt-sidecard-settings { display: grid; }
 }
 
-/* Phone drawer header */
-.tt-mini-drawer { margin: 4px 12px 6px; border-radius: 20px; box-shadow: 0 8px 24px -12px rgb(0 0 0 / .35); }
-.tt-mini-drawer .tt-mini-banner { height: 76px; }
+/* Phone drawer header (out12: compact). Banner strip, avatar beside the name. */
+.tt-mini-drawer { margin: 2px 12px 4px; border-radius: 16px; box-shadow: 0 8px 22px -14px rgb(0 0 0 / .45); }
+.tt-mini-drawer:not(.has-card) { --tt-text: var(--tt-sidebar-text); --tt-text-muted: var(--tt-sidebar-muted); background: var(--tt-sidebar-2); border-color: var(--tt-sidebar-line); }
+.tt-mini-drawer .tt-mini-banner { height: 46px; }
 .tt-mini-close {
-  position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%;
+  position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%;
   background: rgb(0 0 0 / .38); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
-.tt-mini-drawer .tt-mini-body { padding-bottom: 16px; }
-.tt-mini-drawer .tt-mini-body > .tt-deco-wrap, .tt-mini-drawer .tt-mini-avatar-button { margin-top: -32px; }
-.tt-mini-drawer .tt-mini-avatar { width: 64px; height: 64px; font-size: 24px; border-width: 4px; }
-.tt-mini-drawer .tt-mini-name { font-size: 20px; }
+.tt-mini-drawer .tt-mini-body { padding: 0 12px 11px; gap: 0; }
+.tt-mini-drawer-row { display: flex; align-items: flex-end; gap: 10px; min-width: 0; width: 100%; }
+.tt-mini-drawer .tt-mini-drawer-row .tt-mini-avatar-button { margin: -20px 0 0; flex: 0 0 auto; }
+.tt-mini-drawer .tt-mini-avatar { width: 48px; height: 48px; font-size: 18px; border-width: 3px; }
+.tt-mini-drawer .tt-mini-identity { flex: 1; min-width: 0; padding-bottom: 1px; }
+.tt-mini-drawer .tt-mini-name { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-mini-drawer .tt-mini-sub { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tt-mini-drawer .tt-mini-handle { font-size: 12.5px; }
+.tt-mini-drawer .tt-mini-badge { margin: 0; padding: 1px 6px; font-size: 9px; text-transform: uppercase; letter-spacing: .25px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-mini-drawer .tt-mini-stats { margin-top: 9px; gap: 2px 12px; font-size: 12.5px; }
 .tt-mini-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; color: var(--tt-text-muted); font-size: 13.5px; }
 .tt-mini-stats > span { display: inline-flex; align-items: center; gap: 4px; }
 .tt-mini-stats b { color: var(--tt-text); font-weight: 800; }
@@ -1809,4 +1814,42 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
   .ttdm-attach { width: 40px; height: 40px; flex-basis: 40px; margin-bottom: 2px; }
   .ttdm-emoji, .ttdm-send { width: 42px; height: 42px; flex-basis: 42px; margin-bottom: 0; }
   .ttdm-composer-hint { display: none; }
+}
+
+/* ==========================================================================
+   out12 · Phone shell follows the selected theme (like the desktop sidebar):
+   the top app bar and the account drawer use the theme's sidebar colours.
+   ========================================================================== */
+@media (max-width: 750px) {
+  .tt-dashboard .tt-mobile-top-actions {
+    --tt-text: var(--tt-sidebar-text);
+    --tt-hover: color-mix(in srgb, var(--tt-sidebar-text) 10%, transparent);
+    background: color-mix(in srgb, var(--tt-sidebar) 94%, transparent);
+    border-bottom: .5px solid var(--tt-sidebar-line);
+    color: var(--tt-sidebar-text);
+  }
+  .tt-mobile-avatar, .tt-mobile-icon-button { color: var(--tt-sidebar-text); }
+  .tt-mobile-brand .tt-brand-mark { background: var(--tt-accent); }
+  .tt-mobile-brand .tt-brand-name { color: var(--tt-brand-text, var(--tt-sidebar-text)); }
+  .tt-mobile-brand .tt-brand-name span { color: var(--tt-accent); }
+  :root[data-tt-theme="light"] .tt-mobile-brand .tt-brand-mark { background: var(--tt-primary); }
+  :root[data-tt-theme="light"] .tt-mobile-brand .tt-brand-name span { color: var(--tt-primary); }
+  :root[data-tt-theme="mono"] .tt-mobile-brand .tt-brand-mark { background: var(--tt-sidebar-text); }
+
+  .tt-account-drawer {
+    --tt-text: var(--tt-sidebar-text);
+    --tt-text-muted: var(--tt-sidebar-muted);
+    --tt-border-strong: var(--tt-sidebar-line);
+    --tt-hover: color-mix(in srgb, var(--tt-sidebar-text) 7%, transparent);
+    --tt-hover-strong: color-mix(in srgb, var(--tt-sidebar-text) 12%, transparent);
+    background: var(--tt-sidebar); color: var(--tt-sidebar-text);
+    border-right: 1px solid var(--tt-sidebar-line);
+  }
+  .tt-account-drawer-nav button, .tt-account-drawer-foot button { color: var(--tt-sidebar-text); }
+  .tt-account-drawer-nav button svg, .tt-account-drawer-foot button svg { color: var(--tt-sidebar-muted); }
+  .tt-account-drawer-nav button.active { color: var(--tt-accent); background: var(--tt-sidebar-2); }
+  .tt-account-drawer-nav button.active svg { color: currentColor; }
+  :root[data-tt-theme="light"] .tt-account-drawer-nav button.active { color: var(--tt-primary); }
+  .tt-account-drawer-foot button.is-danger, .tt-account-drawer-foot button.is-danger svg { color: color-mix(in srgb, var(--tt-danger) 70%, var(--tt-sidebar-text)); }
+  :root[data-tt-theme="light"] .tt-account-drawer-foot button.is-danger { color: var(--tt-danger); }
 }

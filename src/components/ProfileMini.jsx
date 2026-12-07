@@ -82,8 +82,8 @@ export function TopBadge({ text, className = "" }) {
   );
 }
 
-/** Desktop bottom-left profile card. Banner strip, avatar overlapping it,
- * name (with name style) over @handle, top badge pill, settings cog on the right. */
+/** Desktop bottom-left profile card (compact): banner behind the row, small
+ * decorated avatar, name (with name style), @handle + top badge pill, cog. */
 export function RailProfile({ profile, name, username, active, onOpen, onSettings }) {
   return (
     <div className={miniClass(profile, `tt-sidecard ${active ? "active" : ""}`)} style={miniVars(profile)}>
@@ -93,8 +93,10 @@ export function RailProfile({ profile, name, username, active, onOpen, onSetting
           <MiniAvatar profile={profile} name={name} className="tt-sidecard-avatar" />
           <span className="tt-sidecard-identity tt-profile-details">
             <h2 className="tt-mini-name">{name}</h2>
-            <small className="tt-sidecard-handle">@{username}</small>
-            {profile?.badgeText && <TopBadge text={profile.badgeText} className="tt-sidecard-badge" />}
+            <span className="tt-sidecard-sub">
+              <small className="tt-sidecard-handle">@{username}</small>
+              {profile?.badgeText && <TopBadge text={profile.badgeText} className="tt-sidecard-badge" />}
+            </span>
           </span>
         </button>
         {onSettings && (
@@ -119,14 +121,18 @@ export function DrawerProfile({ profile, name, username, stats, onOpen, onClose,
         </button>
       </div>
       <div className="tt-mini-body">
-        <button type="button" className="tt-mini-avatar-button" onClick={onOpen} aria-label="My profile" tabIndex={closeTabIndex}>
-          <MiniAvatar profile={profile} name={name} />
-        </button>
-        <div className="tt-mini-identity">
-          <h2 className="tt-mini-name">{name}</h2>
-          <span className="tt-mini-handle">@{username}</span>
+        <div className="tt-mini-drawer-row">
+          <button type="button" className="tt-mini-avatar-button" onClick={onOpen} aria-label="My profile" tabIndex={closeTabIndex}>
+            <MiniAvatar profile={profile} name={name} />
+          </button>
+          <div className="tt-mini-identity">
+            <h2 className="tt-mini-name">{name}</h2>
+            <span className="tt-mini-sub">
+              <span className="tt-mini-handle">@{username}</span>
+              {profile?.badgeText && <TopBadge text={profile.badgeText} />}
+            </span>
+          </div>
         </div>
-        {profile?.badgeText && <TopBadge text={profile.badgeText} />}
         <div className="tt-mini-stats" aria-live="polite">
           <span><StatNumber value={stats?.following} /> Following</span>
           <span><StatNumber value={stats?.followers} /> Followers</span>

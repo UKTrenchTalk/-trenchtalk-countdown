@@ -1,18 +1,24 @@
-// One community: header, channels, feed (posts, likes, replies, pins), members,
-// moderation and settings. Discord-style channel rail on desktop, tabs on phone.
+// One community (out12): Discord-style header menu, categories + channels with
+// per-channel permissions, roles, slowmode, 18+ gate, feed, members and settings.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icon.jsx";
-import { UserAvatar, UserName, useLiveProfile, profileName } from "../profiles/liveProfiles.jsx";
-import CommunityForm from "./CommunityForm.jsx";
+import { UserAvatar, useLiveProfile } from "../profiles/liveProfiles.jsx";
 import { CommunityIcon } from "./CommunityIcon.jsx";
 import {
-  CHANNELS, MAX_IMAGES, MAX_POST, MAX_REPLY, addReply, approveRequest, cancelRequest, createPost, declineRequest,
-  deleteCommunity, deletePost, deleteReply, extractMint, isStaff, joinCommunity, leaveCommunity, listBans, listMembers,
-  listPosts, listRequests, listStaff, notify, removeMember, requestToJoin, setHolder, setPinned, setRole, toggleLike,
-  unban, updateCommunitySettings, uploadPostImage, watchBan, watchCommunity, watchLiked, watchMembership, watchNewestPosts,
-  watchPinned, watchReplies, watchRequest
+  MAX_IMAGES, MAX_POST, MAX_REPLY, addReply, ageFromDob, cancelRequest, confirmAdult, createPost, deletePost, deleteReply,
+  extractMint, getMember, joinCommunity, lastPostAt, leaveCommunity, listMembers, listPosts, notify, removeMember, requestToJoin, setHolder,
+  setMembershipPrefs, setNickname, setPinned, toggleLike, updateStructure, uploadPostImage, watchAgeGate, watchBan, watchCommunity,
+  watchLiked, watchMembership, watchMembershipPrefs, watchNewestPosts, watchPinned, watchReplies, watchRequest
 } from "./communityService.js";
 import { connectForAddress, detectWallets, formatUsd, tokenBalance, tokenInfo } from "./tokenGate.js";
+import {
+  CHANNEL_TYPES, SLOWMODE_OPTIONS, basePerms, channelPerms, channelTree, displayRole, isOwner as ownerCheck, isTimedOut, memberRoles,
+  normalizeCommunity, outranks, sortedRoles, topPosition
+} from "./permissions.js";
+import { ChannelGlyph, CommunityCtx, CommunityName, Modal, RoleIcon, Switch, formatWait, useCommunity } from "./communityUi.jsx";
+import { CategorySettingsModal, ChannelSettingsModal, CreateCategoryModal, CreateChannelModal } from "./ChannelSettings.jsx";
+import CommunitySettingsModal from "./CommunitySettings.jsx";
+import "./communities12.css";
 
 function timeAgo(value) {
   const ms = value?.toMillis ? value.toMillis() : value ? new Date(value).getTime() : Date.now();
@@ -24,7 +30,6 @@ function timeAgo(value) {
   return new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
 }
 const short = (mint) => `${mint.slice(0, 4)}…${mint.slice(-4)}`;
-const ROLE_LABEL = { owner: "Owner", mod: "Mod" };
 
 export { CommunityIcon };
 
@@ -63,14 +68,20 @@ function RichText({ text }) {
     : <span key={index}>{part}</span>)}</p>;
 }
 
+
+const slowLabel = (seconds) => SLOWMODE_OPTIONS.find(([value]) => value === seconds)?.[1] || `${seconds}s`;
+const denied = (error, fallback) => (error?.code === "permission-denied" ? "You don't have permission to do that here." : fallback);
+
 /* ---------- replies ---------- */
-function Replies({ user, community, post, member, staff, onOpenProfile, profile }) {
+function Replies({ post, perms, onOpenProfile }) {
+  const { user, profile, community, member } = useCommunity();
   const [replies, setReplies] = useState(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => watchReplies(community.id, post.id, setReplies), [community.id, post.id]);
-  const canReply = Boolean(member);
+  const timedOut = isTimedOut(member);
+  const canReply = Boolean(member) && perms.has("replyThreads") && !timedOut;
   async function send(event) {
     event.preventDefault();
     const value = text.trim();
@@ -79,8 +90,8 @@ function Replies({ user, community, post, member, staff, onOpenProfile, profile 
     try {
       await addReply(user, community.id, post, value);
       setText("");
-      notify(user, post.authorUid, { type: "community_reply", communityId: community.id, communityName: community.name, postId: post.id, text: value, fromName: profile?.displayName });
-    } catch (replyError) { setError(replyError?.code === "permission-denied" ? "Join the community to reply." : "Couldn't send that reply."); }
+      notify(user, post.authorUid, { type: "community_reply", communityId: community.id, communityName: community.name, postId: post.id, text: value, fromName: profile?.displayName, channel: post.channel });
+    } catch (replyError) { setError(denied(replyError, "Couldn't send that reply.")); }
     finally { setBusy(false); }
   }
   return (
@@ -89,8 +100,8 @@ function Replies({ user, community, post, member, staff, onOpenProfile, profile 
         <div className="tt-cm-reply" key={reply.id}>
           <UserAvatar uid={reply.authorUid} size={28} onClick={() => onOpenProfile?.(reply.authorUid)} />
           <div className="tt-cm-reply-body">
-            <div className="tt-cm-reply-meta"><UserName uid={reply.authorUid} onClick={() => onOpenProfile?.(reply.authorUid)} />{staff[reply.authorUid] && <span className={`tt-cm-role is-${staff[reply.authorUid]}`}>{ROLE_LABEL[staff[reply.authorUid]]}</span>}<time>{timeAgo(reply.createdAt)}</time>
-              {(reply.authorUid === user.uid || isStaff(member?.role)) && <button type="button" className="tt-cm-reply-delete" aria-label="Delete reply" title="Delete reply" onClick={() => deleteReply(community.id, post.id, reply.id).catch(() => {})}><Icon name="trash" size={13} /></button>}
+            <div className="tt-cm-reply-meta"><CommunityName uid={reply.authorUid} onClick={() => onOpenProfile?.(reply.authorUid)} /><time>{timeAgo(reply.createdAt)}</time>
+              {(reply.authorUid === user.uid || perms.has("manageMessages")) && <button type="button" className="tt-cm-reply-delete" aria-label="Delete reply" title="Delete reply" onClick={() => deleteReply(community.id, post.id, reply.id).catch(() => {})}><Icon name="trash" size={13} /></button>}
             </div>
             <RichText text={reply.text} />
           </div>
@@ -101,59 +112,75 @@ function Replies({ user, community, post, member, staff, onOpenProfile, profile 
           <input value={text} onChange={e => setText(e.target.value)} maxLength={MAX_REPLY} placeholder="Write a reply…" aria-label="Write a reply" />
           <button type="submit" disabled={!text.trim() || busy}>{busy ? "…" : "Reply"}</button>
         </form>
-      ) : <p className="tt-cm-muted">Join to reply.</p>}
+      ) : <p className="tt-cm-muted">{!member ? "Join to reply." : timedOut ? "You're timed out." : "You can't reply in this channel."}</p>}
       {error && <p className="tt-cm-error" role="alert">{error}</p>}
     </div>
   );
 }
 
 /* ---------- post ---------- */
-const PostCard = memo(function PostCard({ user, profile, community, post, member, staff, onOpenProfile, onModerateUser }) {
+const PostCard = memo(function PostCard({ post, perms, channel, onOpenProfile }) {
+  const ctx = useCommunity();
+  const { user, profile, community, member, struct, actor } = ctx;
   const [liked, setLiked] = useState(false);
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [pending, setPending] = useState(false);
-  const staffMe = isStaff(member?.role);
+  const [reveal, setReveal] = useState(channel.content !== "spoiler");
   useEffect(() => watchLiked(community.id, post.id, user.uid, setLiked), [community.id, post.id, user.uid]);
+  const timedOut = isTimedOut(member);
+  const canLike = Boolean(member) && perms.has("addReactions") && !timedOut;
   async function like() {
-    if (!member || pending) return;
+    if (!canLike || pending) return;
     setPending(true);
     try {
       await toggleLike(user, community.id, post, liked);
-      if (!liked) notify(user, post.authorUid, { type: "community_like", communityId: community.id, communityName: community.name, postId: post.id, text: post.text?.slice(0, 80), fromName: profile?.displayName });
+      if (!liked) notify(user, post.authorUid, { type: "community_like", communityId: community.id, communityName: community.name, postId: post.id, text: post.text?.slice(0, 80), fromName: profile?.displayName, channel: post.channel });
     } catch (error) { console.warn("Like failed", error?.code); }
     finally { setPending(false); }
   }
-  const authorRole = staff[post.authorUid];
-  const canDelete = post.authorUid === user.uid || staffMe;
+  const mine = post.authorUid === user.uid;
+  const canDelete = mine || perms.has("manageMessages");
+  const canPin = perms.has("pinMessages");
+  const [authorDoc, setAuthorDoc] = useState(null);
+  const canModerate = !mine && (ctx.base.has("kickMembers") || ctx.base.has("banMembers"));
+  useEffect(() => { if (menu && canModerate) getMember(community.id, post.authorUid).then(setAuthorDoc).catch(() => setAuthorDoc(null)); }, [menu, canModerate, community.id, post.authorUid]);
+  const above = authorDoc && outranks(community, struct, member, user.uid, authorDoc, post.authorUid);
+  async function mod(ban) {
+    setMenu(false);
+    if (!window.confirm(ban ? "Ban the author? They won't be able to rejoin." : "Kick the author?")) return;
+    try { await removeMember(actor, community.id, post.authorUid, { ban }); } catch (error) { window.alert(denied(error, "That didn't work.")); }
+  }
   return (
     <article className={`tt-cm-post ${post.pinned ? "is-pinned" : ""}`}>
       <UserAvatar uid={post.authorUid} size={42} onClick={() => onOpenProfile?.(post.authorUid)} />
       <div className="tt-cm-post-body">
         <header className="tt-cm-post-meta">
-          <UserName uid={post.authorUid} badge onClick={() => onOpenProfile?.(post.authorUid)} />
-          {authorRole && <span className={`tt-cm-role is-${authorRole}`}>{ROLE_LABEL[authorRole]}</span>}
+          <CommunityName uid={post.authorUid} badge onClick={() => onOpenProfile?.(post.authorUid)} />
           <time>{timeAgo(post.createdAt)}</time>
           {post.pinned && <span className="tt-cm-pin-label"><Icon name="bookmark" size={12} /> Pinned</span>}
-          {(canDelete || staffMe) && (
+          {(canDelete || canPin || canModerate) && (
             <div className="tt-cm-post-menu">
               <button type="button" className="tt-cm-icon-button" aria-label="Post options" aria-expanded={menu} onClick={() => setMenu(value => !value)}><Icon name="more" size={18} stroke={3} /></button>
               {menu && <div className="tt-cm-menu" role="menu" onMouseLeave={() => setMenu(false)}>
-                {staffMe && <button type="button" role="menuitem" onClick={() => { setMenu(false); setPinned(user, community.id, post.id, !post.pinned).catch(() => {}); }}>{post.pinned ? "Unpin post" : "Pin post"}</button>}
-                {canDelete && <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); if (window.confirm("Delete this post?")) deletePost(community.id, post.id).catch(() => {}); }}>Delete post</button>}
-                {staffMe && post.authorUid !== user.uid && authorRole !== "owner" && (member.role === "owner" || !authorRole) && <>
-                  <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); onModerateUser(post.authorUid, false); }}>Kick author</button>
-                  <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); onModerateUser(post.authorUid, true); }}>Ban author</button>
-                </>}
+                {canPin && <button type="button" role="menuitem" onClick={() => { setMenu(false); setPinned(user, community.id, post.id, !post.pinned).catch(() => {}); }}>{post.pinned ? "Unpin post" : "Pin post"}</button>}
+                {canDelete && <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); if (window.confirm("Delete this post?")) deletePost(community.id, post.id, actor, post).catch(() => {}); }}>Delete post</button>}
+                {canModerate && above && ctx.base.has("kickMembers") && <button type="button" role="menuitem" className="danger" onClick={() => mod(false)}>Kick author</button>}
+                {canModerate && above && ctx.base.has("banMembers") && <button type="button" role="menuitem" className="danger" onClick={() => mod(true)}>Ban author</button>}
               </div>}
             </div>
           )}
         </header>
-        {post.text && <RichText text={post.text} />}
-        {post.imageUrls?.length > 0 && <div className={`tt-cm-images n${post.imageUrls.length}`}>{post.imageUrls.map(url => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt="" loading="lazy" /></a>)}</div>}
+        {post.title && <h3 className="tt-cm-post-title">{post.title}</h3>}
+        <div className={`tt-cm-spoiler ${reveal ? "is-revealed" : ""}`} onClick={() => setReveal(true)} role={reveal ? undefined : "button"} tabIndex={reveal ? undefined : 0}
+          onKeyDown={event => { if (!reveal && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setReveal(true); } }} aria-label={reveal ? undefined : "Spoiler, click to reveal"}>
+          {!reveal && <span className="tt-cm-spoiler-tag">SPOILER · tap to reveal</span>}
+          {post.text && <RichText text={post.text} />}
+          {post.imageUrls?.length > 0 && <div className={`tt-cm-images n${post.imageUrls.length}`}>{post.imageUrls.map(url => <a key={url} href={url} target="_blank" rel="noreferrer" onClick={event => { if (!reveal) event.preventDefault(); }}><img src={url} alt="" loading="lazy" /></a>)}</div>}
+        </div>
         {post.coinMint && <TokenCard mint={post.coinMint} compact />}
         <footer className="tt-cm-post-actions">
-          <button type="button" className={liked ? "is-liked" : ""} disabled={!member} title={member ? (liked ? "Unlike" : "Like") : "Join to like"} onClick={like} aria-pressed={liked}>
+          <button type="button" className={liked ? "is-liked" : ""} disabled={!canLike} title={canLike ? (liked ? "Unlike" : "Like") : member ? "You can't react here" : "Join to like"} onClick={like} aria-pressed={liked}>
             <svg viewBox="0 0 24 24" width="17" height="17" fill={liked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.8 1.3-1.7 2.9-2.8 4.9-2.8 3.5 0 5.6 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" /></svg>
             <span>{post.likeCount || 0}</span>
           </button>
@@ -161,21 +188,37 @@ const PostCard = memo(function PostCard({ user, profile, community, post, member
             <Icon name="reply" size={16} /><span>{post.replyCount || 0}</span>
           </button>
         </footer>
-        {open && <Replies user={user} profile={profile} community={community} post={post} member={member} staff={staff} onOpenProfile={onOpenProfile} />}
+        {open && <Replies post={post} perms={perms} onOpenProfile={onOpenProfile} />}
       </div>
     </article>
   );
 });
 
 /* ---------- composer ---------- */
-function PostComposer({ user, profile, community, channel, onPosted }) {
+function PostComposer({ channelId, channel, perms, onPosted }) {
+  const { user, profile, community } = useCommunity();
   const [text, setText] = useState("");
+  const [title, setTitle] = useState("");
   const [images, setImages] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [nextAt, setNextAt] = useState(0);
+  const [now, setNow] = useState(Date.now());
   const fileRef = useRef(null);
-  const mint = extractMint(text);
+  const slow = channel.slowmode > 0 && !perms.has("bypassSlowmode");
+  const canAttach = perms.has("attachFiles");
+  const canEmbed = perms.has("embedLinks");
+  const mint = canEmbed ? extractMint(text) : "";
+  const forum = channel.type === "forum";
+  useEffect(() => {
+    if (!slow) { setNextAt(0); return undefined; }
+    let live = true;
+    lastPostAt(community.id, channelId, user.uid).then(ms => { if (live && ms) setNextAt(ms + channel.slowmode * 1000); });
+    return () => { live = false; };
+  }, [slow, community.id, channelId, user.uid, channel.slowmode]);
+  useEffect(() => { if (nextAt <= Date.now()) return undefined; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [nextAt]);
+  const waiting = slow && nextAt > now ? nextAt - now : 0;
   async function addImage(file) {
     if (!file || images.length >= MAX_IMAGES) return;
     setUploading(true); setError("");
@@ -185,28 +228,31 @@ function PostComposer({ user, profile, community, channel, onPosted }) {
   }
   async function submit(event) {
     event.preventDefault();
-    if ((!text.trim() && !images.length) || busy) return;
+    if ((!text.trim() && !images.length) || busy || waiting || (forum && !title.trim())) return;
     setBusy(true); setError("");
     try {
-      await createPost(user, community.id, { channel, text: text.trim(), imageUrls: images, coinMint: mint });
-      setText(""); setImages([]); onPosted?.();
-    } catch (postError) { setError(postError?.code === "permission-denied" ? "You can't post here." : "Couldn't post. Try again."); }
+      await createPost(user, community.id, { channel: channelId, title: forum ? title : "", text: text.trim(), imageUrls: images, coinMint: mint, slowmode: slow });
+      setText(""); setTitle(""); setImages([]); onPosted?.();
+      if (slow) { setNextAt(Date.now() + channel.slowmode * 1000); setNow(Date.now()); }
+    } catch (postError) { setError(postError?.code === "permission-denied" ? (slow ? "Slowmode is on — wait a moment and try again." : "You can't post here.") : "Couldn't post. Try again."); }
     finally { setBusy(false); }
   }
+  const placeholder = channel.type === "announcement" ? `Post an announcement in #${channel.name}…` : forum ? "Write the first message of your post…" : `Message #${channel.name}${canEmbed ? " — paste a CA to attach a price card" : ""}`;
   return (
     <form className="tt-cm-composer" onSubmit={submit}>
       <UserAvatar uid={user.uid} fallback={profile} size={40} />
       <div className="tt-cm-composer-main">
-        <textarea value={text} onChange={e => setText(e.target.value)} maxLength={MAX_POST} rows={2}
-          placeholder={channel === "announcements" ? "Post an announcement…" : `Share something with c/${community.id}… paste a CA to attach a price card`}
+        {forum && <input className="tt-cm-forum-title" value={title} onChange={e => setTitle(e.target.value)} maxLength={100} placeholder="Post title (required)" aria-label="Post title" />}
+        <textarea value={text} onChange={e => setText(e.target.value)} maxLength={MAX_POST} rows={2} placeholder={placeholder}
           onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit(e); }} aria-label="Write a post" />
         {images.length > 0 && <div className="tt-cm-composer-images">{images.map(url => <span key={url}><img src={url} alt="" /><button type="button" aria-label="Remove image" onClick={() => setImages(list => list.filter(item => item !== url))}>×</button></span>)}</div>}
         {mint && <TokenCard mint={mint} compact />}
         <div className="tt-cm-composer-bar">
           <input ref={fileRef} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => { addImage(e.target.files?.[0]); e.target.value = ""; }} />
-          <button type="button" className="tt-cm-icon-button" title={`Add image (up to ${MAX_IMAGES}, 8 MB each)`} aria-label="Add image" disabled={uploading || images.length >= MAX_IMAGES} onClick={() => fileRef.current?.click()}>{uploading ? <span className="ttdm-spinner" /> : <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="m20.5 16-4.8-4.8L7 19.5" /></svg>}</button>
+          {canAttach && <button type="button" className="tt-cm-icon-button" title={`Add image (up to ${MAX_IMAGES}, 8 MB each)`} aria-label="Add image" disabled={uploading || images.length >= MAX_IMAGES} onClick={() => fileRef.current?.click()}>{uploading ? <span className="ttdm-spinner" /> : <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="m20.5 16-4.8-4.8L7 19.5" /></svg>}</button>}
+          {slow && <span className={`tt-cm-slowchip ${waiting ? "is-waiting" : ""}`} title={`Slowmode: one post every ${slowLabel(channel.slowmode)}`}>🐢 {waiting ? formatWait(waiting) : slowLabel(channel.slowmode)}</span>}
           <span className="tt-cm-count">{text.length > MAX_POST - 200 ? `${MAX_POST - text.length}` : ""}</span>
-          <button type="submit" className="tt-button-primary tt-cm-post-button" disabled={busy || uploading || (!text.trim() && !images.length)}>{busy ? "Posting…" : "Post"}</button>
+          <button type="submit" className="tt-button-primary tt-cm-post-button" disabled={busy || uploading || waiting > 0 || (!text.trim() && !images.length) || (forum && !title.trim())}>{busy ? "Posting…" : waiting ? `Wait ${formatWait(waiting)}` : "Post"}</button>
         </div>
         {error && <p className="tt-cm-error" role="alert">{error}</p>}
       </div>
@@ -214,8 +260,33 @@ function PostComposer({ user, profile, community, channel, onPosted }) {
   );
 }
 
+/* ---------- 18+ gate ---------- */
+function AgeGate({ channel, onBack }) {
+  const { user, profile } = useCommunity();
+  const [busy, setBusy] = useState(false);
+  const age = ageFromDob(profile);
+  if (age != null && age < 18) return (
+    <div className="tt-cm-agegate is-blocked"><span aria-hidden="true">🔞</span><h3>Age-restricted channel</h3>
+      <p>#{channel.name} is for adults only. Your profile says you're under 18, so it isn't available to you.</p>
+      {onBack && <button type="button" className="tt-button-ghost" onClick={onBack}>Go back</button>}</div>
+  );
+  return (
+    <div className="tt-cm-agegate"><span aria-hidden="true">🔞</span><h3>Age-restricted channel</h3>
+      <p>#{channel.name} may contain content that isn't suitable for everyone. {age != null ? "Your profile date of birth says you're 18 or over." : "Confirm you're 18 or over to continue. We'll remember this on your account."}</p>
+      <div className="tt-cm-empty-actions">
+        {onBack && <button type="button" className="tt-button-ghost" onClick={onBack}>Nope</button>}
+        <button type="button" className="tt-button-primary" disabled={busy} onClick={async () => { setBusy(true); try { await confirmAdult(user.uid); } catch { setBusy(false); } }}>{age != null ? "Continue" : "I'm 18 or over"}</button>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- feed ---------- */
-function Feed({ user, profile, community, channel, member, staff, onOpenProfile, onModerateUser, canRead }) {
+function Feed({ channelId, onOpenProfile, onBack }) {
+  const ctx = useCommunity();
+  const { community, struct, member, canRead, adult } = ctx;
+  const channel = struct.channels[channelId];
+  const perms = ctx.canIn(channelId);
   const [latest, setLatest] = useState(null);
   const latestCursor = useRef(null);
   const [older, setOlder] = useState([]);
@@ -223,12 +294,14 @@ function Feed({ user, profile, community, channel, member, staff, onOpenProfile,
   const [done, setDone] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [pinned, setPinnedPosts] = useState([]);
+  const nsfw = channel?.content === "nsfw";
+  const visible = Boolean(channel) && canRead && perms.has("viewChannels") && (!nsfw || adult);
   useEffect(() => {
-    if (!canRead) return undefined;
+    if (!visible) return undefined;
     setLatest(null); setOlder([]); setCursor(null); setDone(false);
-    return watchNewestPosts(community.id, channel, (items, last) => { setLatest(items); latestCursor.current = last; });
-  }, [community.id, channel, canRead]);
-  useEffect(() => (canRead && channel === "general" ? watchPinned(community.id, setPinnedPosts) : (setPinnedPosts([]), undefined)), [community.id, channel, canRead]);
+    return watchNewestPosts(community.id, channelId, (items, last) => { setLatest(items); latestCursor.current = last; });
+  }, [community.id, channelId, visible]);
+  useEffect(() => (visible ? watchPinned(community.id, channelId, setPinnedPosts) : (setPinnedPosts([]), undefined)), [community.id, channelId, visible]);
   const posts = useMemo(() => {
     const seen = new Set();
     return [...(latest || []), ...older].filter(post => (seen.has(post.id) ? false : seen.add(post.id)));
@@ -236,127 +309,84 @@ function Feed({ user, profile, community, channel, member, staff, onOpenProfile,
   async function more() {
     setLoadingMore(true);
     try {
-      const page = await listPosts(community.id, channel, cursor || latestCursor.current);
+      const page = await listPosts(community.id, channelId, cursor || latestCursor.current);
       setOlder(list => [...list, ...page.items]); setCursor(page.cursor); setDone(page.done);
     } catch (error) { console.warn(error); setDone(true); }
     finally { setLoadingMore(false); }
   }
-  const channelInfo = CHANNELS.find(item => item.id === channel);
-  const canPost = member && (!channelInfo?.modOnly || isStaff(member.role));
-  if (!canRead) return <div className="tt-cm-locked"><span>🔒</span><h3>This community is private</h3><p>Request to join. Once a mod approves you, you'll see its posts and members.</p></div>;
+  if (!canRead) return <div className="tt-cm-locked"><span>🔒</span><h3>This community is private</h3><p>Request to join. Once a mod approves you, you'll see its channels and members.</p></div>;
+  if (!channel || !perms.has("viewChannels")) return <div className="tt-cm-locked"><span>🔒</span><h3>No access</h3><p>You don't have permission to view this channel.</p></div>;
+  if (nsfw && !adult) return <AgeGate channel={channel} onBack={onBack} />;
+  const timedOut = isTimedOut(member);
+  const canPost = Boolean(member) && perms.has("sendMessages") && !timedOut;
+  const typeOk = Boolean(CHANNEL_TYPES[channel.type]);
   return (
     <div className="tt-cm-feed">
-      {canPost ? <PostComposer user={user} profile={profile} community={community} channel={channel} /> : (
-        <div className="tt-cm-composer-locked">{!member ? "Join the community to post." : "Only the owner and mods can post in #announcements."}</div>
-      )}
+      {!typeOk ? <div className="tt-cm-composer-locked">This channel type isn't available yet.</div>
+        : canPost ? <PostComposer channelId={channelId} channel={channel} perms={perms} />
+          : <div className="tt-cm-composer-locked">{!member ? "Join the community to post." : timedOut ? `⏳ You're timed out until ${new Date(timedOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : `You don't have permission to post in #${channel.name}.`}</div>}
       {pinned.length > 0 && <section className="tt-cm-pinned" aria-label="Pinned posts">
         <h4><Icon name="bookmark" size={13} /> Pinned</h4>
-        {pinned.map(post => <PostCard key={`pin-${post.id}`} user={user} profile={profile} community={community} post={post} member={member} staff={staff} onOpenProfile={onOpenProfile} onModerateUser={onModerateUser} />)}
+        {pinned.map(post => <PostCard key={`pin-${post.id}`} post={post} perms={perms} channel={channel} onOpenProfile={onOpenProfile} />)}
       </section>}
       {latest === null ? <div className="tt-cm-skel-post" /> : posts.length === 0 ? (
-        <div className="tt-cm-empty"><span>{channel === "announcements" ? "📣" : "💬"}</span><h3>{channel === "announcements" ? "No announcements yet" : "No posts yet"}</h3><p>{canPost ? "Kick things off: say gm, drop a chart or paste a CA." : channel === "announcements" ? "Mods will post updates here." : "Be the first once you've joined."}</p></div>
-      ) : posts.filter(post => channel !== "general" || !post.pinned).map(post => (
-        <PostCard key={post.id} user={user} profile={profile} community={community} post={post} member={member} staff={staff} onOpenProfile={onOpenProfile} onModerateUser={onModerateUser} />
+        <div className="tt-cm-empty"><span>{channel.type === "announcement" ? "📣" : channel.type === "forum" ? "🗂️" : "💬"}</span><h3>Welcome to #{channel.name}</h3><p>{channel.topic || (canPost ? "Kick things off: say gm, drop a chart or paste a CA." : "Nothing here yet.")}</p></div>
+      ) : posts.filter(post => !post.pinned).map(post => (
+        <PostCard key={post.id} post={post} perms={perms} channel={channel} onOpenProfile={onOpenProfile} />
       ))}
-      {posts.length >= 15 && !done && <button type="button" className="tt-cm-more" disabled={loadingMore} onClick={more}>{loadingMore ? "Loading…" : "Load older posts"}</button>}
+      {posts.length >= 15 && !done && (perms.has("readHistory")
+        ? <button type="button" className="tt-cm-more" disabled={loadingMore} onClick={more}>{loadingMore ? "Loading…" : "Load older posts"}</button>
+        : <p className="tt-cm-muted tt-cm-center">Older messages are hidden in this channel.</p>)}
     </div>
   );
 }
 
 /* ---------- members ---------- */
-function MemberRow({ row, me, community, user, onOpenProfile, onChanged }) {
-  const live = useLiveProfile(row.uid);
-  const [busy, setBusy] = useState(false);
-  const iAmOwner = me?.role === "owner";
-  const canModerate = row.uid !== user.uid && row.role !== "owner" && (iAmOwner || (me?.role === "mod" && row.role === "member"));
-  async function act(fn) { setBusy(true); try { await fn(); onChanged?.(); } catch (error) { window.alert(error?.code === "permission-denied" ? "You don't have permission to do that." : "That didn't work."); } finally { setBusy(false); } }
+function MemberLine({ row, onOpenProfile }) {
+  const live = useLiveProfile(row.uid || row.id);
+  const uid = row.uid || row.id;
   return (
-    <div className="tt-cm-member">
-      <UserAvatar uid={row.uid} size={38} onClick={() => onOpenProfile?.(row.uid)} />
-      <div className="tt-cm-member-copy">
-        <span className="tt-cm-member-name"><UserName uid={row.uid} onClick={() => onOpenProfile?.(row.uid)} />{row.role !== "member" && <span className={`tt-cm-role is-${row.role}`}>{ROLE_LABEL[row.role]}</span>}{row.holder && <span className="tt-cm-role is-holder" title="Verified token holder">Holder</span>}</span>
-        <small>{live.username ? `@${live.username}` : "Member"}</small>
-      </div>
-      {canModerate && <div className="tt-cm-member-actions">
-        {iAmOwner && <button type="button" disabled={busy} onClick={() => act(() => setRole(community.id, row.uid, row.role === "mod" ? "member" : "mod"))}>{row.role === "mod" ? "Remove mod" : "Make mod"}</button>}
-        <button type="button" disabled={busy} onClick={() => window.confirm(`Kick ${profileName(live)}?`) && act(() => removeMember(user, community.id, row.uid))}>Kick</button>
-        <button type="button" className="danger" disabled={busy} onClick={() => window.confirm(`Ban ${profileName(live)}? They won't be able to rejoin.`) && act(() => removeMember(user, community.id, row.uid, { ban: true }))}>Ban</button>
-      </div>}
-    </div>
+    <button type="button" className="tt-cm-member is-list" onClick={() => onOpenProfile?.(uid)}>
+      <UserAvatar uid={uid} size={34} />
+      <span className="tt-cm-member-copy"><CommunityName uid={uid} showRole={false} />{row.holder && <span className="tt-cm-role is-holder" title="Verified token holder">Holder</span>}<small>{live.username ? `@${live.username}` : "Member"}{isTimedOut(row) ? " · ⏳ timed out" : ""}</small></span>
+    </button>
   );
 }
-
-function Members({ community, me, user, onOpenProfile, staffList, reloadStaff }) {
+function MembersView({ onOpenProfile, onManage }) {
+  const { community, struct, base } = useCommunity();
   const [rows, setRows] = useState(null);
   const [cursor, setCursor] = useState(null);
   const [done, setDone] = useState(false);
-  const load = useCallback(async (reset = false) => {
-    const page = await listMembers(community.id, reset ? null : cursor).catch(() => ({ items: [], cursor: null, done: true }));
-    setRows(list => reset ? page.items : [...(list || []), ...page.items]); setCursor(page.cursor); setDone(page.done);
-  }, [community.id, cursor]);
-  useEffect(() => { load(true); }, [community.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const refresh = () => { load(true); reloadStaff(); };
-  const regular = (rows || []).filter(row => row.role === "member");
+  const load = useCallback(async (next = null) => {
+    const page = await listMembers(community.id, next).catch(() => ({ items: [], cursor: null, done: true }));
+    setRows(list => [...(next ? list || [] : []), ...page.items]); setCursor(page.cursor); setDone(page.done);
+  }, [community.id]);
+  useEffect(() => { load(null); }, [load]);
+  const groups = useMemo(() => {
+    const order = sortedRoles(struct).filter(([, role]) => role.hoist);
+    const buckets = new Map(order.map(([id, role]) => [id, { id, role, rows: [] }]));
+    const owner = { id: "owner", role: { name: "Owner" }, rows: [] };
+    const rest = { id: "members", role: { name: "Members" }, rows: [] };
+    for (const row of rows || []) {
+      const uid = row.uid || row.id;
+      if (community.ownerUid === uid) { owner.rows.push(row); continue; }
+      const { hoistRole } = displayRole(struct, row);
+      (hoistRole && buckets.get(hoistRole.id) ? buckets.get(hoistRole.id) : rest).rows.push(row);
+    }
+    return [owner, ...buckets.values(), rest].filter(group => group.rows.length);
+  }, [rows, struct, community.ownerUid]);
+  const canManage = base.has("manageRoles") || base.has("kickMembers") || base.has("banMembers") || base.has("timeoutMembers");
   return (
     <div className="tt-cm-members">
-      <h4>Staff — {staffList.length}</h4>
-      {staffList.sort((a, b) => (a.role === "owner" ? -1 : b.role === "owner" ? 1 : 0)).map(row => <MemberRow key={row.uid} row={row} me={me} community={community} user={user} onOpenProfile={onOpenProfile} onChanged={refresh} />)}
-      <h4>Members — {Math.max(0, (community.memberCount || 0) - staffList.length)}</h4>
-      {rows === null ? <div className="tt-cm-skel-line" /> : regular.length === 0 ? <p className="tt-cm-muted">No other members yet. Share c/{community.id} to grow it.</p> :
-        regular.map(row => <MemberRow key={row.uid} row={row} me={me} community={community} user={user} onOpenProfile={onOpenProfile} onChanged={refresh} />)}
-      {!done && rows && <button type="button" className="tt-cm-more" onClick={() => load(false)}>Load more</button>}
-    </div>
-  );
-}
-
-/* ---------- settings ---------- */
-function Settings({ community, me, user, onDeleted, onOpenProfile }) {
-  const [saved, setSaved] = useState(false);
-  const [requests, setRequests] = useState([]);
-  const [bans, setBans] = useState([]);
-  const reload = useCallback(() => {
-    if (community.visibility === "private") listRequests(community.id).then(setRequests).catch(() => setRequests([]));
-    listBans(community.id).then(setBans).catch(() => setBans([]));
-  }, [community.id, community.visibility]);
-  useEffect(() => { reload(); }, [reload]);
-  return (
-    <div className="tt-cm-settings">
-      {community.visibility === "private" && <section className="tt-cm-panel">
-        <h3>Join requests <span>{requests.length}</span></h3>
-        {requests.length === 0 ? <p className="tt-cm-muted">No pending requests.</p> : requests.map(item => (
-          <div className="tt-cm-member" key={item.uid}>
-            <UserAvatar uid={item.uid} size={36} onClick={() => onOpenProfile?.(item.uid)} />
-            <div className="tt-cm-member-copy"><UserName uid={item.uid} handle onClick={() => onOpenProfile?.(item.uid)} />{item.note && <small>“{item.note}”</small>}</div>
-            <div className="tt-cm-member-actions">
-              <button type="button" onClick={() => approveRequest(community.id, item.uid).then(reload).catch(() => window.alert("Couldn't approve."))}>Approve</button>
-              <button type="button" className="danger" onClick={() => declineRequest(community.id, item.uid).then(reload).catch(() => {})}>Decline</button>
-            </div>
-          </div>
-        ))}
-      </section>}
-      <section className="tt-cm-panel">
-        <h3>Community settings</h3>
-        <CommunityForm initial={community} isOwner={me?.role === "owner"} submitLabel={saved ? "Saved ✓" : "Save changes"} busyLabel="Saving…"
-          onSubmit={async (form) => { await updateCommunitySettings(community.id, form); setSaved(true); setTimeout(() => setSaved(false), 1800); }} />
-      </section>
-      <section className="tt-cm-panel">
-        <h3>Banned <span>{bans.length}</span></h3>
-        {bans.length === 0 ? <p className="tt-cm-muted">Nobody is banned.</p> : bans.map(item => (
-          <div className="tt-cm-member" key={item.uid}>
-            <UserAvatar uid={item.uid} size={34} />
-            <div className="tt-cm-member-copy"><UserName uid={item.uid} handle />{item.reason && <small>{item.reason}</small>}</div>
-            <div className="tt-cm-member-actions"><button type="button" onClick={() => unban(community.id, item.uid).then(reload).catch(() => {})}>Unban</button></div>
-          </div>
-        ))}
-      </section>
-      {me?.role === "owner" && <section className="tt-cm-panel is-danger">
-        <h3>Danger zone</h3>
-        <p className="tt-cm-muted">Deleting removes the community for everyone. This can't be undone.</p>
-        <button type="button" className="tt-cm-danger-button" onClick={async () => {
-          if (window.prompt(`Type ${community.id} to delete this community`) !== community.id) return;
-          try { await deleteCommunity(community.id); onDeleted?.(); } catch { window.alert("Couldn't delete the community."); }
-        }}>Delete community</button>
-      </section>}
+      {canManage && <button type="button" className="tt-cm-small-button tt-cm-members-manage" onClick={onManage}>Manage members</button>}
+      {rows === null ? <div className="tt-cm-skel-line" /> : groups.map(group => (
+        <section key={group.id}>
+          <h4 style={group.role.color ? { color: group.role.color } : undefined}><RoleIcon role={group.role} size={12} /> {group.role.name} — {group.rows.length}</h4>
+          {group.rows.map(row => <MemberLine key={row.id} row={row} onOpenProfile={onOpenProfile} />)}
+        </section>
+      ))}
+      {rows?.length === 0 && <p className="tt-cm-muted">No members yet. Share c/{community.id} to grow it.</p>}
+      {!done && rows && <button type="button" className="tt-cm-more" onClick={() => load(cursor)}>Load more</button>}
     </div>
   );
 }
@@ -392,40 +422,278 @@ function HolderCheck({ community, member, user }) {
   );
 }
 
+
+/* ---------- small modals ---------- */
+function NotificationModal({ prefs, onClose }) {
+  const { user, community, struct, canIn } = useCommunity();
+  const [busy, setBusy] = useState(false);
+  const notifyLevel = prefs?.notify || "all";
+  const muted = prefs?.muted || [];
+  const set = async (patch) => { setBusy(true); try { await setMembershipPrefs(user.uid, community.id, patch); } catch { window.alert("Couldn't save that."); } finally { setBusy(false); } };
+  const channels = channelTree(struct).flatMap(group => group.channels).filter(([id]) => canIn(id).has("viewChannels"));
+  return (
+    <Modal title="Notification settings" eyebrow={community.name} onClose={onClose}>
+      <div className="tt-cm-form">
+        <fieldset className="tt-cm-field"><span>Community notifications</span>
+          <div className="tt-cm-segment" role="radiogroup" aria-label="Notification level">
+            {[["all", "All activity"], ["mentions", "Replies only"], ["none", "Nothing"]].map(([key, label]) => (
+              <button key={key} type="button" role="radio" aria-checked={notifyLevel === key} className={notifyLevel === key ? "is-on" : ""} disabled={busy} onClick={() => set({ notify: key })}>{label}</button>
+            ))}
+          </div>
+          <small>“Replies only” skips likes. Applies to likes and replies on your posts here.</small>
+        </fieldset>
+        <Switch id="tt-cm-hidemuted" checked={Boolean(prefs?.hideMuted)} disabled={busy} onChange={on => set({ hideMuted: on })} label="Hide muted channels" description="Muted channels disappear from the channel list." />
+        <div className="tt-cm-field"><span>Mute channels</span>
+          <div className="tt-cm-mutelist">
+            {channels.map(([id, ch]) => (
+              <label key={id}><input type="checkbox" checked={muted.includes(id)} disabled={busy} onChange={event => set({ muted: event.target.checked ? [...new Set([...muted, id])].slice(0, 50) : muted.filter(item => item !== id) })} /><ChannelGlyph channel={ch} /> {ch.name}</label>
+            ))}
+          </div>
+        </div>
+        <div className="tt-cm-form-actions"><button type="button" className="tt-button-primary" onClick={onClose}>Done</button></div>
+      </div>
+    </Modal>
+  );
+}
+function NicknameModal({ onClose }) {
+  const { user, community, member, actor } = useCommunity();
+  const [nick, setNick] = useState(member?.nick || "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title="Change nickname" eyebrow={community.name} onClose={onClose}>
+      <form className="tt-cm-form" onSubmit={async event => { event.preventDefault(); setBusy(true); try { await setNickname(actor, community.id, user.uid, nick); onClose(); } catch (saveError) { setError(denied(saveError, "Couldn't save.")); setBusy(false); } }}>
+        <label className="tt-cm-field"><span>Nickname</span><input value={nick} onChange={event => setNick(event.target.value)} maxLength={32} placeholder="Leave blank to use your display name" autoFocus /><small>Only shown inside c/{community.id}.</small></label>
+        {error && <p className="tt-cm-error" role="alert">{error}</p>}
+        <div className="tt-cm-form-actions">
+          {member?.nick && <button type="button" className="tt-button-ghost" onClick={() => setNick("")}>Reset</button>}
+          <button type="submit" className="tt-button-primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ---------- header dropdown ---------- */
+function CommunityMenu({ onPick, prefs }) {
+  const { base, member, community, user } = useCommunity();
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event) => { if (!ref.current?.contains(event.target)) setOpen(false); };
+    const esc = (event) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const manager = ["manageCommunity", "manageRoles", "kickMembers", "banMembers", "viewAuditLog", "timeoutMembers", "manageNicknames"].some(perm => base.has(perm));
+  const pick = (key) => { setOpen(false); onPick(key); };
+  function invite() {
+    const link = `https://trenchtalk.live/?page=communities&c=${encodeURIComponent(community.id)}`;
+    navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }).catch(() => window.prompt("Copy the invite link", link));
+  }
+  const items = [
+    base.has("createInvite") && ["invite", copied ? "Link copied ✓" : "Invite people", "invite"],
+    manager && ["settings", "Community settings", "settings"],
+    base.has("manageChannels") && ["channel", "Create channel", "plus"],
+    base.has("manageChannels") && ["category", "Create category", "folder"],
+    "sep",
+    member && ["notify", "Notification settings", "bell"],
+    member && (base.has("changeNickname")) && ["nick", "Change nickname", "edit"],
+    member && ["hideMuted", prefs?.hideMuted ? "Show muted channels" : "Hide muted channels", "eye"],
+    member && community.ownerUid !== user.uid && "sep",
+    member && community.ownerUid !== user.uid && ["leave", "Leave community", "leave"]
+  ].filter(Boolean);
+  return (
+    <div className="tt-cm-servermenu" ref={ref}>
+      <button type="button" className={`tt-cm-servermenu-button ${open ? "is-open" : ""}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+        <span>{community.name}</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="m6 9 6 6 6-6" />}</svg>
+      </button>
+      {open && <div className="tt-cm-menu tt-cm-servermenu-list" role="menu">
+        {items.map((item, index) => item === "sep" ? <hr key={`sep${index}`} /> : (
+          <button key={item[0]} type="button" role="menuitem" className={item[0] === "leave" ? "danger" : item[0] === "invite" ? "is-accent" : ""}
+            onClick={() => (item[0] === "invite" ? invite() : pick(item[0]))}>{item[1]}</button>
+        ))}
+      </div>}
+    </div>
+  );
+}
+
+/* ---------- channel tree ---------- */
+function ChannelTree({ active, onSelect, onSettings, onCategorySettings, onCreateIn, prefs, view, onView }) {
+  const { struct, canIn, base, save, community } = useCommunity();
+  const [collapsed, setCollapsed] = useState(() => { try { return JSON.parse(localStorage.getItem(`tt-cm-collapsed-${community.id}`) || "[]"); } catch { return []; } });
+  const [drag, setDrag] = useState(null); // { kind: "channel"|"category", id }
+  const [over, setOver] = useState(null);
+  const manage = base.has("manageChannels");
+  const muted = prefs?.muted || [];
+  const hideMuted = Boolean(prefs?.hideMuted);
+  const groups = channelTree(struct);
+  const toggle = (id) => setCollapsed(list => { const next = list.includes(id) ? list.filter(item => item !== id) : [...list, id]; try { localStorage.setItem(`tt-cm-collapsed-${community.id}`, JSON.stringify(next)); } catch { /* ignore */ } return next; });
+
+  /** Move a channel into `categoryId` at `index` and renumber that category (and the old one). */
+  async function moveChannel(id, categoryId, index) {
+    const channels = { ...struct.channels };
+    const moving = channels[id];
+    if (!moving) return;
+    const from = moving.categoryId;
+    const target = Object.entries(channels).filter(([cid, ch]) => ch.categoryId === categoryId && cid !== id).sort((a, b) => a[1].position - b[1].position);
+    const clamped = Math.max(0, Math.min(index, target.length));
+    const cat = categoryId ? struct.categories[categoryId] : null;
+    const syncedNow = moving.synced && from !== categoryId && cat ? { allow: { ...cat.allow }, deny: { ...cat.deny } } : {};
+    target.splice(clamped, 0, [id, { ...moving, categoryId, synced: categoryId ? moving.synced : false, ...syncedNow }]);
+    target.forEach(([cid, ch], position) => { channels[cid] = { ...ch, position }; });
+    if (from !== categoryId) Object.entries(channels).filter(([, ch]) => ch.categoryId === from).sort((a, b) => a[1].position - b[1].position).forEach(([cid, ch], position) => { channels[cid] = { ...ch, position }; });
+    try { await save({ channels }, { action: "channel_reorder", targetType: "channel", targetId: id, detail: `#${moving.name}` }); }
+    catch (error) { window.alert(denied(error, "Couldn't move the channel.")); }
+  }
+  async function moveCategory(id, index) {
+    const list = Object.entries(struct.categories).filter(([cid]) => cid !== id).sort((a, b) => a[1].position - b[1].position);
+    list.splice(Math.max(0, Math.min(index, list.length)), 0, [id, struct.categories[id]]);
+    const categories = Object.fromEntries(list.map(([cid, cat], position) => [cid, { ...cat, position }]));
+    try { await save({ categories }, { action: "category_update", targetType: "category", targetId: id, detail: `Moved ${struct.categories[id].name}` }); }
+    catch (error) { window.alert(denied(error, "Couldn't move the category.")); }
+  }
+  const catIds = Object.entries(struct.categories).sort((a, b) => a[1].position - b[1].position).map(([id]) => id);
+  const dropOn = (event, group, index) => {
+    event.preventDefault(); event.stopPropagation();
+    const current = drag; setDrag(null); setOver(null);
+    if (!current) return;
+    if (current.kind === "channel") moveChannel(current.id, group.id, index);
+    else if (current.kind === "category" && group.id && current.id !== group.id) moveCategory(current.id, catIds.filter(id => id !== current.id).indexOf(group.id));
+  };
+  return (
+    <div className="tt-cm-tree">
+      {groups.map(group => {
+        const list = group.channels.filter(([id]) => canIn(id).has("viewChannels") && (!hideMuted || !muted.includes(id) || id === active));
+        if (group.id && !list.length && !manage) return null;
+        const isCollapsed = collapsed.includes(group.id);
+        const catIndex = catIds.indexOf(group.id);
+        return (
+          <div key={group.id || "loose"} className={`tt-cm-cat ${over === `cat:${group.id}` ? "is-over" : ""}`}
+            onDragOver={event => { if (drag) { event.preventDefault(); setOver(`cat:${group.id}`); } }}
+            onDragLeave={() => setOver(value => (value === `cat:${group.id}` ? null : value))}
+            onDrop={event => dropOn(event, group, list.length)}>
+            {group.id && <div className="tt-cm-cat-head" draggable={manage} onDragStart={event => { setDrag({ kind: "category", id: group.id }); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", group.id); }} onDragEnd={() => { setDrag(null); setOver(null); }}>
+              <button type="button" className="tt-cm-cat-toggle" aria-expanded={!isCollapsed} onClick={() => toggle(group.id)}>
+                <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: isCollapsed ? "rotate(-90deg)" : "none" }}><path d="m6 9 6 6 6-6" /></svg>
+                <span>{group.name}</span>
+              </button>
+              {manage && <span className="tt-cm-cat-tools">
+                <button type="button" aria-label={`Move ${group.name} up`} title="Move category up" disabled={catIndex <= 0} onClick={() => moveCategory(group.id, catIndex - 1)}>▲</button>
+                <button type="button" aria-label={`Move ${group.name} down`} title="Move category down" disabled={catIndex >= catIds.length - 1} onClick={() => moveCategory(group.id, catIndex + 1)}>▼</button>
+                <button type="button" aria-label={`Create channel in ${group.name}`} title="Create channel" onClick={() => onCreateIn(group.id)}>+</button>
+                <button type="button" aria-label={`${group.name} settings`} title="Edit category" onClick={() => onCategorySettings(group.id)}>⚙</button>
+              </span>}
+            </div>}
+            {!isCollapsed && list.map(([id, ch], index) => {
+              const perms = canIn(id);
+              const priv = (ch.deny.viewChannels || []).includes("everyone");
+              const locked = !perms.has("sendMessages");
+              return (
+                <div key={id} className={`tt-cm-chrow ${view === "channel" && active === id ? "active" : ""} ${muted.includes(id) ? "is-muted" : ""} ${over === `ch:${id}` ? "is-over" : ""} ${drag?.id === id ? "is-dragging" : ""}`}
+                  draggable={manage} onDragStart={event => { event.stopPropagation(); setDrag({ kind: "channel", id }); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id); }}
+                  onDragEnd={() => { setDrag(null); setOver(null); }}
+                  onDragOver={event => { if (drag?.kind === "channel") { event.preventDefault(); event.stopPropagation(); setOver(`ch:${id}`); } }}
+                  onDrop={event => dropOn(event, group, index)}>
+                  <button type="button" className="tt-cm-chbutton" aria-current={view === "channel" && active === id ? "page" : undefined} onClick={() => onSelect(id)} title={ch.topic || ch.name}>
+                    <ChannelGlyph channel={ch} />
+                    <span>{ch.name}</span>
+                    {ch.content === "nsfw" && <i className="tt-cm-chflag is-nsfw" title="Age-restricted (18+)">18+</i>}
+                    {priv && <i className="tt-cm-chflag" title="Private channel" aria-label="Private">🔒</i>}
+                    {!priv && locked && ch.type !== "announcement" && <i className="tt-cm-chflag" title="Read-only for you" aria-label="Read-only">👁</i>}
+                    {ch.slowmode > 0 && <i className="tt-cm-chflag" title={`Slowmode ${slowLabel(ch.slowmode)}`}>🐢</i>}
+                  </button>
+                  {manage && <span className="tt-cm-chtools">
+                    <button type="button" aria-label={`Move #${ch.name} up`} title="Move up" disabled={index === 0} onClick={() => moveChannel(id, group.id, index - 1)}>▲</button>
+                    <button type="button" aria-label={`Move #${ch.name} down`} title="Move down" disabled={index === list.length - 1} onClick={() => moveChannel(id, group.id, index + 1)}>▼</button>
+                    <button type="button" aria-label={`Edit #${ch.name}`} title="Edit channel" onClick={() => onSettings(id)}>⚙</button>
+                  </span>}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+      <div className="tt-cm-cat">
+        <div className="tt-cm-cat-head"><span className="tt-cm-cat-static">Community</span></div>
+        <div className={`tt-cm-chrow ${view === "members" ? "active" : ""}`}>
+          <button type="button" className="tt-cm-chbutton" aria-current={view === "members" ? "page" : undefined} onClick={() => onView("members")}>
+            <svg className="tt-cm-chglyph" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.4 3.4 0 0 1 0 6.4M18.5 14.7c1.7.7 2.7 2.4 3 5.3" /></svg>
+            <span>Members</span><em>{(community.memberCount || 0).toLocaleString()}</em>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- page ---------- */
 export default function CommunityView({ user, profile, communityId, onBack, onOpenProfile }) {
   const [community, setCommunity] = useState(undefined);
   const [member, setMember] = useState(undefined);
   const [banned, setBanned] = useState(false);
   const [requested, setRequested] = useState(false);
-  const [tab, setTab] = useState("general");
-  const [staffList, setStaffList] = useState([]);
+  const [prefs, setPrefs] = useState(null);
+  const [adultFlag, setAdultFlag] = useState(false);
+  const [active, setActive] = useState("");
+  const [view, setView] = useState("channel");
+  const [modal, setModal] = useState(null);
+  const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => { setTab("general"); return watchCommunity(communityId, setCommunity, () => setCommunity(null)); }, [communityId]);
+  useEffect(() => { setActive(""); setView("channel"); return watchCommunity(communityId, setCommunity, () => setCommunity(null)); }, [communityId]);
   useEffect(() => watchMembership(communityId, user.uid, setMember), [communityId, user.uid]);
   useEffect(() => watchBan(communityId, user.uid, setBanned), [communityId, user.uid]);
   useEffect(() => watchRequest(communityId, user.uid, setRequested), [communityId, user.uid]);
-  const canRead = community && (community.visibility !== "private" || Boolean(member));
-  const reloadStaff = useCallback(() => { if (canRead) listStaff(communityId).then(setStaffList).catch(() => setStaffList([])); }, [communityId, canRead]);
-  useEffect(() => { reloadStaff(); }, [reloadStaff, member?.role]);
-  const staff = useMemo(() => Object.fromEntries(staffList.map(row => [row.uid, row.role])), [staffList]);
+  useEffect(() => (member ? watchMembershipPrefs(user.uid, communityId, setPrefs) : (setPrefs(null), undefined)), [communityId, user.uid, Boolean(member)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => watchAgeGate(user.uid, setAdultFlag), [user.uid]);
+
+  const struct = useMemo(() => normalizeCommunity(community), [community]);
+  const base = useMemo(() => basePerms(community, struct, member, user.uid), [community, struct, member, user.uid]);
+  const permCache = useMemo(() => new Map(), [community, struct, member, user.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const canIn = useCallback((channelId) => {
+    if (!permCache.has(channelId)) permCache.set(channelId, channelPerms(community, struct, member, user.uid, channelId));
+    return permCache.get(channelId);
+  }, [permCache, community, struct, member, user.uid]);
+  const canRead = Boolean(community) && (community.visibility !== "private" || Boolean(member));
+  const dobAge = ageFromDob(profile);
+  const adult = adultFlag && !(dobAge != null && dobAge < 18);
+  const owner = ownerCheck(community, user.uid);
+  const isBoss = owner || base.has("administrator");
+  const myTop = topPosition(community, struct, member, user.uid);
+  const actor = useMemo(() => ({ uid: user.uid, canAudit: Boolean(member) && (isBoss || ["manageChannels", "manageRoles", "manageCommunity", "kickMembers", "banMembers", "timeoutMembers", "manageNicknames", "manageMessages"].some(perm => base.has(perm))) }), [user.uid, member, isBoss, base]);
+  const save = useCallback((patch, log) => updateStructure(actor, communityId, patch, log), [actor, communityId]);
+
+  // First visible channel by tree order.
+  const visibleChannels = useMemo(() => channelTree(struct).flatMap(group => group.channels).filter(([id]) => canIn(id).has("viewChannels")), [struct, canIn]);
+  useEffect(() => {
+    if (!community) return;
+    if (!active || !struct.channels[active] || !canIn(active).has("viewChannels")) {
+      const first = visibleChannels.find(([id]) => id === "general") || visibleChannels.find(([, ch]) => CHANNEL_TYPES[ch.type] && ch.content !== "nsfw") || visibleChannels[0];
+      setActive(first ? first[0] : "");
+    }
+  }, [community, struct, active, visibleChannels, canIn]);
+
+  const ctx = useMemo(() => ({ user, profile, community, struct, member, base, canIn, canRead, adult, isOwner: owner, isBoss, myTop, actor, save }),
+    [user, profile, community, struct, member, base, canIn, canRead, adult, owner, isBoss, myTop, actor, save]);
 
   if (community === undefined) return <section className="tt-cm-page"><div className="tt-cm-skel-header" /></section>;
   if (community === null) return (
     <section className="tt-cm-page"><div className="tt-cm-empty"><span>🕳️</span><h3>Community not found</h3><p>It may have been deleted or the link is wrong.</p><button type="button" className="tt-button-primary" onClick={onBack}>Back to communities</button></div></section>
   );
 
-  const staffMe = isStaff(member?.role);
   async function run(fn) { setBusy(true); setError(""); try { await fn(); } catch (runError) { console.error(runError); setError(runError?.code === "permission-denied" ? (banned ? "You're banned from this community." : "You don't have permission to do that.") : "Something went wrong. Try again."); } finally { setBusy(false); } }
-  const moderateUser = (uid, ban) => {
-    if (!window.confirm(ban ? "Ban this member? They won't be able to rejoin." : "Kick this member?")) return;
-    run(async () => { await removeMember(user, community.id, uid, { ban }); reloadStaff(); });
-  };
+  function onMenu(key) {
+    if (key === "leave") { if (window.confirm(`Leave c/${community.id}?`)) run(() => leaveCommunity(user, community.id)); return; }
+    if (key === "hideMuted") { setMembershipPrefs(user.uid, community.id, { hideMuted: !prefs?.hideMuted }).catch(() => {}); return; }
+    setModal({ kind: key });
+  }
 
   let action;
-  if (member?.role === "owner") action = <span className="tt-cm-owner-chip">You own this</span>;
+  if (owner) action = <span className="tt-cm-owner-chip">👑 You own this</span>;
   else if (member) action = <button type="button" className="tt-cm-join is-joined" disabled={busy} onClick={() => window.confirm(`Leave c/${community.id}?`) && run(() => leaveCommunity(user, community.id))}><span className="when-idle">Joined</span><span className="when-hover">Leave</span></button>;
   else if (banned) action = <span className="tt-cm-owner-chip is-danger">Banned</span>;
   else if (community.visibility === "private") action = requested
@@ -433,48 +701,84 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
     : <button type="button" className="tt-cm-join" disabled={busy} onClick={() => run(() => requestToJoin(user, community.id))}>Request to join</button>;
   else action = <button type="button" className="tt-cm-join" disabled={busy} onClick={() => run(() => joinCommunity(user, community.id))}>Join</button>;
 
-  const tabs = [
-    ...CHANNELS.map(channel => ({ id: channel.id, label: `# ${channel.label}`, hint: channel.description, lock: channel.modOnly })),
-    { id: "members", label: "Members", count: community.memberCount || 0 },
-    ...(staffMe ? [{ id: "settings", label: "Settings" }] : [])
-  ];
+  const channel = struct.channels[active];
+  const myRoles = memberRoles(member).filter(id => struct.roles[id]).sort((a, b) => struct.roles[b].position - struct.roles[a].position);
+  const selectChannel = (id) => { setActive(id); setView("channel"); setSheet(false); };
+  const tree = canRead ? (
+    <ChannelTree active={active} view={view} prefs={prefs} onSelect={selectChannel} onView={(next) => { setView(next); setSheet(false); }}
+      onSettings={(id) => setModal({ kind: "channelSettings", id })} onCategorySettings={(id) => setModal({ kind: "categorySettings", id })}
+      onCreateIn={(id) => setModal({ kind: "channel", categoryId: id })} />
+  ) : <p className="tt-cm-muted tt-cm-tree-locked">🔒 Join to see channels.</p>;
 
   return (
-    <section className="tt-cm-page tt-cm-view">
-      <button type="button" className="tt-public-back tt-cm-back" onClick={onBack}><Icon name="back" size={16} /> Communities</button>
-      <header className="tt-cm-header">
-        <div className="tt-cm-banner" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined} />
-        <div className="tt-cm-header-row">
-          <CommunityIcon community={community} size={84} className="tt-cm-header-icon" />
-          <div className="tt-cm-header-copy">
-            <h1>{community.name}</h1>
-            <p className="tt-cm-header-meta"><span>c/{community.id}</span><span>·</span><span><b>{(community.memberCount || 0).toLocaleString()}</b> member{community.memberCount === 1 ? "" : "s"}</span><span>·</span><span>{community.visibility === "private" ? "🔒 Private" : "Public"}</span></p>
+    <CommunityCtx.Provider value={ctx}>
+      <section className="tt-cm-page tt-cm-view">
+        <button type="button" className="tt-public-back tt-cm-back" onClick={onBack}><Icon name="back" size={16} /> Communities</button>
+        <header className="tt-cm-header">
+          <div className="tt-cm-banner" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined} />
+          <div className="tt-cm-header-row">
+            <CommunityIcon community={community} size={84} className="tt-cm-header-icon" />
+            <div className="tt-cm-header-copy">
+              <h1>{community.name}</h1>
+              <p className="tt-cm-header-meta"><span>c/{community.id}</span><span>·</span><span><b>{(community.memberCount || 0).toLocaleString()}</b> member{community.memberCount === 1 ? "" : "s"}</span><span>·</span><span>{community.visibility === "private" ? "🔒 Private" : "Public"}</span></p>
+              {myRoles.length > 0 && <p className="tt-cm-myroles">{myRoles.slice(0, 4).map(id => <span key={id} className="tt-cm-rolechip" style={struct.roles[id].color ? { "--role-color": struct.roles[id].color } : undefined}><i aria-hidden="true" /><RoleIcon role={struct.roles[id]} size={12} />{struct.roles[id].name}</span>)}</p>}
+            </div>
+            <div className="tt-cm-header-actions">{action}</div>
           </div>
-          <div className="tt-cm-header-actions">{action}</div>
-        </div>
-        {(community.description || community.tags?.length > 0) && <div className="tt-cm-header-about">
-          {community.description && <p>{community.description}</p>}
-          {community.tags?.length > 0 && <div className="tt-cm-tag-row">{community.tags.map(tag => <span key={tag} className="tt-cm-tag">#{tag}</span>)}</div>}
-        </div>}
-        {community.tokenMint && <div className="tt-cm-header-token"><TokenCard mint={community.tokenMint} /><HolderCheck community={community} member={member} user={user} /></div>}
-        {error && <p className="tt-cm-error" role="alert">{error}</p>}
-      </header>
+          {(community.description || community.tags?.length > 0) && <div className="tt-cm-header-about">
+            {community.description && <p>{community.description}</p>}
+            {community.tags?.length > 0 && <div className="tt-cm-tag-row">{community.tags.map(tag => <span key={tag} className="tt-cm-tag">#{tag}</span>)}</div>}
+          </div>}
+          {community.tokenMint && <div className="tt-cm-header-token"><TokenCard mint={community.tokenMint} /><HolderCheck community={community} member={member} user={user} /></div>}
+          {error && <p className="tt-cm-error" role="alert">{error}</p>}
+        </header>
 
-      <div className="tt-cm-layout">
-        <nav className="tt-cm-channels" aria-label="Channels">
-          <span className="tt-cm-channels-label">CHANNELS</span>
-          {tabs.map(item => (
-            <button key={item.id} type="button" className={tab === item.id ? "active" : ""} aria-current={tab === item.id ? "page" : undefined} onClick={() => setTab(item.id)} title={item.hint}>
-              <span>{item.label}</span>{item.lock && <i title="Mods post here">🔒</i>}{item.count != null && <em>{item.count}</em>}
-            </button>
-          ))}
-        </nav>
-        <div className="tt-cm-main">
-          {(tab === "general" || tab === "announcements") && <Feed key={tab} user={user} profile={profile} community={community} channel={tab} member={member} staff={staff} onOpenProfile={onOpenProfile} onModerateUser={moderateUser} canRead={canRead} />}
-          {tab === "members" && (canRead ? <Members community={community} me={member} user={user} onOpenProfile={onOpenProfile} staffList={staffList} reloadStaff={reloadStaff} /> : <div className="tt-cm-locked"><span>🔒</span><h3>Members are private</h3><p>Join to see who's here.</p></div>)}
-          {tab === "settings" && staffMe && <Settings community={community} me={member} user={user} onOpenProfile={onOpenProfile} onDeleted={onBack} />}
+        <div className="tt-cm-layout">
+          <nav className="tt-cm-channels" aria-label="Channels">
+            <CommunityMenu onPick={onMenu} prefs={prefs} />
+            {tree}
+          </nav>
+          <div className="tt-cm-main">
+            <div className="tt-cm-chanbar">
+              <button type="button" className="tt-cm-chanbar-pick" onClick={() => setSheet(true)} aria-haspopup="dialog" aria-label="Choose channel">
+                {view === "members" ? <b>Members</b> : channel ? <><ChannelGlyph channel={channel} /><b>{channel.name}</b></> : <b>Channels</b>}
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              {view === "channel" && channel && <div className="tt-cm-chanbar-copy">
+                <ChannelGlyph channel={channel} className="tt-cm-chanbar-glyph" />
+                <h2>{channel.name}</h2>
+                {channel.topic && <p title={channel.topic}>{channel.topic}</p>}
+              </div>}
+              {view === "members" && <div className="tt-cm-chanbar-copy"><h2>Members</h2><p>{(community.memberCount || 0).toLocaleString()} in c/{community.id}</p></div>}
+              <span className="tt-cm-chanbar-flags">
+                {view === "channel" && channel?.slowmode > 0 && <span className="tt-cm-slowchip" title="Slowmode is on">🐢 {slowLabel(channel.slowmode)}</span>}
+                {view === "channel" && channel?.content === "nsfw" && <span className="tt-cm-chflag is-nsfw">18+</span>}
+                {view === "channel" && channel && base.has("manageChannels") && <button type="button" className="tt-cm-icon-button" aria-label="Edit channel" title="Edit channel" onClick={() => setModal({ kind: "channelSettings", id: active })}>⚙</button>}
+              </span>
+            </div>
+            {view === "members" ? (canRead ? <MembersView onOpenProfile={onOpenProfile} onManage={() => setModal({ kind: "settings", tab: "members" })} /> : <div className="tt-cm-locked"><span>🔒</span><h3>Members are private</h3><p>Join to see who's here.</p></div>)
+              : active ? <Feed key={active} channelId={active} onOpenProfile={onOpenProfile} onBack={() => { const first = visibleChannels.find(([, ch]) => ch.content !== "nsfw"); if (first) setActive(first[0]); }} />
+                : canRead ? <div className="tt-cm-empty"><span>🫥</span><h3>No channels you can see</h3><p>{base.has("manageChannels") ? "Create a channel to get started." : "Ask a mod for access."}</p>{base.has("manageChannels") && <button type="button" className="tt-button-primary" onClick={() => setModal({ kind: "channel" })}>Create channel</button>}</div>
+                  : <Feed channelId="" onOpenProfile={onOpenProfile} />}
+          </div>
         </div>
-      </div>
-    </section>
+
+        {sheet && <div className="tt-cm-sheet-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSheet(false); }}>
+          <div className="tt-cm-sheet" role="dialog" aria-modal="true" aria-label="Channels">
+            <div className="tt-cm-sheet-grip" aria-hidden="true" />
+            <CommunityMenu onPick={(key) => { setSheet(false); onMenu(key); }} prefs={prefs} />
+            {tree}
+          </div>
+        </div>}
+
+        {modal?.kind === "settings" && <CommunitySettingsModal initialTab={modal.tab} onClose={() => setModal(null)} onDeleted={onBack} />}
+        {modal?.kind === "channel" && <CreateChannelModal categoryId={modal.categoryId || ""} onClose={() => setModal(null)} onCreated={(id) => { setActive(id); setView("channel"); }} />}
+        {modal?.kind === "category" && <CreateCategoryModal onClose={() => setModal(null)} />}
+        {modal?.kind === "channelSettings" && struct.channels[modal.id] && <ChannelSettingsModal channelId={modal.id} onClose={() => setModal(null)} onDeleted={() => { setModal(null); setActive(""); }} />}
+        {modal?.kind === "categorySettings" && struct.categories[modal.id] && <CategorySettingsModal categoryId={modal.id} onClose={() => setModal(null)} />}
+        {modal?.kind === "notify" && <NotificationModal prefs={prefs} onClose={() => setModal(null)} />}
+        {modal?.kind === "nick" && <NicknameModal onClose={() => setModal(null)} />}
+      </section>
+    </CommunityCtx.Provider>
   );
 }
