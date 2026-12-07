@@ -26,8 +26,15 @@ import ProfileSettings from "./components/ProfileSettings.jsx";
 import { applyAppearance, resolvePreferences, APPEARANCE_EVENT } from "./theme.js";
 import Icon from "./components/Icon.jsx";
 import { PersonCard, RailProfile, DrawerProfile } from "./components/ProfileMini.jsx";
+import { getCachedProfile, primeProfile } from "./profiles/liveProfiles.jsx";
 // Wallet (Solana libraries) loads only when the Wallet page is opened.
 const WalletPage = lazy(() => import("./wallet/WalletPage.jsx"));
+const CommunitiesPage = lazy(() => import("./communities/CommunitiesPage.jsx"));
+import JoinedCommunities from "./communities/JoinedCommunities.jsx";
+import CommunityNotifications from "./communities/CommunityNotifications.jsx";
+import { CommunityIcon } from "./communities/CommunityIcon.jsx";
+import { watchNotifications, markNotificationsRead, deleteNotification } from "./communities/communityService.js";
+import { UserAvatar, UserName } from "./profiles/liveProfiles.jsx";
 import { DecoratedAvatar, decorationId } from "./components/profileCosmetics.jsx";
 
 
@@ -607,6 +614,11 @@ function TokenCard({ token, index, onImageError }) {
 
 
 
+function isMissingCollectionError(error) {
+  const code = String(error?.code || error?.message || "").toLowerCase();
+  return code.includes("permission-denied") || code.includes("not-found");
+}
+
 function EmptyState({ icon, title, description, children }) {
   return (
     <div className="tt-empty-feed">
@@ -636,7 +648,15 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
 
-  const [activePage, setActivePage] = useState("home");
+  // Deep links from push notifications: /?page=communities&c=<slug>
+  const initialLink = useMemo(() => {
+    if (typeof window === "undefined") return {};
+    const params = new URLSearchParams(window.location.search);
+    return { page: params.get("page") || "", community: params.get("c") || "" };
+  }, []);
+  const [activePage, setActivePage] = useState(() => (["communities", "messages", "notifications"].includes(initialLink.page) ? initialLink.page : "home"));
+  const [activeCommunityId, setActiveCommunityId] = useState(() => (initialLink.page === "communities" && /^[a-z0-9-]{3,32}$/.test(initialLink.community) ? initialLink.community : null));
+  const [communityNotifications, setCommunityNotifications] = useState([]);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const drawerTouchRef = useRef(null);
   useEffect(() => {
@@ -661,6 +681,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const exploreCacheRef = useRef(new Map());
   const [exploreLoading, setExploreLoading] = useState(false);
   const [exploreError, setExploreError] = useState("");
+  const [exploreReload, setExploreReload] = useState(0);
   const [viewingPublicProfile, setViewingPublicProfile] = useState(null);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [savedAccounts, setSavedAccounts] = useState(() => {
@@ -967,6 +988,27 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     );
     return unsubscribe;
   }, [user?.uid]);
+
+  // Community likes/replies (users/{uid}/notifications).
+  useEffect(() => {
+    if (!user?.uid) { setCommunityNotifications([]); return undefined; }
+    return watchNotifications(user.uid, setCommunityNotifications);
+  }, [user?.uid]);
+  const unreadCommunityNotifications = communityNotifications.filter(item => !item.read).length;
+  useEffect(() => {
+    if (activePage !== "notifications" || !user?.uid || !unreadCommunityNotifications) return undefined;
+    const timer = setTimeout(() => markNotificationsRead(user.uid, communityNotifications), 1500);
+    return () => clearTimeout(timer);
+  }, [activePage, user?.uid, unreadCommunityNotifications, communityNotifications]);
+
+  // Your own profile is always fresh in the live-profile cache.
+  useEffect(() => { if (user?.uid && profile) primeProfile(user.uid, profile); }, [user?.uid, profile]);
+
+  function openCommunity(id) {
+    setActiveCommunityId(id || null);
+    setActivePage("communities");
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }
 
   // Live Messages list. Accepted friends are inserted here automatically.
   useEffect(() => {
@@ -1651,9 +1693,12 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
         if (!cancelled) {
           setExploreSourceRows([]);
           setExploreResults([]);
-          setExploreError(
-            `Couldn't load ${exploreTab}. Check that the "${collectionName}" collection exists and that Firestore rules permit reading it.`
-          );
+          // A missing posts/communities collection, or a list rule that
+          // fails while the collection is empty, is shown as an empty state.
+          // People stays as a real error so we never hide accounts behind
+          // "no people yet" if the read actually failed.
+          const treatAsEmpty = isMissingCollectionError(error) && exploreTab !== "people";
+          setExploreError(treatAsEmpty ? "" : "retry");
         }
       } finally {
         if (!cancelled) setExploreLoading(false);
@@ -1665,7 +1710,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     return () => {
       cancelled = true;
     };
-  }, [activePage, exploreTab, user?.uid]);
+  }, [activePage, exploreTab, user?.uid, exploreReload]);
 
   // Filter and sort cached Explore data locally as the user types.
   useEffect(() => {
@@ -1762,8 +1807,30 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const returnPageRef = useRef("home");
   function navigate(page) {
     if (page === "profile-settings" && activePage !== "profile-settings") returnPageRef.current = activePage === "wallet" ? "profile" : activePage;
+    if (page === "communities" && activePage === "communities") setActiveCommunityId(null);
     setActivePage(page);
     if (typeof window !== "undefined" && page !== activePage) window.scrollTo({ top: 0 });
+  }
+
+  // Open anyone's public profile from anywhere (Messages, communities, friends,
+  // notifications…). Your own uid opens your own profile. Always reads the live
+  // publicProfiles doc so names/avatars are never stale copies.
+  const publicReturnRef = useRef("explore");
+  async function openPublicProfile(target) {
+    const uid = typeof target === "string" ? target : (target?.uid || target?.id);
+    if (!uid) return;
+    if (uid === user?.uid) { navigate("profile"); return; }
+    if (activePage !== "public-profile") publicReturnRef.current = activePage;
+    const seed = typeof target === "object" && target ? target : getCachedProfile(uid);
+    setViewingPublicProfile({ ...(seed || {}), id: uid, uid });
+    setActivePage("public-profile");
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+    try {
+      const latest = await getDoc(doc(db, "publicProfiles", uid));
+      if (latest.exists()) setViewingPublicProfile({ id: uid, uid, ...latest.data() });
+    } catch (error) {
+      console.warn("Could not refresh public profile:", error);
+    }
   }
 
 
@@ -2084,9 +2151,9 @@ useEffect(() => {
             >
               <span className="tt-nav-icon">
                 <Icon name={item.icon} />
-                {item.id === "notifications" && friendRequests.length > 0 && (
-                  <span className="tt-nav-badge" aria-label={`${friendRequests.length} unread notifications`}>
-                    {friendRequests.length > 99 ? "99+" : friendRequests.length}
+                {item.id === "notifications" && friendRequests.length + unreadCommunityNotifications > 0 && (
+                  <span className="tt-nav-badge" aria-label={`${friendRequests.length + unreadCommunityNotifications} unread notifications`}>
+                    {friendRequests.length + unreadCommunityNotifications > 99 ? "99+" : friendRequests.length + unreadCommunityNotifications}
                   </span>
                 )}
                 {item.id === "messages" && unreadMessageCount > 0 && (
@@ -2158,16 +2225,8 @@ useEffect(() => {
             username={username}
             active={activePage === "profile"}
             onOpen={() => { navigate("profile"); setMobileSidebarOpen(false); }}
+            onSettings={() => { navigate("profile-settings"); setMobileSidebarOpen(false); }}
           />
-          <button
-            type="button"
-            className="tt-sidebar-settings"
-            aria-label="Settings"
-            title="Settings"
-            onClick={() => { navigate("profile-settings"); setMobileSidebarOpen(false); }}
-          >
-            <Icon name="settings" size={19} />
-          </button>
         </div>
       </aside>
 
@@ -2427,30 +2486,42 @@ useEffect(() => {
                     <span>{exploreLoading ? "Loading..." : `${exploreResults.length} ${exploreTab === "trending" ? "posts" : exploreTab}`}</span>
                   </div>
                   {exploreLoading ? <div className="tt-search-status">Loading {exploreTab}...</div> : exploreError ? (
-                    <EmptyState icon="!" title="Explore data unavailable" description={exploreError} />
+                    <EmptyState
+                      icon="!"
+                      title="Couldn't load this just now."
+                      description="Give it another go in a moment."
+                    >
+                      <button type="button" className="tt-button-primary" onClick={() => {
+                        const name = exploreTab === "trending" ? "posts" : exploreTab === "people" ? "publicProfiles" : "communities";
+                        exploreCacheRef.current.delete(name);
+                        setExploreError("");
+                        setExploreReload((n) => n + 1);
+                      }}>Try again</button>
+                    </EmptyState>
                   ) : exploreResults.length === 0 ? (
                     <EmptyState
                       icon={exploreTab === "trending" ? "▤" : exploreTab === "people" ? "◎" : "◈"}
-                      title={search.trim() ? `No matching ${exploreTab === "trending" ? "posts" : exploreTab} found.` : exploreTab === "trending" ? "No trending conversations yet." : exploreTab === "people" ? "No people to discover yet." : "No communities to discover yet."}
-                      description={search.trim() ? "Try a different search." : exploreTab === "trending" ? "Public posts will appear here as posts are connected to the TrenchTalk feed." : exploreTab === "people" ? "Public accounts will appear here. Use search to find someone." : "Communities will appear here when community records are available."}
-                    />
+                      title={search.trim() ? `No matching ${exploreTab === "trending" ? "posts" : exploreTab} found.` : exploreTab === "trending" ? "No posts yet." : exploreTab === "people" ? "No people to discover yet." : "No communities yet."}
+                      description={search.trim() ? "Try a different search." : exploreTab === "trending" ? "Be the first to post and start the conversation." : exploreTab === "people" ? "Public accounts will appear here. Use search to find someone." : "Communities you start or join will show up here."}
+                    >
+                      {!search.trim() && exploreTab === "trending" && (
+                        <>
+                          <button type="button" className="tt-button-primary" onClick={() => {
+                            if (window.matchMedia("(max-width: 750px)").matches) navigate("create");
+                            else openPost();
+                          }}>Create a post</button>
+                          <button type="button" className="tt-button-ghost" onClick={() => setExploreTab("people")}>Find people</button>
+                        </>
+                      )}
+                    </EmptyState>
                   ) : exploreTab === "people" ? (
                     <div className="tt-discovery-grid">
-                      {exploreResults.map((person) => <PersonCard key={person.id} person={person} onOpen={async (item) => {
-                        setActivePage("public-profile");
-                        setViewingPublicProfile(item);
-                        try {
-                          const latest = await getDoc(doc(db, "publicProfiles", item.id));
-                          if (latest.exists()) setViewingPublicProfile({ id: item.id, uid: item.id, ...latest.data() });
-                        } catch (error) {
-                          console.warn("Could not refresh public profile:", error);
-                        }
-                      }} />)}
+                      {exploreResults.map((person) => <PersonCard key={person.id} person={person} onOpen={(item) => openPublicProfile(item)} />)}
                     </div>
                   ) : exploreTab === "communities" ? (
                     <div className="tt-discovery-grid">
-                      {exploreResults.map((community) => <article className="tt-discovery-card" key={community.id}>
-                        <div className="tt-community-mark">◈</div>
+                      {exploreResults.map((community) => <article className="tt-discovery-card is-clickable" key={community.id} role="button" tabIndex={0} onClick={() => openCommunity(community.id)} onKeyDown={(event) => { if (event.key === "Enter") openCommunity(community.id); }}>
+                        <CommunityIcon community={community} size={46} />
                         <div className="tt-discovery-copy"><strong>{community.name || community.title || community.slug || "Community"}</strong><span>{community.memberCount ?? community.membersCount ?? 0} members</span>{(community.description || community.bio) && <p>{community.description || community.bio}</p>}</div>
                       </article>)}
                     </div>
@@ -2471,43 +2542,17 @@ useEffect(() => {
 
           {/* COMMUNITIES */}
 
-          {activePage === "communities" && (
-
-            <section className="tt-standard-page">
-
-              <div className="tt-page-heading">
-
-                <div>
-
-                  <span className="tt-eyebrow">FIND YOUR PEOPLE</span>
-
-                  <h1>Communities</h1>
-
-                  <p>Connect with people who share your interests.</p>
-
-                </div>
-
-              </div>
-
-
-
-              <EmptyState
-                icon={<Icon name="users" size={30} />}
-                title="No communities yet."
-                description="Communities you join will live here. Find your people in Explore."
-              >
-                <button type="button" className="tt-button-primary" onClick={() => { setExploreTab("communities"); navigate("explore"); }}>Browse communities</button>
-              </EmptyState>
-
-            </section>
-
+          {activePage === "communities" && user && (
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading communities…</div>}>
+              <CommunitiesPage user={user} profile={profile} communityId={activeCommunityId} onSelect={(id) => { setActiveCommunityId(id); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); }} onOpenProfile={openPublicProfile} />
+            </Suspense>
           )}
 
 
 
           {/* MESSAGES */}
           {activePage === "messages" && (
-            <Messages user={user} profile={profile} contacts={messageContacts} preferences={appPreferences} />
+            <Messages user={user} profile={profile} contacts={messageContacts} preferences={appPreferences} onOpenProfile={openPublicProfile} />
           )}
 
 
@@ -2536,14 +2581,14 @@ useEffect(() => {
 
 
 
-              {friendRequests.length > 0 ? (
-                <section className="tt-notification-list" aria-label="Friend request notifications">
+              {friendRequests.length + communityNotifications.length > 0 ? (
+                <section className="tt-notification-list" aria-label="Notifications">
                   {friendRequests.map(request => (
                     <article className="tt-notification-card is-unread" key={request.uid}>
-                      <div className="tt-friend-request-avatar">{request.fromAvatarUrl ? <img src={request.fromAvatarUrl} alt="" /> : (request.fromName || "M")[0].toUpperCase()}</div>
+                      <UserAvatar uid={request.uid} fallback={{ displayName: request.fromName, username: request.fromUsername, avatarUrl: request.fromAvatarUrl }} size={46} onClick={() => openPublicProfile(request.uid)} />
                       <div className="tt-friend-request-copy">
-                        <strong>{request.fromName || "A TrenchTalk member"} sent you a friend request</strong>
-                        <span>{request.fromUsername ? `@${request.fromUsername}` : "Friend request"}{timeAgo(request.createdAt) && ` · ${timeAgo(request.createdAt)}`}</span>
+                        <strong><UserName uid={request.uid} fallback={{ displayName: request.fromName, username: request.fromUsername }} onClick={() => openPublicProfile(request.uid)} /> sent you a friend request</strong>
+                        <span>Friend request{timeAgo(request.createdAt) && ` · ${timeAgo(request.createdAt)}`}</span>
                       </div>
                       <div className="tt-notification-actions">
                         <button type="button" onClick={() => handleFriendRequestDecision(request, true)}>Accept</button>
@@ -2551,9 +2596,10 @@ useEffect(() => {
                       </div>
                     </article>
                   ))}
+                  <CommunityNotifications items={communityNotifications} onOpenCommunity={openCommunity} onOpenProfile={openPublicProfile} onDismiss={(id) => deleteNotification(user.uid, id).catch(() => {})} />
                 </section>
               ) : (
-                <EmptyState icon={<Icon name="bell" size={30} />} title="You're all caught up." description="Friend requests, follows and mentions will show up here." />
+                <EmptyState icon={<Icon name="bell" size={30} />} title="You're all caught up." description="Friend requests, plus likes and replies in your communities, will show up here." />
               )}
 
             </section>
@@ -2603,6 +2649,8 @@ useEffect(() => {
               user={user}
               profile={profile}
               onNavigate={navigate}
+              onOpenProfile={openPublicProfile}
+              communitiesSlot={user ? <JoinedCommunities uid={user.uid} own onOpen={openCommunity} /> : null}
               onLogout={handleLogout}
               savedAccounts={savedAccounts}
               onAddAccount={() => openAccountManager()}
@@ -2619,7 +2667,10 @@ useEffect(() => {
               user={{ uid: viewingPublicProfile.uid || viewingPublicProfile.id, displayName: viewingPublicProfile.displayName, email: "" }}
               profile={viewingPublicProfile}
               viewOnly
-              onNavigate={(page) => { setActivePage(page === "profile" ? "explore" : page); }}
+              onOpenProfile={openPublicProfile}
+              communitiesSlot={<JoinedCommunities key={viewingPublicProfile.uid || viewingPublicProfile.id} uid={viewingPublicProfile.uid || viewingPublicProfile.id} onOpen={openCommunity} />}
+              backLabel={publicReturnRef.current === "explore" ? "Back to Explore" : "Back"}
+              onNavigate={(page) => { setActivePage(page === "explore" || page === "profile" ? (publicReturnRef.current || "explore") : page); }}
               onLogout={handleLogout}
               currentUid={user?.uid}
               socialState={socialState}
@@ -2670,7 +2721,7 @@ useEffect(() => {
       </main>
 
       {/* Phone floating compose button (X-style) */}
-      {["home", "explore", "communities", "notifications", "profile"].includes(activePage) && (
+      {["home", "explore", "communities", "notifications", "profile"].includes(activePage) && !(activePage === "communities" && activeCommunityId) && (
         <button type="button" className="tt-fab" aria-label="Create a post" onClick={() => { setMobileSidebarOpen(false); navigate("create"); }}>
           <Icon name="plus" size={26} stroke={2.4} />
         </button>
@@ -2689,7 +2740,7 @@ useEffect(() => {
           >
             <span className="tt-tabbar-icon">
               <Icon name={item.icon} size={item.id === "create" ? 24 : 23} stroke={item.id === "create" ? 2.4 : 1.9} />
-              {item.id === "notifications" && friendRequests.length > 0 && <span className="tt-nav-badge">{friendRequests.length > 99 ? "99+" : friendRequests.length}</span>}
+              {item.id === "notifications" && friendRequests.length + unreadCommunityNotifications > 0 && <span className="tt-nav-badge">{friendRequests.length + unreadCommunityNotifications > 99 ? "99+" : friendRequests.length + unreadCommunityNotifications}</span>}
               {item.id === "messages" && unreadMessageCount > 0 && <span className="tt-nav-badge">{unreadMessageCount > 99 ? "99+" : unreadMessageCount}</span>}
             </span>
             {item.id !== "create" && <span className="tt-tabbar-label">{item.label}</span>}

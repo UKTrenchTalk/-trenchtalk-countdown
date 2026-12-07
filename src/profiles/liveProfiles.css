@@ -1,0 +1,34 @@
+/* ---------- Live profile avatar + name (out11) ---------- */
+.tt-uavatar-wrap { display: inline-grid; flex: none; align-items: start; justify-items: start; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 0; border-radius: 50%; }
+.tt-uavatar-wrap > .tt-deco-wrap { align-self: start; line-height: 0; }
+.tt-uavatar-wrap.is-clickable { cursor: pointer; transition: transform .15s var(--tt-ease, ease), filter .15s; }
+.tt-uavatar-wrap.is-clickable:hover { transform: translateY(-1px); filter: brightness(1.04); }
+.tt-uavatar-wrap.is-clickable:focus-visible { outline: 2px solid var(--tt-accent, #c5ff4a); outline-offset: 3px; }
+.tt-uavatar { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 50%; font-weight: 800; line-height: 1; color: var(--tt-accent-ink, #182b0e); background: color-mix(in srgb, var(--un-accent, var(--tt-accent, #c5ff4a)) 70%, #fff); }
+.tt-uavatar.is-rounded { border-radius: 28%; }
+.tt-uavatar.has-ring { box-shadow: 0 0 0 2px var(--profile-avatar-border, transparent); }
+.tt-uavatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tt-uname {
+  /* Name colours were picked for each person's own card; on shared app surfaces
+     blend them with the theme text colour so they stay readable in every theme. */
+  --profile-name: color-mix(in srgb, var(--un-name, var(--tt-text, #1b3022)) 45%, var(--tt-text, #1b3022));
+  --profile-accent: color-mix(in srgb, var(--un-accent, var(--tt-accent, #c5ff4a)) 70%, var(--tt-text, #1b3022));
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+.tt-uname.is-clickable { cursor: pointer; }
+.tt-uname.is-clickable:hover .tt-un { text-decoration: underline; text-underline-offset: 2px; }
+.tt-uname.is-clickable:focus-visible { outline: 2px solid var(--tt-accent, #c5ff4a); outline-offset: 2px; border-radius: 4px; }
+.tt-un { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.tt-uname.has-colour:not([class*="name-fx-"]) .tt-un { color: var(--profile-name); }
+.tt-ubadge { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; line-height: 1; padding: 3px 7px; border-radius: 999px; color: var(--tt-accent-ink, #182b0e); background: color-mix(in srgb, var(--un-accent, var(--tt-accent, #c5ff4a)) 80%, #fff); }
+.tt-uhandle { flex: none; font-weight: 600; font-size: .86em; color: var(--tt-text-muted, #62735c); }
+/* Fixed-palette styles (gold/chrome/rainbow) get a hairline outline on light themes. */
+:root:not([data-tt-theme="midnight"]) .tt-uname:is(.name-fx-gold, .name-fx-chrome, .name-fx-rainbow) .tt-un { filter: drop-shadow(0 0 .6px rgb(0 0 0 / .55)); }
+:root:not([data-tt-theme="midnight"]) .tt-uname.name-fx-neon .tt-un { color: color-mix(in srgb, var(--un-accent, #37e0d0) 50%, #0b1a10) !important; text-shadow: 0 0 8px color-mix(in srgb, var(--un-accent, #37e0d0) 55%, transparent); }
+:root:not([data-tt-theme="midnight"]) .tt-uname.name-fx-gold .tt-un { background-image: linear-gradient(100deg, #7a5200 0%, #c8901a 35%, #a87500 55%, #e0a83a 70%, #7a5200 100%); filter: none; }
+:root:not([data-tt-theme="midnight"]) .tt-uname.name-fx-chrome .tt-un { background-image: linear-gradient(180deg, #5b646d 0%, #2f363d 50%, #6e7781 100%); filter: none; }
+
+/* Top-align avatars in rows whose height grows with content. */
+.ttdm-message-gutter > .tt-uavatar-wrap, .tt-cm-post > .tt-uavatar-wrap, .tt-cm-reply > .tt-uavatar-wrap, .tt-cm-composer > .tt-uavatar-wrap { align-self: flex-start; }
+/* Clickable avatar/name buttons must not inherit row button styles (Accept/Decline etc.). */
+button.tt-uavatar-wrap.is-clickable { background: none !important; border: 0 !important; padding: 0 !important; min-height: 0 !important; min-width: 0 !important; width: auto !important; height: auto !important; box-shadow: none !important; border-radius: 50% !important; }
+button.tt-uname.is-clickable { background: none !important; border: 0 !important; padding: 0 !important; min-height: 0 !important; min-width: 0 !important; width: auto !important; height: auto !important; box-shadow: none !important; border-radius: 4px !important; color: inherit !important; font-size: inherit !important; }

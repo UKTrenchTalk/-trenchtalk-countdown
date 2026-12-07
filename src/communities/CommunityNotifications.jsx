@@ -1,0 +1,31 @@
+// Community likes/replies in the Notifications page (users/{uid}/notifications).
+import { UserAvatar, UserName } from "../profiles/liveProfiles.jsx";
+import "./communitiesShared.css";
+
+function ago(value) {
+  const ms = value?.toMillis ? value.toMillis() : Date.now();
+  const diff = Date.now() - ms;
+  if (diff < 60_000) return "just now";
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+  return `${Math.floor(diff / 86_400_000)}d ago`;
+}
+
+export default function CommunityNotifications({ items, onOpenCommunity, onOpenProfile, onDismiss }) {
+  return items.map(item => {
+    const reply = item.type === "community_reply";
+    return (
+      <article key={item.id} className={`tt-notification-card is-community ${item.read ? "" : "is-unread"}`} role="button" tabIndex={0}
+        onClick={() => onOpenCommunity(item.communityId)} onKeyDown={e => { if (e.key === "Enter") onOpenCommunity(item.communityId); }}>
+        <UserAvatar uid={item.fromUid} size={44} onClick={() => onOpenProfile(item.fromUid)} />
+        <div className="tt-notif-copy">
+          <span><UserName uid={item.fromUid} onClick={() => onOpenProfile(item.fromUid)} /> {reply ? "replied to your post" : "liked your post"} in <b>c/{item.communityId}</b></span>
+          {item.text && <em>{reply ? `“${item.text}”` : item.text}</em>}
+          <small>{ago(item.createdAt)}</small>
+        </div>
+        <span className="tt-notif-kind" aria-hidden="true">{reply ? "💬" : "❤️"}</span>
+        <button type="button" className="tt-notif-dismiss" aria-label="Dismiss notification" onClick={e => { e.stopPropagation(); onDismiss(item.id); }}>×</button>
+      </article>
+    );
+  });
+}

@@ -193,3 +193,23 @@
   .tt-wallet-review-rows dt { width: 88px; }
 }
 :root[data-tt-reduce-motion="true"] .tt-wallet-page *, :root[data-tt-reduce-motion="true"] .tt-wallet-sheet-layer, :root[data-tt-reduce-motion="true"] .tt-wallet-sheet { animation: none !important; transition: none !important; }
+
+/* ---------- Hide balances (out11) ---------- */
+.tt-wallet-secret { display: inline-block; transition: filter .22s ease, opacity .22s ease; }
+.tt-wallet-secret.is-hidden { filter: blur(7px); opacity: .85; -webkit-user-select: none; user-select: none; pointer-events: none; }
+.tt-wallet-total .tt-wallet-secret.is-hidden { filter: blur(11px); }
+.tt-wallet-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tt-wallet-eye { position: relative; }
+.tt-wallet-eye.is-on { color: var(--tt-text); background: var(--tt-surface-2); }
+.tt-wallet-eye:focus-visible { outline: 2px solid var(--tt-focus, var(--tt-accent)); outline-offset: 2px; }
+.tt-wallet-eye svg { transition: transform .2s ease; }
+.tt-wallet-eye:active svg { transform: scale(.88); }
+@media (hover: hover) {
+  .tt-wallet-eye::after {
+    content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; z-index: 5; transform: translate(-50%, -2px);
+    padding: 5px 9px; border-radius: 8px; background: var(--tt-text); color: var(--tt-surface); font-size: 12px; font-weight: 700; white-space: nowrap;
+    opacity: 0; pointer-events: none; transition: opacity .15s ease, transform .15s ease;
+  }
+  .tt-wallet-eye:hover::after, .tt-wallet-eye:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .tt-wallet-secret, .tt-wallet-eye svg { transition: none; } }

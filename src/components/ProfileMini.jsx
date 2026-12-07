@@ -22,7 +22,7 @@ export function miniClass(profile, extra = "") {
 
 export function miniBannerStyle(profile) {
   return profile?.bannerUrl
-    ? { backgroundImage: `url(${profile.bannerUrl})`, backgroundPosition: profile.bannerPosition || "center" }
+    ? { backgroundImage: `url(${JSON.stringify(String(profile.bannerUrl))})`, backgroundPosition: profile.bannerPosition || "center" }
     : undefined;
 }
 
@@ -58,34 +58,51 @@ export function PersonCard({ person, onOpen }) {
           <h2 className="tt-mini-name">{name}</h2>
           <span className="tt-mini-handle">{handle ? `@${handle}` : "TrenchTalk member"}</span>
         </div>
-        {person.badgeText && <span className="tt-mini-badge">{person.badgeText}</span>}
+        {person.badgeText && <TopBadge text={person.badgeText} />}
         {person.bio && <p className="tt-mini-bio">{person.bio}</p>}
       </div>
     </article>
   );
 }
 
-/** Desktop bottom-left button. */
-export function RailProfile({ profile, name, username, active, onOpen }) {
-  const open = (event) => {
-    if (event.type === "keydown") {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-    }
-    onOpen();
-  };
+/** Badges: badgeText may hold several, separated by commas, "|" or "·". */
+export function splitBadges(text) {
+  return String(text || "").split(/\s*[,|·]\s*/).map(item => item.trim()).filter(Boolean);
+}
+
+/** Top badge as a small pill; the rest go in its tooltip. */
+export function TopBadge({ text, className = "" }) {
+  const badges = splitBadges(text);
+  if (!badges.length) return null;
+  const extra = badges.length - 1;
   return (
-    <div role="button" tabIndex={0} aria-label="Open my profile" title="My profile" onClick={open} onKeyDown={open}
-      className={miniClass(profile, `tt-profile-button tt-mini-rail ${active ? "active" : ""}`)} style={miniVars(profile)}>
-      <div className="tt-mini-banner" style={miniBannerStyle(profile)} />
-      <div className="tt-mini-rail-row">
-        <MiniAvatar profile={profile} name={name} />
-        <span className="tt-profile-details">
-          <h2 className="tt-mini-name">{name}</h2>
-          <small>@{username}</small>
-        </span>
+    <span className={`tt-mini-badge ${className}`} title={badges.join(" · ")}>
+      {badges[0]}{extra > 0 && <em className="tt-mini-badge-more">+{extra}</em>}
+    </span>
+  );
+}
+
+/** Desktop bottom-left profile card. Banner strip, avatar overlapping it,
+ * name (with name style) over @handle, top badge pill, settings cog on the right. */
+export function RailProfile({ profile, name, username, active, onOpen, onSettings }) {
+  return (
+    <div className={miniClass(profile, `tt-sidecard ${active ? "active" : ""}`)} style={miniVars(profile)}>
+      <div className="tt-sidecard-banner" style={miniBannerStyle(profile)} aria-hidden="true" />
+      <div className="tt-sidecard-row">
+        <button type="button" className="tt-sidecard-open" onClick={onOpen} aria-label={`Open my profile (${name})`} title="My profile">
+          <MiniAvatar profile={profile} name={name} className="tt-sidecard-avatar" />
+          <span className="tt-sidecard-identity tt-profile-details">
+            <h2 className="tt-mini-name">{name}</h2>
+            <small className="tt-sidecard-handle">@{username}</small>
+            {profile?.badgeText && <TopBadge text={profile.badgeText} className="tt-sidecard-badge" />}
+          </span>
+        </button>
+        {onSettings && (
+          <button type="button" className="tt-sidebar-settings tt-sidecard-settings" aria-label="Settings" title="Settings" onClick={onSettings}>
+            <svg className="tt-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+          </button>
+        )}
       </div>
-      {profile?.badgeText && <span className="tt-mini-badge tt-mini-rail-badge">{profile.badgeText}</span>}
     </div>
   );
 }
@@ -109,7 +126,7 @@ export function DrawerProfile({ profile, name, username, stats, onOpen, onClose,
           <h2 className="tt-mini-name">{name}</h2>
           <span className="tt-mini-handle">@{username}</span>
         </div>
-        {profile?.badgeText && <span className="tt-mini-badge">{profile.badgeText}</span>}
+        {profile?.badgeText && <TopBadge text={profile.badgeText} />}
         <div className="tt-mini-stats" aria-live="polite">
           <span><StatNumber value={stats?.following} /> Following</span>
           <span><StatNumber value={stats?.followers} /> Followers</span>

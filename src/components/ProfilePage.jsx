@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
 import Icon from "./Icon.jsx";
 import { DecoratedAvatar, ProfileEffect, nameStyleId } from "./profileCosmetics.jsx";
 
@@ -40,12 +41,29 @@ function ProfileCard({ profile, displayName, username, relationshipStats = {} })
   );
 }
 
+// Friends resolve live from publicProfiles (the friend docs only hold a copy).
+function FriendCard({ friend, onOpen }) {
+  const live = useLiveProfile(friend.uid, friend);
+  const open = onOpen ? () => onOpen(friend.uid) : undefined;
+  return (
+    <article className={`tt-profile-friend-card ${open ? "is-clickable" : ""}`} onClick={open} role={open ? "button" : undefined} tabIndex={open ? 0 : undefined}
+      onKeyDown={open ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } } : undefined}>
+      <UserAvatar uid={friend.uid} fallback={friend} size={44} />
+      <div><strong><UserName uid={friend.uid} fallback={friend} badge /></strong><span>{live.username ? `@${live.username}` : "Friend"}</span></div>
+    </article>
+  );
+}
+function FriendGrid({ friends, onOpen }) {
+  return <div className="tt-profile-friends-grid">{friends.map(friend => <FriendCard key={friend.uid} friend={friend} onOpen={onOpen} />)}</div>;
+}
+
 export default function ProfilePage({
   user, profile, onNavigate, onLogout, viewOnly = false,
   savedAccounts = [], onAddAccount, onSelectAccount,
   currentUid, socialState = {}, onFollow, onFriendRequest,
   friendRequests = [], onFriendRequestDecision,
-  relationshipStats = {}, friends = []
+  relationshipStats = {}, friends = [], backLabel = "Back to Explore",
+  onOpenProfile, communitiesSlot = null
 }) {
   const [activeTab, setActiveTab] = useState("Posts");
   const username = profile?.username || user?.displayName || user?.email?.split("@")[0] || "member";
@@ -57,7 +75,7 @@ export default function ProfilePage({
     return (
       <main className="tt-public-view">
         <div className="tt-public-view-heading">
-          <button type="button" className="tt-public-back" onClick={() => onNavigate("explore")}><Icon name="back" size={16} /> Back to Explore</button>
+          <button type="button" className="tt-public-back" onClick={() => onNavigate("explore")}><Icon name="back" size={16} /> {backLabel}</button>
           <span className="tt-eyebrow">PUBLIC PROFILE</span>
         </div>
         <ProfileCard profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} />
@@ -78,7 +96,7 @@ export default function ProfilePage({
         <div className="tt-public-profile-tabs" role="tablist" aria-label="Profile content">
           {["Posts", "Reposts", "Communities", "Friends"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}
         </div>
-        {activeTab === "Friends" ? (friends.length ? <div className="tt-profile-friends-grid">{friends.map(friend => <article className="tt-profile-friend-card" key={friend.uid}><div className="tt-profile-friend-avatar">{friend.avatarUrl ? <img src={friend.avatarUrl} alt="" /> : (friend.displayName || friend.username || "T")[0].toUpperCase()}</div><div><strong>{friend.displayName || friend.username || "TrenchTalk member"}</strong><span>{friend.username ? `@${friend.username}` : "Friend"}</span></div></article>)}</div> : <div className="tt-profile-empty"><span>♧</span><h2>No friends yet</h2><p>Accepted friendships will appear here.</p></div>) : <div className="tt-profile-empty"><span>{activeTab === "Communities" ? "◈" : "▤"}</span><h2>No {activeTab.toLowerCase()} yet</h2><p>{activeTab === "Communities" ? "Communities this member joins will appear here." : "Posts shared by this member will appear here."}</p></div>}
+        {activeTab === "Friends" ? (friends.length ? <FriendGrid friends={friends} onOpen={onOpenProfile} /> : <div className="tt-profile-empty"><span>♧</span><h2>No friends yet</h2><p>Accepted friendships will appear here.</p></div>) : activeTab === "Communities" && communitiesSlot ? communitiesSlot : <div className="tt-profile-empty"><span>{activeTab === "Communities" ? "◈" : "▤"}</span><h2>No {activeTab.toLowerCase()} yet</h2><p>{activeTab === "Communities" ? "Communities this member joins will appear here." : "Posts shared by this member will appear here."}</p></div>}
       </main>
     );
   }
@@ -117,15 +135,15 @@ export default function ProfilePage({
             <div className="tt-friend-requests-heading"><div><span className="tt-eyebrow">CONNECTIONS</span><h2>Friend requests</h2></div><span>{friendRequests.length} pending</span></div>
             {friendRequests.length === 0 ? <p className="tt-friend-empty">No pending friend requests.</p> : friendRequests.map(request => (
               <div className="tt-friend-request-row" key={request.uid}>
-                <div className="tt-friend-request-avatar">{request.fromAvatarUrl ? <img src={request.fromAvatarUrl} alt="" /> : (request.fromName || "M")[0].toUpperCase()}</div>
-                <div className="tt-friend-request-copy"><strong>{request.fromName || "TrenchTalk member"}</strong><span>{request.fromUsername ? `@${request.fromUsername}` : "Wants to add you as a friend"}</span></div>
+                <UserAvatar uid={request.uid} fallback={{ displayName: request.fromName, username: request.fromUsername, avatarUrl: request.fromAvatarUrl }} size={42} onClick={onOpenProfile ? () => onOpenProfile(request.uid) : undefined} />
+                <div className="tt-friend-request-copy"><strong><UserName uid={request.uid} fallback={{ displayName: request.fromName, username: request.fromUsername }} badge onClick={onOpenProfile ? () => onOpenProfile(request.uid) : undefined} /></strong><span>Wants to add you as a friend</span></div>
                 <button type="button" onClick={() => onFriendRequestDecision?.(request, true)}>Accept</button>
                 <button type="button" className="decline" onClick={() => onFriendRequestDecision?.(request, false)}>Decline</button>
               </div>
             ))}
           </section>
           <div className="tt-public-profile-tabs" role="tablist" aria-label="Profile content">{["Posts", "Reposts", "Communities", "Friends"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
-          {activeTab === "Friends" ? (friends.length ? <div className="tt-profile-friends-grid">{friends.map(friend => <article className="tt-profile-friend-card" key={friend.uid}><div className="tt-profile-friend-avatar">{friend.avatarUrl ? <img src={friend.avatarUrl} alt="" /> : (friend.displayName || friend.username || "T")[0].toUpperCase()}</div><div><strong>{friend.displayName || friend.username || "TrenchTalk member"}</strong><span>{friend.username ? `@${friend.username}` : "Friend"}</span></div></article>)}</div> : <div className="tt-profile-empty"><span>♧</span><h2>No friends yet</h2><p>When you accept friend requests, your friends will appear here.</p></div>) : <div className="tt-profile-empty"><span>{activeTab === "Communities" ? "◈" : "▤"}</span><h2>No {activeTab.toLowerCase()} yet</h2><p>{activeTab === "Communities" ? "Communities this member joins will appear here." : "When you share something on TrenchTalk, it will appear here."}</p><button type="button" onClick={() => onNavigate("explore")}>Explore TrenchTalk</button></div>}
+          {activeTab === "Friends" ? (friends.length ? <FriendGrid friends={friends} onOpen={onOpenProfile} /> : <div className="tt-profile-empty"><span>♧</span><h2>No friends yet</h2><p>When you accept friend requests, your friends will appear here.</p></div>) : activeTab === "Communities" && communitiesSlot ? communitiesSlot : <div className="tt-profile-empty"><span>{activeTab === "Communities" ? "◈" : "▤"}</span><h2>No {activeTab.toLowerCase()} yet</h2><p>{activeTab === "Communities" ? "Communities this member joins will appear here." : "When you share something on TrenchTalk, it will appear here."}</p><button type="button" onClick={() => onNavigate("explore")}>Explore TrenchTalk</button></div>}
         </section>
         <div className="ttpe-mobile-actions">
           <button type="button" className="ttpe-add-account" onClick={() => onAddAccount?.()}><Icon name="plus" size={16} /> Add another account</button>

@@ -55,6 +55,37 @@ const friendlyError = (error) => {
   return text.slice(0, 180) || "Something went wrong.";
 };
 
+// "Hide balances": blurs every amount/value in the wallet UI. Persisted in
+// localStorage and synced across the page + Send sheet via a window event.
+// Blurred values never reveal on tap/hover; only the eye toggle shows them.
+const HIDE_KEY = "tt-wallet-hide-balances";
+const HIDE_EVENT = "tt-wallet-hide-balances";
+const readHidden = () => { try { return localStorage.getItem(HIDE_KEY) === "1"; } catch { return false; } };
+function useHideBalances() {
+  const [hidden, setHidden] = useState(readHidden);
+  useEffect(() => {
+    const sync = () => setHidden(readHidden());
+    window.addEventListener(HIDE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => { window.removeEventListener(HIDE_EVENT, sync); window.removeEventListener("storage", sync); };
+  }, []);
+  const toggle = useCallback(() => {
+    const next = !readHidden();
+    try { localStorage.setItem(HIDE_KEY, next ? "1" : "0"); } catch { /* private mode */ }
+    setHidden(next);
+    window.dispatchEvent(new Event(HIDE_EVENT));
+  }, []);
+  return [hidden, toggle];
+}
+function Secret({ hidden, children, className = "" }) {
+  return <span className={`tt-wallet-secret ${hidden ? "is-hidden" : ""} ${className}`} aria-hidden={hidden || undefined}>{children}{hidden && <span className="tt-wallet-sr">hidden</span>}</span>;
+}
+function EyeIcon({ off }) {
+  return off
+    ? <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3l18 18" /><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c5.5 0 9 5.5 9.6 7a13 13 0 0 1-3 4.1M6.6 6.6A13.4 13.4 0 0 0 2.4 12c.6 1.5 4.1 7 9.6 7 1.8 0 3.4-.6 4.8-1.4" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>
+    : <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.4 12C3 10.5 6.5 5 12 5s9 5.5 9.6 7c-.6 1.5-4.1 7-9.6 7s-9-5.5-9.6-7z" /><circle cx="12" cy="12" r="3" /></svg>;
+}
+
 function TokenLogo({ asset, size = 40 }) {
   const [broken, setBroken] = useState(false);
   if (asset?.logo && !broken) {
@@ -141,6 +172,7 @@ function ConnectSheet({ onClose }) {
 /* ----------------------------------- Send ----------------------------------- */
 
 function SendSheet({ assets, initialMint, onClose, onSent }) {
+  const [hidden] = useHideBalances();
   const { connection } = useConnection();
   const { publicKey, sendTransaction } = useWallet();
   const [mint, setMint] = useState(initialMint || assets[0]?.mint);
@@ -228,7 +260,7 @@ function SendSheet({ assets, initialMint, onClose, onSent }) {
             <div className="tt-wallet-asset-select">
               <TokenLogo asset={asset} size={28} />
               <select value={mint} onChange={(event) => { setMint(event.target.value); setAmount(""); }}>
-                {assets.map(item => <option key={item.mint} value={item.mint}>{item.symbol} · {amountText(item.uiAmount)}</option>)}
+                {assets.map(item => <option key={item.mint} value={item.mint}>{hidden ? item.symbol : `${item.symbol} · ${amountText(item.uiAmount)}`}</option>)}
               </select>
               <Icon name="down" size={16} />
             </div>
@@ -242,10 +274,10 @@ function SendSheet({ assets, initialMint, onClose, onSent }) {
             <div className="tt-wallet-amount">
               <input value={amount} onChange={(event) => setAmount(event.target.value.replace(",", "."))} placeholder="0.00" inputMode="decimal" autoComplete="off" />
               <span className="tt-wallet-amount-symbol">{asset?.symbol}</span>
-              <button type="button" className="tt-wallet-max" onClick={setMax}>Max</button>
+              <button type="button" className="tt-wallet-max" onClick={setMax} title={hidden ? "Use your full balance" : `Max ${amountText(asset?.uiAmount)} ${asset?.symbol || ""}`}>Max</button>
             </div>
             <small className="tt-wallet-hint">
-              {asset?.price ? `≈ ${usd(usdValue)} · ` : ""}Balance {amountText(asset?.uiAmount)} {asset?.symbol}
+              {asset?.price ? <><Secret hidden={hidden}>≈ {usd(usdValue)}</Secret> · </> : ""}Balance <Secret hidden={hidden}>{amountText(asset?.uiAmount)} {asset?.symbol}</Secret>
               {solFee != null && ` · Fee ≈ ${(solFee / LAMPORTS_PER_SOL).toFixed(6)} SOL`}
             </small>
           </label>
@@ -313,6 +345,7 @@ function ReceiveSheet({ address, onClose }) {
 /* ---------------------------------- Main ------------------------------------ */
 
 function WalletHome() {
+  const [hidden, toggleHidden] = useHideBalances();
   const { connection } = useConnection();
   const { publicKey, wallet, connected, connecting, disconnect, wallets } = useWallet();
   const [sheet, setSheet] = useState(null); // {type:"connect"|"send"|"receive", mint}
@@ -366,7 +399,7 @@ function WalletHome() {
   };
 
   return (
-    <section className="tt-wallet-page">
+    <section className={`tt-wallet-page ${hidden ? "is-balances-hidden" : ""}`}>
       <div className="tt-page-heading tt-wallet-heading">
         <div>
           <span className="tt-eyebrow">YOUR ACCOUNT</span>
@@ -400,6 +433,10 @@ function WalletHome() {
                 <strong>{wallet?.adapter.name}</strong>
                 <button type="button" className="tt-wallet-address" onClick={copyAddress} title="Copy address">{copied ? "Copied" : shortAddress(address, 5)}</button>
               </div>
+              <button type="button" className={`tt-wallet-icon-button tt-wallet-eye ${hidden ? "is-on" : ""}`} onClick={toggleHidden}
+                aria-pressed={hidden} aria-label={hidden ? "Show balances" : "Hide balances"} title={hidden ? "Show balances" : "Hide balances"} data-tip={hidden ? "Show balances" : "Hide balances"}>
+                <EyeIcon off={hidden} />
+              </button>
               <button type="button" className={`tt-wallet-icon-button ${loading ? "is-spinning" : ""}`} onClick={() => refresh({ prices: true })} aria-label="Refresh" title="Refresh">
                 <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
               </button>
@@ -407,8 +444,8 @@ function WalletHome() {
             </div>
             <div className="tt-wallet-total">
               <span>Total balance</span>
-              <strong>{portfolio ? usd(portfolio.total) : loading ? "…" : "$0.00"}</strong>
-              {portfolio && <small>{amountText(portfolio.sol.uiAmount, 4)} SOL{portfolio.tokens.length ? ` · ${portfolio.tokens.length} token${portfolio.tokens.length === 1 ? "" : "s"}` : ""}</small>}
+              <strong><Secret hidden={hidden}>{portfolio ? usd(portfolio.total) : loading ? "…" : "$0.00"}</Secret></strong>
+              {portfolio && <small><Secret hidden={hidden}>{amountText(portfolio.sol.uiAmount, 4)} SOL</Secret>{portfolio.tokens.length ? ` · ${portfolio.tokens.length} token${portfolio.tokens.length === 1 ? "" : "s"}` : ""}</small>}
             </div>
             <div className="tt-wallet-quick">
               <button type="button" onClick={() => setSheet({ type: "send" })} disabled={!portfolio}><span><Icon name="send" size={19} /></span>Send</button>
@@ -428,7 +465,7 @@ function WalletHome() {
                 <button key={asset.mint} type="button" className="tt-wallet-asset" onClick={() => setSheet({ type: "send", mint: asset.mint })} title={`Send ${asset.symbol}`}>
                   <TokenLogo asset={asset} />
                   <span className="tt-wallet-asset-name"><strong>{asset.symbol}</strong><small>{asset.name}{asset.price ? ` · ${usd(asset.price)}` : ""}</small></span>
-                  <span className="tt-wallet-asset-value"><strong>{asset.price ? usd(asset.usd) : "—"}</strong><small>{amountText(asset.uiAmount)}</small></span>
+                  <span className="tt-wallet-asset-value"><strong><Secret hidden={hidden}>{asset.price ? usd(asset.usd) : "—"}</Secret></strong><small><Secret hidden={hidden}>{amountText(asset.uiAmount)}</Secret></small></span>
                 </button>
               ))}
               {portfolio?.tokensUnavailable && <p className="tt-wallet-note tt-wallet-empty">Token balances couldn't load on the free public connection. Adding your own Solana RPC (e.g. Helius) fixes this.</p>}
@@ -448,7 +485,7 @@ function WalletHome() {
                     <small className="tt-wallet-mono">{shortAddress(item.signature, 6)}</small>
                   </span>
                   <span className="tt-wallet-asset-value">
-                    <strong className={item.solChange > 0 ? "is-positive" : ""}>{item.solChange != null && Math.abs(item.solChange) >= 0.000001 ? `${item.solChange > 0 ? "+" : ""}${amountText(item.solChange, 4)} SOL` : ""}</strong>
+                    <strong className={item.solChange > 0 ? "is-positive" : ""}><Secret hidden={hidden}>{item.solChange != null && Math.abs(item.solChange) >= 0.000001 ? `${item.solChange > 0 ? "+" : ""}${amountText(item.solChange, 4)} SOL` : ""}</Secret></strong>
                     <small>{timeAgo(item.time)}</small>
                   </span>
                 </a>

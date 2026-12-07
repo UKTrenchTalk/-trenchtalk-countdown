@@ -1676,32 +1676,60 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 }
 .tt-person-card.tt-mini:hover { border-color: color-mix(in srgb, var(--mini-accent) 55%, var(--tt-border-strong)); }
 
-/* Desktop bottom-left profile button */
-.tt-dashboard .tt-profile-button.tt-mini-rail {
-  display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; text-align: left; cursor: pointer;
-  border-radius: 16px; background: var(--profile-card, var(--tt-sidebar-2)); color: var(--tt-text);
+/* Desktop bottom-left profile card (out11 redesign).
+   Banner = tidy strip clipped by the card's corners; avatar overlaps its lower
+   edge; name over @handle; one small badge pill; cog right + vertically centred. */
+.tt-dashboard .tt-profile-area { padding-top: 14px; }
+.tt-sidecard.tt-mini {
+  flex: 1; min-width: 0; isolation: isolate; overflow: hidden; contain: paint;
+  border-radius: 16px; border: 1px solid var(--profile-border, var(--tt-sidebar-line));
+  background: var(--profile-card, var(--tt-sidebar-2)); color: var(--tt-text);
+  transition: box-shadow .15s var(--tt-ease), border-color .15s;
 }
-.tt-dashboard .tt-profile-button.tt-mini-rail.theme-gradient { background: linear-gradient(165deg, var(--profile-card) 25%, color-mix(in srgb, var(--mini-accent) 42%, var(--profile-card)) 100%); }
-.tt-dashboard .tt-profile-button.tt-mini-rail:not(.has-card) {
-  --tt-text: var(--tt-sidebar-text); --tt-text-muted: var(--tt-sidebar-muted);
-  background: var(--tt-sidebar-2); border-color: var(--tt-sidebar-line);
+.tt-sidecard.tt-mini.theme-gradient { background: linear-gradient(165deg, var(--profile-card) 25%, color-mix(in srgb, var(--mini-accent) 42%, var(--profile-card)) 100%); }
+.tt-sidecard.tt-mini:not(.has-card) { --tt-text: var(--tt-sidebar-text); --tt-text-muted: var(--tt-sidebar-muted); background: var(--tt-sidebar-2); }
+.tt-sidecard.tt-mini:hover, .tt-sidecard.tt-mini.active, .tt-sidecard.tt-mini:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mini-accent) 65%, transparent); }
+.tt-sidecard-banner {
+  position: relative; height: 40px; margin: 0; border-radius: 15px 15px 0 0; overflow: hidden;
+  background-color: color-mix(in srgb, var(--mini-accent) 75%, var(--profile-card, var(--tt-sidebar-2)));
+  background-size: cover; background-repeat: no-repeat; background-position: center;
 }
-.tt-dashboard .tt-profile-button.tt-mini-rail:hover, .tt-dashboard .tt-profile-button.tt-mini-rail.active {
-  background-color: var(--profile-card, var(--tt-sidebar-2)); filter: brightness(1.06);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mini-accent) 70%, transparent);
+.tt-sidecard-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--profile-card, var(--tt-sidebar-2)) 10%, transparent) 0%, color-mix(in srgb, var(--profile-card, var(--tt-sidebar-2)) 70%, transparent) 100%); }
+.tt-sidecard-row { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 0 6px 11px 10px; }
+.tt-sidecard-open {
+  flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 0; margin: 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 12px;
 }
-.tt-mini-rail .tt-mini-banner { height: 30px; }
-.tt-mini-rail-row { display: flex; align-items: center; gap: 10px; padding: 0 10px 10px; min-width: 0; }
-.tt-mini-rail-row > .tt-deco-wrap { margin-top: -18px; position: relative; z-index: 2; }
-.tt-mini-rail .tt-mini-avatar { width: 40px; height: 40px; font-size: 16px; border-width: 2.5px; }
-.tt-mini-rail .tt-profile-details { padding-top: 2px; }
-.tt-mini-rail .tt-mini-name { font-size: 14px; }
-.tt-mini-rail .tt-profile-details small { color: var(--tt-text-muted); font-size: 12px; }
-.tt-mini-rail .tt-mini-rail-badge { position: absolute; top: 6px; right: 8px; margin: 0; padding: 2px 8px; font-size: 10.5px; backdrop-filter: blur(6px); background: color-mix(in srgb, var(--profile-card, #000) 70%, transparent); }
-.tt-dashboard.tt-sidebar-collapsed .tt-profile-button.tt-mini-rail { background: transparent; border: 0; box-shadow: none; }
-.tt-dashboard.tt-sidebar-collapsed .tt-mini-rail .tt-mini-banner, .tt-dashboard.tt-sidebar-collapsed .tt-mini-rail .tt-mini-rail-badge { display: none; }
-.tt-dashboard.tt-sidebar-collapsed .tt-mini-rail-row { padding: 6px; }
-.tt-dashboard.tt-sidebar-collapsed .tt-mini-rail-row > .tt-deco-wrap { margin-top: 0; }
+.tt-sidecard-open:focus-visible { outline: 2px solid var(--mini-accent); outline-offset: 2px; }
+.tt-sidecard-open > .tt-deco-wrap { margin-top: -18px; position: relative; z-index: 2; }
+.tt-sidecard .tt-mini-avatar { width: 44px; height: 44px; font-size: 17px; border-width: 3px; border-color: var(--profile-avatar-border, var(--profile-card, var(--tt-sidebar-2))); }
+.tt-sidecard-identity { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding-top: 5px; }
+.tt-sidecard .tt-mini-name { font-size: 14.5px; line-height: 1.2; max-width: 100%; }
+.tt-sidecard-handle { max-width: 100%; color: var(--tt-text-muted); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-sidecard-badge.tt-mini-badge { margin-top: 5px; padding: 2px 6px; font-size: 9px; line-height: 1.35; letter-spacing: .25px; text-transform: uppercase; max-width: 100%; }
+.tt-mini-badge-more { margin-left: 4px; font-style: normal; opacity: .7; }
+.tt-sidecard-settings.tt-sidebar-settings { width: 34px; height: 34px; flex: 0 0 34px; align-self: center; margin-top: 2px; border-radius: 10px; color: var(--tt-text-muted); }
+.tt-sidecard-settings.tt-sidebar-settings:hover { background: var(--tt-hover-strong, rgb(255 255 255 / .08)); color: var(--tt-text); }
+.tt-sidecard:not(.has-card) .tt-sidecard-settings:hover { background: color-mix(in srgb, var(--tt-sidebar-text) 10%, transparent); }
+
+/* Collapsed rail: just the decorated avatar, centred. */
+.tt-dashboard.tt-sidebar-collapsed .tt-sidecard.tt-mini { flex: 0 0 auto; border: 0; background: transparent; box-shadow: none; overflow: visible; contain: none; }
+.tt-dashboard.tt-sidebar-collapsed .tt-sidecard-banner,
+.tt-dashboard.tt-sidebar-collapsed .tt-sidecard-identity,
+.tt-dashboard.tt-sidebar-collapsed .tt-sidecard-settings { display: none; }
+.tt-dashboard.tt-sidebar-collapsed .tt-sidecard-row { padding: 4px; justify-content: center; }
+.tt-dashboard.tt-sidebar-collapsed .tt-sidecard-open > .tt-deco-wrap { margin-top: 0; }
+.tt-dashboard.tt-sidebar-collapsed .tt-sidecard .tt-mini-avatar { border-color: var(--tt-sidebar); }
+@media (min-width: 751px) and (max-width: 1100px) {
+  .tt-dashboard .tt-sidecard.tt-mini { flex: 0 0 auto; border: 0; background: transparent; box-shadow: none; overflow: visible; contain: none; }
+  .tt-dashboard .tt-sidecard-banner, .tt-dashboard .tt-sidecard-identity, .tt-dashboard .tt-sidecard-settings { display: none !important; }
+  .tt-dashboard .tt-sidecard-row { padding: 4px; justify-content: center; }
+  .tt-dashboard .tt-sidecard-open > .tt-deco-wrap { margin-top: 0; }
+}
+@media (max-width: 750px) {
+  .tt-dashboard .tt-sidebar .tt-sidecard-identity { display: flex; }
+  .tt-dashboard .tt-sidebar .tt-sidecard-settings { display: grid; }
+}
 
 /* Phone drawer header */
 .tt-mini-drawer { margin: 4px 12px 6px; border-radius: 20px; box-shadow: 0 8px 24px -12px rgb(0 0 0 / .35); }
@@ -1726,4 +1754,59 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 :root[data-tt-reduce-motion="true"] .tt-skel { animation: none; }
 @media (max-width: 750px) {
   .tt-account-drawer { padding-top: calc(10px + env(safe-area-inset-top)); }
+}
+
+/* ==========================================================================
+   out11 · Messages: live profiles, click-through, roomier bottom area
+   ========================================================================== */
+.ttdm-avatar-live .tt-uavatar { font-family: var(--tt-display); }
+.ttdm-chat-head .tt-uname .tt-un { font-size: 15.5px; }
+.ttdm-chat-title strong { display: flex; min-width: 0; }
+.ttdm-contact-top strong { min-width: 0; display: flex; }
+.ttdm-contact-top strong .tt-uname { font-weight: inherit; }
+.ttdm-contact-top .tt-un { font-weight: inherit; }
+.ttdm-message-meta strong { display: inline-flex; min-width: 0; }
+.ttdm-message.mine .ttdm-message-meta .tt-uname:not([class*="name-fx-"]):not(.has-colour) .tt-un { color: var(--tt-primary); }
+:root[data-tt-theme="midnight"] .ttdm-message.mine .ttdm-message-meta .tt-uname:not([class*="name-fx-"]):not(.has-colour) .tt-un { color: var(--tt-accent); }
+.ttdm-welcome h2 .tt-un { font-weight: 700; }
+.ttdm-chat-head .tt-ubadge { font-size: 9.5px; padding: 3px 6px; }
+
+/* Breathing room under the last message */
+.ttdm-message-scroll { padding-bottom: 22px; scroll-padding-bottom: 22px; }
+.ttdm-typing { margin-bottom: 4px; }
+
+/* Hover toolbar floats above the message's top-right corner, clear of the
+   scrollbar and of the text. */
+.ttdm-message { padding-right: 28px; }
+.ttdm-hover-actions {
+  right: 30px; top: -22px; padding: 3px; gap: 2px; border-radius: 12px;
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--tt-shadow-color, #000) 55%, transparent), 0 1px 2px color-mix(in srgb, var(--tt-shadow-color, #000) 25%, transparent);
+  transform: translateY(4px);
+}
+.ttdm-message.is-grouped .ttdm-hover-actions { top: -24px; }
+.ttdm-hover-actions button { width: 30px; height: 28px; }
+.ttdm-message:hover { background: color-mix(in srgb, var(--tt-hover) 75%, transparent); }
+
+/* Composer: even padding, icons share one baseline, hint only while typing */
+.ttdm-composer-wrap { padding: 4px 18px 14px; }
+.ttdm-composer { align-items: center; gap: 4px; padding: 6px 6px 6px 8px; border-radius: 18px; }
+.ttdm-composer textarea { padding: 10px 6px; min-height: 42px; }
+.ttdm-attach { width: 36px; height: 36px; flex-basis: 36px; margin: 0 2px 0 0; align-self: flex-end; margin-bottom: 3px; }
+.ttdm-emoji, .ttdm-send { width: 38px; height: 38px; flex-basis: 38px; align-self: flex-end; margin-bottom: 2px; border-radius: 12px; }
+.ttdm-emoji-wrap { align-self: flex-end; display: flex; }
+/* The hint keeps a fixed slim slot (no layout jump) and only fades in while typing. */
+.ttdm-composer-wrap { padding-bottom: 4px; }
+.ttdm-composer-hint { height: 20px; padding: 5px 8px 0; line-height: 15px; opacity: 0; transition: opacity .18s ease; white-space: nowrap; overflow: hidden; }
+.ttdm-composer-wrap:focus-within .ttdm-composer-hint { opacity: 1; }
+
+@media (max-width: 750px) {
+  .ttdm-avatar-live.normal .tt-uavatar { width: 36px !important; height: 36px !important; font-size: 14px !important; }
+  .ttdm-contact .ttdm-avatar-live .tt-uavatar { width: 50px !important; height: 50px !important; font-size: 18px !important; }
+  .ttdm-message { padding-right: 12px; }
+  .ttdm-message-scroll { padding-bottom: 16px; }
+  .ttdm-composer-wrap { padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .ttdm-composer { padding: 4px 4px 4px 6px; }
+  .ttdm-attach { width: 40px; height: 40px; flex-basis: 40px; margin-bottom: 2px; }
+  .ttdm-emoji, .ttdm-send { width: 42px; height: 42px; flex-basis: 42px; margin-bottom: 0; }
+  .ttdm-composer-hint { display: none; }
 }
