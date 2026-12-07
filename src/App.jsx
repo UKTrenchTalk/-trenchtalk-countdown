@@ -2585,7 +2585,7 @@ useEffect(() => {
 
           {activePage === "communities" && user && (
             <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading communities…</div>}>
-              <CommunitiesPage user={user} profile={profile} communityId={activeCommunityId} onSelect={(id) => { setActiveCommunityId(id); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); }} onOpenProfile={openPublicProfile} />
+              <CommunitiesPage user={user} profile={profile} communityId={activeCommunityId} onSelect={(id) => { setActiveCommunityId(id); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); }} onOpenProfile={openPublicProfile}  notifications={communityNotifications} onMessages={() => navigate("messages")} />
             </Suspense>
           )}
 

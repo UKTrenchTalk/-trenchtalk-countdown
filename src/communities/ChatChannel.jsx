@@ -47,7 +47,8 @@ function useFitHeight(ref, channelKey) {
       const viewport = vv ? vv.height : window.innerHeight;
       // Everything between the top of the channel bar and the chat (bar + pinned strip + gaps).
       const above = bar ? Math.max(0, el.getBoundingClientRect().top - bar.getBoundingClientRect().top) : 0;
-      const stickyTop = phone() && bar ? (parseFloat(getComputedStyle(bar).top) || 0) : 8;
+      // out23: before scrolling, the channel bar sits lower (community header above), so measure where it actually is.
+      const stickyTop = phone() && bar ? Math.max(parseFloat(getComputedStyle(bar).top) || 0, bar.getBoundingClientRect().top) : 8;
       // Phone tab bar: reserve it, unless the keyboard is open (it then sits behind the keyboard).
       const tabbar = document.querySelector(".tt-tabbar");
       const keyboardOpen = vv ? window.innerHeight - vv.height > 120 : false;
@@ -59,10 +60,11 @@ function useFitHeight(ref, channelKey) {
     const again = () => requestAnimationFrame(fit);
     window.addEventListener("resize", again);
     vv?.addEventListener("resize", again);
+    window.addEventListener("scroll", again, { passive: true });
     // The pinned strip / channel bar can change size after load.
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(again) : null;
     if (observer) { if (bar) observer.observe(bar); if (el.parentElement) observer.observe(el.parentElement.firstElementChild || el.parentElement); }
-    return () => { window.removeEventListener("resize", again); vv?.removeEventListener("resize", again); observer?.disconnect(); };
+    return () => { window.removeEventListener("resize", again); window.removeEventListener("scroll", again); vv?.removeEventListener("resize", again); observer?.disconnect(); };
   }, [ref, channelKey]);
   return height;
 }

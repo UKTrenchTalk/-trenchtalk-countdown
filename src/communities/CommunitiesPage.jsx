@@ -9,6 +9,8 @@ import CommunityView, { CommunityIcon } from "./CommunityView.jsx";
 import { createCommunity, joinCommunity, listCommunities, listMyCommunities, pruneMyCommunities, searchCommunities } from "./communityService.js";
 import "./communities.css";
 import "./communities21.css";
+import { MobileCommunityHub, useIsPhone } from "./MobileCommunityHub.jsx";
+import { readLS as readLS23, writeLS as writeLS23 } from "./mobile23store.js";
 
 export function CommunityCard({ community, joined, onOpen, onJoin, busy }) {
   const open = (event) => {
@@ -58,7 +60,7 @@ function CreateModal({ user, onClose, onCreated }) {
 
 const TABS = [["trending", "Trending", "🔥"], ["members", "Most members", "👥"], ["mine", "My communities", "⭐"]];
 
-export default function CommunitiesPage({ user, profile, communityId, onSelect, onOpenProfile }) {
+export default function CommunitiesPage({ user, profile, communityId, onSelect, onOpenProfile, notifications = [], onMessages }) {
   const [tab, setTab] = useState("trending");
   const [tag, setTag] = useState("");
   const [items, setItems] = useState(null);
@@ -116,11 +118,23 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t]) => t);
   }, [items]);
 
-  if (communityId) return <CommunityView key={communityId} user={user} profile={profile} communityId={communityId} onBack={() => onSelect(null)} onOpenProfile={onOpenProfile} />;
+  const phone = useIsPhone();
+  const [hub, setHub] = useState(() => readLS23(`tt23-hub-${user.uid}`, true));
+  const setHubMode = (on) => { setHub(on); writeLS23(`tt23-hub-${user.uid}`, on); };
+  if (communityId && !(phone && hub)) return <CommunityView key={communityId} user={user} profile={profile} communityId={communityId} onBack={() => onSelect(null)} onOpenProfile={onOpenProfile} />;
+  if (phone && hub) return (<>
+    <MobileCommunityHub user={user} initialId={communityId} notifications={notifications}
+      onMessages={onMessages} onDiscover={() => { setHubMode(false); onSelect(null); }} onCreate={() => setCreating(true)}
+      render={(sel) => <CommunityView key={sel} user={user} profile={profile} communityId={sel} mobileHome notifications={notifications}
+        onBack={() => { if (communityId) onSelect(null); }} onOpenProfile={onOpenProfile} />} />
+    {creating && <CreateModal user={user} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); onSelect(id); }} />}
+  </>);
+
 
   const list = results ?? items;
   return (
     <section className="tt-standard-page tt-cm-page">
+      {phone && <button type="button" className="tt23-todiscord tt-public-back" onClick={() => setHubMode(true)}><Icon name="back" size={16} /> My communities</button>}
       <div className="tt-page-heading tt-cm-heading">
         <div><span className="tt-eyebrow">FIND YOUR PEOPLE</span><h1>Communities</h1><p>Join coin communities, chat in channels and post with your people.</p></div>
         <button type="button" className="tt-button-primary tt-cm-create" onClick={() => setCreating(true)}><Icon name="plus" size={17} stroke={2.4} /> Create</button>

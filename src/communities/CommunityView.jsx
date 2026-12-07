@@ -26,6 +26,9 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase.js";
 import "./communities21.css";
 import "./communities12.css";
+import MobileHomePanel, { ChannelSheet, useChannelMarks, useIsPhone } from "./MobileCommunityHub.jsx";
+import { readLS as readLS23 } from "./mobile23store.js";
+import { registerNativeBack } from "../native/nativeBridge.js";
 
 function timeAgo(value) {
   const ms = value?.toMillis ? value.toMillis() : value ? new Date(value).getTime() : Date.now();
@@ -672,7 +675,7 @@ function ChannelTree({ active, onSelect, onSettings, onCategorySettings, onCreat
 }
 
 /* ---------- page ---------- */
-export default function CommunityView({ user, profile, communityId, onBack, onOpenProfile }) {
+export default function CommunityView({ user, profile, communityId, onBack, onOpenProfile, mobileHome = false, notifications = [] }) {
   const [community, setCommunity] = useState(undefined);
   const [member, setMember] = useState(undefined);
   const [banned, setBanned] = useState(false);
@@ -685,6 +688,14 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   const [sheet, setSheet] = useState(false);
   const [membersSheet, setMembersSheet] = useState(false);
   const [focusId, setFocusId] = useState(null);
+  const isPhone = useIsPhone();
+  const marks = useChannelMarks(user.uid);
+  const [menuChannel, setMenuChannel] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [collapsedCats, setCollapsedCats] = useState(() => readLS23(`tt-cm-collapsed-${communityId}`, []));
+  const [chatMode, setChatMode] = useState(false);
+  useEffect(() => registerNativeBack(() => { if (chatMode && window.matchMedia("(max-width: 750px)").matches) { setChatMode(false); return true; } return false; }), [chatMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const chanDrag = useSheetDrag(() => setSheet(false));
   const memDrag = useSheetDrag(() => setMembersSheet(false));
   const [busy, setBusy] = useState(false);
@@ -703,7 +714,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
         if (!snap.exists()) return;
         const ch = snap.data()?.channel;
         if (ch) { setActive(ch); setView("channel"); }
-        setMembersSheet(false); setSheet(false);
+        setMembersSheet(false); setSheet(false); setChatMode(true);
         setFocusId(postId);
       }).catch(() => { if (live) clearFocusPost(postId); });
     };
@@ -784,7 +795,13 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
 
   return (
     <CommunityCtx.Provider value={ctx}>
-      <section className="tt-cm-page tt-cm-view">
+      <section className={`tt-cm-page tt-cm-view ${mobileHome ? (isPhone && !chatMode ? "tt23-home" : "tt23-chat") : ""}`}>
+        {mobileHome && <MobileHomePanel ctx={ctx} community={community} struct={struct} marks={marks} prefs={prefs} action={member ? null : action}
+          visibleChannels={visibleChannels} canIn={canIn} canRead={canRead} collapsed={collapsedCats} setCollapsed={setCollapsedCats}
+          searchOpen={searchOpen} setSearchOpen={setSearchOpen} searchText={searchText} setSearchText={setSearchText}
+          onOpen={(id) => { setActive(id); setView("channel"); setChatMode(true); window.scrollTo({ top: 0 }); }}
+          onMenu={(id) => setMenuChannel(id)} onServerMenu={() => setSheet(true)}
+          onMembers={() => setMembersSheet(true)} unreadFor={(id) => notifications.filter(n => !n.read && n.communityId === community.id && n.channel === id && (n.createdAt?.toMillis?.() || 0) > (marks.reads[`${community.id}/${id}`] || 0)).length} />}
         <button type="button" className="tt-public-back tt-cm-back" onClick={onBack}><Icon name="back" size={16} /> Communities</button>
         <header className="tt-cm-header">
           <div className="tt-cm-banner" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined} />
@@ -812,6 +829,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
           </nav>
           <div className="tt-cm-main">
             <div className="tt-cm-chanbar">
+              {mobileHome && <button type="button" className="tt23-iconbtn tt23-chanbar-back" aria-label="Back to channels" onClick={() => setChatMode(false)}><Icon name="back" size={20} /></button>}
               <button type="button" className="tt-cm-chanbar-pick" onClick={() => setSheet(true)} aria-haspopup="dialog" aria-label="Choose channel">
                 {view === "members" ? <b>Members</b> : channel ? <><ChannelGlyph channel={channel} /><b>{channel.name}</b></> : <b>Channels</b>}
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
@@ -839,6 +857,10 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
           </div>
         </div>
 
+        {menuChannel && <ChannelSheet id={menuChannel} onClose={() => setMenuChannel("")} marks={marks} prefs={prefs}
+          setMembershipPrefs={setMembershipPrefs}
+          onNotify={() => setModal({ kind: "notify" })}
+          onOpen={(id) => { setActive(id); setView("channel"); setChatMode(true); window.scrollTo({ top: 0 }); }} />}
         {sheet && <div className="tt-cm-sheet-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSheet(false); }}>
           <div className="tt-cm-sheet" role="dialog" aria-modal="true" aria-label="Channels" {...chanDrag}>
             <div className="tt-cm-sheet-grip" aria-hidden="true" />
