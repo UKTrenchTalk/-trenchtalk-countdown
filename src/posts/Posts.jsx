@@ -1,0 +1,369 @@
+// out20: home feed, post cards, post detail, saved posts and profile post tabs, all live from Firestore.
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import Icon from "../components/Icon.jsx";
+import { UserAvatar, UserName } from "../profiles/liveProfiles.jsx";
+import { safeUrl, EXTERNAL_LINK, limits, retryMessage } from "../security/guard.js";
+import { cooldownMessage } from "../security/rateStamp.js";
+import { uploadPostImage } from "../communities/communityService.js";
+import {
+  MAX_MEDIA, MAX_POST, MAX_REPLY, addReply, byNewest, createPost, deletePost, deleteReply, loadPosts,
+  toggleBookmark, toggleLike, toggleRepost, watchAuthor, watchByAuthors, watchFollowing, watchLatest, watchMine, watchPost, watchReplies, watchUserReposts,
+} from "./postService.js";
+import "./posts.css";
+
+const denied = (e) => /permission|denied/i.test(String(e?.code || e?.message || ""));
+function ago(value) {
+  const t = value?.toMillis ? value.toMillis() : null;
+  if (!t) return "now";
+  const d = Date.now() - t;
+  if (d < 45_000) return "now";
+  if (d < 3_600_000) return `${Math.max(1, Math.floor(d / 60_000))}m`;
+  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h`;
+  if (d < 7 * 86_400_000) return `${Math.floor(d / 86_400_000)}d`;
+  return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+const fullDate = (v) => (v?.toDate ? v.toDate().toLocaleString(undefined, { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short", year: "numeric" }) : "");
+const count = (n) => { const v = Number(n) || 0; if (v <= 0) return ""; if (v < 1000) return String(v); if (v < 1e6) return `${(v / 1000).toFixed(v < 1e4 ? 1 : 0).replace(/\.0$/, "")}K`; return `${(v / 1e6).toFixed(1).replace(/\.0$/, "")}M`; };
+
+/* ---------- your likes / reposts / saves, shared by every card ---------- */
+const PostsCtx = createContext(null);
+export function PostsProvider({ user, profile, onOpenPost, onOpenProfile, children }) {
+  const uid = user?.uid;
+  const [liked, setLiked] = useState(() => new Set());
+  const [reposted, setReposted] = useState(() => new Set());
+  const [saved, setSaved] = useState(() => new Set());
+  const [savedRows, setSavedRows] = useState([]);
+  const [toast, setToast] = useState("");
+  useEffect(() => watchMine(uid, "likedPosts", setLiked), [uid]);
+  useEffect(() => watchMine(uid, "reposts", setReposted), [uid]);
+  useEffect(() => watchMine(uid, "bookmarks", (set, list) => { setSaved(set); setSavedRows(list || []); }), [uid]);
+  useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 2600); return () => clearTimeout(t); }, [toast]);
+  const value = useMemo(() => ({ user, profile, liked, reposted, saved, savedRows, onOpenPost, onOpenProfile, say: setToast }), [user, profile, liked, reposted, saved, savedRows, onOpenPost, onOpenProfile]);
+  return (
+    <PostsCtx.Provider value={value}>
+      {children}
+      {toast && <div className="ttp-toast" role="status">{toast}</div>}
+    </PostsCtx.Provider>
+  );
+}
+const usePosts = () => useContext(PostsCtx) || { liked: new Set(), reposted: new Set(), saved: new Set(), savedRows: [], say: () => {} };
+
+/* ---------- text with $cashtags and links ---------- */
+function RichText({ text }) {
+  const parts = useMemo(() => {
+    const out = []; const re = /(https?:\/\/[^\s<>"]+)|(\$[A-Za-z][A-Za-z0-9]{1,9}\b)|(@[A-Za-z0-9_]{2,20})/g;
+    let last = 0; let m; const s = String(text || "");
+    while ((m = re.exec(s))) {
+      if (m.index > last) out.push(s.slice(last, m.index));
+      if (m[1]) { const url = safeUrl(m[1].replace(/[.,!?)]+$/, "")); out.push(url ? <a key={m.index} href={url} {...EXTERNAL_LINK} onClick={(e) => e.stopPropagation()}>{url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40)}{url.length > 48 ? "…" : ""}</a> : m[1]); }
+      else out.push(<span key={m.index} className={m[2] ? "ttp-cashtag" : "ttp-mention"}>{m[0]}</span>);
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) out.push(s.slice(last));
+    return out;
+  }, [text]);
+  return <>{parts}</>;
+}
+
+function Lightbox({ src, onClose }) {
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  return (
+    <div className="ttp-lightbox" role="dialog" aria-modal="true" aria-label="Image" onClick={onClose}>
+      <button type="button" className="ttp-lightbox-close" aria-label="Close image" onClick={onClose}><Icon name="close" size={22} /></button>
+      <img src={src} alt="" onClick={(e) => e.stopPropagation()} />
+    </div>
+  );
+}
+function Media({ urls }) {
+  const [open, setOpen] = useState("");
+  const list = (urls || []).map((u) => safeUrl(u)).filter(Boolean).slice(0, MAX_MEDIA);
+  if (!list.length) return null;
+  return (
+    <>
+      <div className={`ttp-media n${list.length}`}>
+        {list.map((u) => <button type="button" key={u} className="ttp-media-item" aria-label="Open image" onClick={(e) => { e.stopPropagation(); setOpen(u); }}><img src={u} alt="" loading="lazy" draggable="false" /></button>)}
+      </div>
+      {open && <Lightbox src={open} onClose={() => setOpen("")} />}
+    </>
+  );
+}
+
+/* ---------- composer ---------- */
+export function PostComposer({ user, profile, autoFocus = false, placeholder = "What's happening in the trenches?", onPosted, className = "", rows = 2 }) {
+  const { say } = usePosts();
+  const [text, setText] = useState("");
+  const [media, setMedia] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(0);
+  const [error, setError] = useState("");
+  const fileRef = useRef(null);
+  const areaRef = useRef(null);
+  useEffect(() => { const el = areaRef.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 320)}px`; }, [text]);
+  async function addFiles(files) {
+    setError("");
+    const room = MAX_MEDIA - media.length;
+    const list = [...files].slice(0, room);
+    if (!list.length) { setError(`Up to ${MAX_MEDIA} images per post.`); return; }
+    const gate = limits.attachment.hit(user?.uid);
+    if (!gate.ok) { setError(retryMessage(gate.retryIn, "adding images")); return; }
+    setUploading((n) => n + list.length);
+    for (const f of list) {
+      try { const url = await uploadPostImage(f); setMedia((m) => (m.length < MAX_MEDIA ? [...m, url] : m)); }
+      catch (e) { setError(e?.message || "Image upload failed."); }
+      finally { setUploading((n) => n - 1); }
+    }
+  }
+  async function submit(e) {
+    e.preventDefault();
+    if (!user || busy || uploading) return;
+    const clean = text.trim();
+    if (!clean) { setError(media.length ? "Add a caption to post your images." : ""); return; }
+    const gate = limits.post.hit(user.uid);
+    if (!gate.ok) { setError(retryMessage(gate.retryIn, "posting")); return; }
+    setBusy(true); setError("");
+    try { const id = await createPost(user, profile, { text: clean, media }); setText(""); setMedia([]); say("Posted"); onPosted?.(id); }
+    catch (err) { setError(denied(err) ? cooldownMessage("posting") : "Couldn't post that. Check your connection and try again."); }
+    finally { setBusy(false); }
+  }
+  const left = MAX_POST - text.length;
+  return (
+    <form className={`tt-composer ttp-composer ${className}`} onSubmit={submit}>
+      <div className="tt-composer-main">
+        <UserAvatar uid={user?.uid} fallback={profile} size={44} />
+        <textarea ref={areaRef} placeholder={placeholder} value={text} rows={rows} autoFocus={autoFocus} maxLength={MAX_POST}
+          onChange={(e) => { setText(e.target.value); if (error) setError(""); }}
+          onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit(e); }}
+          onPaste={(e) => { const f = [...(e.clipboardData?.files || [])].filter((x) => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); addFiles(f); } }} />
+      </div>
+      {(media.length > 0 || uploading > 0) && (
+        <div className={`ttp-composer-media n${media.length + uploading}`}>
+          {media.map((u) => <div key={u} className="ttp-composer-thumb"><img src={u} alt="" /><button type="button" aria-label="Remove image" onClick={() => setMedia((m) => m.filter((x) => x !== u))}><Icon name="close" size={14} stroke={2.6} /></button></div>)}
+          {Array.from({ length: uploading }).map((_, i) => <div key={`u${i}`} className="ttp-composer-thumb is-loading" aria-label="Uploading image"><span className="ttp-spinner" /></div>)}
+        </div>
+      )}
+      {error && <p className="ttp-error" role="alert">{error}</p>}
+      <div className="tt-composer-footer">
+        <div className="tt-composer-tools">
+          <button type="button" className="tt-composer-tool" title="Add images" aria-label="Add images" disabled={media.length + uploading >= MAX_MEDIA} onClick={() => fileRef.current?.click()}><Icon name="image" size={19} /></button>
+          <button type="button" className="tt-composer-tool" title="Add emoji" aria-label="Add emoji" onClick={() => setText((t) => (t + " 🚀").slice(0, MAX_POST))}><Icon name="smile" size={19} /></button>
+          <button type="button" className="tt-composer-tool" title="Tag a coin" aria-label="Tag a coin" onClick={() => { setText((t) => (t && !/\s$/.test(t) ? `${t} $` : `${t}$`)); setTimeout(() => areaRef.current?.focus(), 0); }}><span className="ttp-tool-dollar">$</span></button>
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={(e) => { addFiles(e.target.files || []); e.target.value = ""; }} />
+        </div>
+        {text.length > 0 && <span className={`tt-composer-count ${left < 100 ? "is-near" : ""}`}>{left < 100 ? left : `${text.length}/${MAX_POST}`}</span>}
+        <button type="submit" disabled={!text.trim() || busy || uploading > 0}>{busy ? "Posting…" : "Post"}</button>
+      </div>
+    </form>
+  );
+}
+
+/* ---------- a post ---------- */
+function Action({ icon, label, n, active, tone, onClick, disabled }) {
+  return (
+    <button type="button" className={`ttp-action ${tone} ${active ? "is-active" : ""}`} aria-label={label} aria-pressed={active ?? undefined} title={label} disabled={disabled}
+      onClick={(e) => { e.stopPropagation(); onClick?.(e); }}>
+      <span className="ttp-action-icon">{icon}</span>{n !== undefined && <span className="ttp-action-n">{count(n)}</span>}
+    </button>
+  );
+}
+const Heart = ({ on }) => <svg className="tt-icon" width="19" height="19" viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.2-9.4C1.6 7.2 3.8 4 7.2 4c2 0 3.5 1.1 4.8 2.8C13.3 5.1 14.8 4 16.8 4c3.4 0 5.6 3.2 4.4 6.6C19.5 15.4 12 20 12 20Z" /></svg>;
+const RepostIcon = () => <svg className="tt-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3M18 7v5M6 17v-5" /></svg>;
+const ShareIcon = () => <svg className="tt-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" /></svg>;
+const BookmarkIcon = ({ on }) => <svg className="tt-icon" width="18" height="18" viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true"><path d="M6.5 3.5h11V21L12 17l-5.5 4V3.5Z" /></svg>;
+
+export const PostCard = memo(function PostCard({ post, detail = false, repostedBy = "" }) {
+  const { user, liked, reposted, saved, onOpenPost, onOpenProfile, say } = usePosts();
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState("");
+  const isLiked = liked.has(post.id), isReposted = reposted.has(post.id), isSaved = saved.has(post.id);
+  const mine = user?.uid && post.authorUid === user.uid;
+  const open = detail ? undefined : () => onOpenPost?.(post.id);
+  const author = { displayName: post.authorName, username: post.authorUsername, avatarUrl: post.authorAvatarUrl };
+  const run = (key, fn) => async () => {
+    if (!user) { say("Log in to do that."); return; }
+    if (busy) return;
+    setBusy(key);
+    try { await fn(); } catch (e) { say(denied(e) ? "That didn't go through. Try again in a moment." : "Couldn't reach TrenchTalk. Try again."); }
+    finally { setBusy(""); }
+  };
+  async function share() {
+    const url = `${window.location.origin}/?page=post&id=${encodeURIComponent(post.id)}`;
+    try { if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share({ title: "TrenchTalk", text: String(post.text || "").slice(0, 100), url }); return; } } catch { return; }
+    try { await navigator.clipboard.writeText(url); say("Link copied"); } catch { say(url); }
+  }
+  return (
+    <article className={`ttp-card ${detail ? "is-detail" : ""} ${open ? "is-clickable" : ""}`} onClick={open}
+      role={open ? "link" : undefined} tabIndex={open ? 0 : undefined} onKeyDown={open ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); } : undefined}>
+      {repostedBy && <div className="ttp-reposted"><RepostIcon /> {repostedBy}</div>}
+      <div className="ttp-row">
+        <UserAvatar uid={post.authorUid} fallback={author} size={detail ? 48 : 44} onClick={onOpenProfile ? () => onOpenProfile(post.authorUid) : undefined} />
+        <div className="ttp-main">
+          <header className="ttp-head">
+            <UserName uid={post.authorUid} fallback={author} badge handle={!detail} onClick={onOpenProfile ? () => onOpenProfile(post.authorUid) : undefined} />
+            {!detail && <span className="ttp-dot" aria-hidden="true">·</span>}
+            {!detail && <time className="ttp-time" title={fullDate(post.createdAt)}>{ago(post.createdAt)}</time>}
+            <div className="ttp-menu-wrap">
+              <button type="button" className="ttp-more" aria-label="Post options" aria-expanded={menu} onClick={(e) => { e.stopPropagation(); setMenu((m) => !m); setConfirm(false); }}><Icon name="more" size={18} /></button>
+              {menu && (
+                <>
+                  <div className="ttp-menu-scrim" onClick={(e) => { e.stopPropagation(); setMenu(false); }} />
+                  <div className="ttp-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" role="menuitem" onClick={() => { setMenu(false); share(); }}><ShareIcon /> Copy link</button>
+                    <button type="button" role="menuitem" onClick={() => { setMenu(false); run("save", () => toggleBookmark(user, post, isSaved).then(() => say(isSaved ? "Removed from Saved" : "Saved")))(); }}><BookmarkIcon on={isSaved} /> {isSaved ? "Remove from Saved" : "Save post"}</button>
+                    {mine && !confirm && <button type="button" role="menuitem" className="is-danger" onClick={() => setConfirm(true)}><Icon name="trash" size={18} /> Delete post</button>}
+                    {mine && confirm && <button type="button" role="menuitem" className="is-danger is-confirm" onClick={() => { setMenu(false); run("delete", () => deletePost(post.id).then(() => say("Post deleted")))(); }}><Icon name="trash" size={18} /> Tap again to delete</button>}
+                  </div>
+                </>
+              )}
+            </div>
+          </header>
+          {detail && post.authorUsername && <div className="ttp-handle">@{post.authorUsername}</div>}
+          <div className="ttp-body tt-post-body"><RichText text={post.text} />{post.edited && <span className="ttp-edited"> (edited)</span>}</div>
+          <Media urls={post.media} />
+          {detail && <div className="ttp-detail-time">{fullDate(post.createdAt)}</div>}
+          <footer className="ttp-actions">
+            <Action tone="reply" label="Reply" n={post.replyCount} icon={<Icon name="reply" size={18} />} onClick={() => (detail ? document.querySelector(".ttp-reply-box textarea")?.focus() : onOpenPost?.(post.id, { reply: true }))} />
+            <Action tone="repost" label={isReposted ? "Undo repost" : "Repost"} n={post.repostCount} active={isReposted} disabled={busy === "repost"} icon={<RepostIcon />} onClick={run("repost", () => toggleRepost(user, post, isReposted).then(() => say(isReposted ? "Repost removed" : "Reposted to your profile")))} />
+            <Action tone="like" label={isLiked ? "Unlike" : "Like"} n={post.likeCount} active={isLiked} disabled={busy === "like"} icon={<Heart on={isLiked} />} onClick={run("like", () => toggleLike(user, post, isLiked))} />
+            <Action tone="save" label={isSaved ? "Remove from Saved" : "Save"} active={isSaved} icon={<BookmarkIcon on={isSaved} />} onClick={run("save", () => toggleBookmark(user, post, isSaved).then(() => say(isSaved ? "Removed from Saved" : "Saved")))} />
+            <Action tone="share" label="Share" icon={<ShareIcon />} onClick={share} />
+          </footer>
+        </div>
+      </div>
+    </article>
+  );
+});
+
+function Skeleton({ n = 3 }) {
+  return <div className="ttp-skeletons" aria-busy="true" aria-label="Loading posts">{Array.from({ length: n }).map((_, i) => <div className="ttp-skel" key={i}><span className="a" /><div><span className="l1" /><span className="l2" /><span className="l3" /></div></div>)}</div>;
+}
+export function PostList({ posts, loading, error, empty, onRetry }) {
+  if (loading && !posts.length) return <Skeleton />;
+  if (error && !posts.length) return (
+    <div className="ttp-state"><strong>Couldn't load posts.</strong><span>Check your connection and try again.</span>{onRetry && <button type="button" className="tt-button-ghost" onClick={onRetry}>Retry</button>}</div>
+  );
+  if (!posts.length) return empty || null;
+  return <div className="ttp-list">{posts.map((p) => <PostCard key={p.id} post={p} repostedBy={p.__repostedBy || ""} />)}</div>;
+}
+
+/* ---------- home feed ---------- */
+export function HomeFeed({ user, tab, emptyForYou, emptyFollowing }) {
+  const [latest, setLatest] = useState({ posts: [], loading: true, error: null });
+  const [following, setFollowing] = useState(null);
+  const [follow, setFollow] = useState({ posts: [], loading: true, error: null });
+  const [reload, setReload] = useState(0);
+  useEffect(() => watchLatest((posts, error) => setLatest({ posts, loading: false, error })), [reload]);
+  useEffect(() => watchFollowing(user?.uid, setFollowing), [user?.uid]);
+  const key = (following || []).slice().sort().join(",");
+  useEffect(() => {
+    if (tab !== "following" || following === null) return undefined;
+    setFollow((f) => ({ ...f, loading: true }));
+    return watchByAuthors([...(following || []), user?.uid], (posts, error) => setFollow({ posts, loading: false, error }));
+  }, [tab, key, user?.uid, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const s = tab === "following" ? follow : latest;
+  return <PostList posts={s.posts} loading={s.loading} error={s.error} empty={tab === "following" ? emptyFollowing : emptyForYou} onRetry={() => setReload((n) => n + 1)} />;
+}
+
+/* ---------- one post + replies ---------- */
+function ReplyRow({ reply, post }) {
+  const { user, onOpenProfile, say } = usePosts();
+  const canDelete = user?.uid && (reply.authorUid === user.uid || post.authorUid === user.uid);
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="ttp-reply">
+      <UserAvatar uid={reply.authorUid} size={36} onClick={onOpenProfile ? () => onOpenProfile(reply.authorUid) : undefined} />
+      <div className="ttp-reply-main">
+        <div className="ttp-head"><UserName uid={reply.authorUid} badge handle onClick={onOpenProfile ? () => onOpenProfile(reply.authorUid) : undefined} /><span className="ttp-dot">·</span><time className="ttp-time">{ago(reply.createdAt)}</time>
+          {canDelete && <button type="button" className={`ttp-reply-del ${confirm ? "is-confirm" : ""}`} aria-label={confirm ? "Confirm delete reply" : "Delete reply"} onClick={() => { if (!confirm) { setConfirm(true); setTimeout(() => setConfirm(false), 3000); return; } deleteReply(post.id, reply.id).catch(() => say("Couldn't delete that reply.")); }}>{confirm ? "Delete?" : <Icon name="trash" size={15} />}</button>}
+        </div>
+        <div className="ttp-body"><RichText text={reply.text} /></div>
+      </div>
+    </div>
+  );
+}
+function ReplyBox({ post, autoFocus }) {
+  const { user, profile, say } = usePosts();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function send(e) {
+    e.preventDefault();
+    if (!text.trim() || busy || !user) return;
+    const gate = limits.message.hit(user.uid);
+    if (!gate.ok) { say(retryMessage(gate.retryIn, "replying")); return; }
+    setBusy(true);
+    try { await addReply(user, post, text); setText(""); }
+    catch (err) { say(denied(err) ? cooldownMessage("replying") : "Couldn't send your reply."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <form className="ttp-reply-box" onSubmit={send}>
+      <UserAvatar uid={user?.uid} fallback={profile} size={36} />
+      <textarea rows={1} placeholder="Post your reply" value={text} maxLength={MAX_REPLY} autoFocus={autoFocus} onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(hover: hover)").matches) send(e); }} />
+      <button type="submit" disabled={!text.trim() || busy} aria-label="Send reply"><Icon name="send" size={17} /><span>Reply</span></button>
+    </form>
+  );
+}
+export function PostDetail({ postId, focusReply = false, onBack }) {
+  const [post, setPost] = useState(undefined);
+  const [replies, setReplies] = useState([]);
+  useEffect(() => { setPost(undefined); return watchPost(postId, (p) => setPost(p)); }, [postId]);
+  useEffect(() => { try { window.scrollTo({ top: 0 }); } catch { /* ignore */ } }, [postId]);
+  useEffect(() => watchReplies(postId, setReplies), [postId]);
+  return (
+    <section className="ttp-detail">
+      <header className="ttp-detail-bar">
+        <button type="button" className="ttp-back" onClick={onBack} aria-label="Back"><Icon name="back" size={20} /></button>
+        <h1>Post</h1>
+      </header>
+      {post === undefined ? <Skeleton n={1} /> : post === null ? (
+        <div className="ttp-state"><strong>This post isn't available.</strong><span>It may have been deleted.</span><button type="button" className="tt-button-ghost" onClick={onBack}>Go back</button></div>
+      ) : (
+        <>
+          <PostCard post={post} detail />
+          <ReplyBox post={post} autoFocus={focusReply} />
+          <div className="ttp-replies" aria-label="Replies">
+            {replies.length ? replies.map((r) => <ReplyRow key={r.id} reply={r} post={post} />) : <p className="ttp-noreplies">No replies yet. Start the conversation.</p>}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/* ---------- saved + profile tabs ---------- */
+function useResolved(ids) {
+  const [state, setState] = useState({ posts: [], loading: true });
+  const key = ids.join(",");
+  useEffect(() => {
+    let live = true;
+    if (!ids.length) { setState({ posts: [], loading: false }); return undefined; }
+    loadPosts(ids).then((posts) => { if (live) setState({ posts, loading: false }); });
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return state;
+}
+export function SavedPosts({ empty }) {
+  const { savedRows } = usePosts();
+  const ids = useMemo(() => (savedRows || []).map((r) => r.id), [savedRows]);
+  const { posts, loading } = useResolved(ids);
+  return <PostList posts={posts} loading={loading && ids.length > 0} empty={empty} />;
+}
+export function ProfilePosts({ uid, empty, onCount }) {
+  const [s, setS] = useState({ posts: [], loading: true, error: null });
+  useEffect(() => watchAuthor(uid, (posts, error) => setS({ posts: posts.sort(byNewest), loading: false, error })), [uid]);
+  useEffect(() => { if (!s.loading) onCount?.(s.posts.length); }, [s.loading, s.posts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="ttp-profile-list"><PostList posts={s.posts} loading={s.loading} error={s.error} empty={empty} /></div>;
+}
+export function ProfileReposts({ uid, empty }) {
+  const [ids, setIds] = useState(null);
+  useEffect(() => watchUserReposts(uid, setIds), [uid]);
+  const { posts, loading } = useResolved(ids || []);
+  return <div className="ttp-profile-list"><PostList posts={posts} loading={ids === null || loading} empty={empty} /></div>;
+}
+/** Post count for a profile header (same query as the Posts tab, so they agree). */
+export function useAuthorPostCount(uid) {
+  const [n, setN] = useState(null);
+  useEffect(() => { setN(null); if (!uid) return undefined; return watchAuthor(uid, (posts) => setN(posts.length)); }, [uid]);
+  return n;
+}

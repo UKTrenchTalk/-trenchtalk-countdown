@@ -23,10 +23,10 @@ const SITE = "https://www.trenchtalk.live";
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const FRESH_MS = 3 * 60 * 1000;          // the source doc must be this new
 const MAX_TOKENS = 20;                    // devices per user we deliver to
-const KINDS = ["follow", "friend_request", "friend_accept", "message", "community", "test"];
+const KINDS = ["follow", "friend_request", "friend_accept", "message", "community", "post", "test"];
 // pref key in users/{uid}/preferences/notifications for each push type
 const PREF_KEY = { follow: "follows", friend_request: "friendRequests", friend_accept: "friendRequests", message: "messages",
-  community_reply: "replies", community_like: "community", community_mention: "mentions", test: null };
+  community_reply: "replies", community_like: "community", community_mention: "mentions", post_reply: "replies", post_like: "community", test: null };
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -227,6 +227,23 @@ export async function buildPush(fs, sender, kind, targetUid, ref = {}) {
     return { type: n.type, title: communityName || `c/${cid}`, body: `${who} ${verb}${n.text ? `: ${clip(n.text, 90)}` : ""}`,
       url: `/?page=communities&c=${encodeURIComponent(cid)}`, tag: `tt-c-${cid}-${n.postId || nid}` };
   }
+  if (kind === "post") {
+    // out20: likes / replies on a home-feed post. Same checks as community: the caller wrote it, it is fresh,
+    // and the post really belongs to the person we push to.
+    const nid = String(ref.notificationId || "");
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(nid)) return { skip: "bad-ref" };
+    const n = await fs.get(["users", targetUid, "notifications", nid]);
+    if (!n || n.fromUid !== sender || !fresh(n)) return { skip: "no-notification" };
+    if (!["post_like", "post_reply"].includes(n.type)) return { skip: "bad-type" };
+    const pid = String(n.postId || "");
+    if (!/^[A-Za-z0-9]{1,64}$/.test(pid)) return { skip: "bad-ref" };
+    const post = await fs.get(["posts", pid]).catch(() => null);
+    if (!post || post.authorUid !== targetUid) return { skip: "no-post" };
+    const who = await displayName(fs, sender);
+    const verb = n.type === "post_reply" ? "replied to your post" : "liked your post";
+    return { type: n.type, title: n.type === "post_reply" ? "New reply" : "New like", body: `${who} ${verb}${n.text ? `: ${clip(n.text, 90)}` : ""}`,
+      url: `/?page=post&id=${encodeURIComponent(pid)}`, tag: `tt-p-${pid}-${n.type}` };
+  }
   return { skip: "unknown-kind" };
 }
 
@@ -288,7 +305,7 @@ export async function onRequestPost({ request, env }) {
     if (push.skip) return json({ ok: true, sent: 0, skipped: push.skip });
     // One push per follow / request / accept pair per hour (stops follow-unfollow spam); others per source doc.
     const dedupeKey = ["follow", "friend_request", "friend_accept"].includes(kind) ? `d:${kind}:${sender}:${targetUid}` : `d:${kind}:${push.tag}:${JSON.stringify(body?.ref || {})}`;
-    if (!(await hit(dedupeKey, 1, kind === "message" || kind === "community" ? 600 : 3600))) return json({ ok: true, sent: 0, skipped: "duplicate" });
+    if (!(await hit(dedupeKey, 1, kind === "message" || kind === "community" || kind === "post" ? 600 : 3600))) return json({ ok: true, sent: 0, skipped: "duplicate" });
 
     const prefs = await fs.get(["users", targetUid, "preferences", "notifications"]).catch(() => null);
     if (!allowedByPrefs(prefs, push.type)) return json({ ok: true, sent: 0, skipped: "prefs" });

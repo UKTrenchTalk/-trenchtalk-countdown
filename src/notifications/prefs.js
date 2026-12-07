@@ -6,14 +6,15 @@ export const PREF_TYPES = [
   ["messages", "Direct messages", "When a friend sends you a message."],
   ["follows", "New followers", "When someone starts following you."],
   ["friendRequests", "Friend requests", "When someone sends or accepts a friend request."],
-  ["replies", "Replies", "When someone replies to your community posts."],
+  ["replies", "Replies", "When someone replies to your posts, on Home or in a community."],
   ["mentions", "Mentions", "When someone @mentions you in a community."],
-  ["community", "Community activity", "Likes on your community posts."],
+  ["community", "Likes", "When someone likes your posts, on Home or in a community."],
 ];
 export const DEFAULT_PREFS = { enabled: true, messages: true, follows: true, friendRequests: true, replies: true, mentions: true, community: true };
 // in-app type -> pref key
 export const TYPE_PREF = { message: "messages", follow: "follows", friend_request: "friendRequests", friend_accept: "friendRequests",
-  community_reply: "replies", community_mention: "mentions", community_like: "community" };
+  community_reply: "replies", community_mention: "mentions", community_like: "community",
+  post_reply: "replies", post_like: "community" };
 
 const ref = (uid) => doc(db, "users", uid, "preferences", "notifications");
 let current = { ...DEFAULT_PREFS };

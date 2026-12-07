@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// TrenchTalk: Cloud Firestore security rules (out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
+// TrenchTalk: Cloud Firestore security rules (out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
 // Paste the WHOLE file into Firebase console > Firestore Database > Rules > Publish.
 // Anything not matched below is denied by default.
 // users/{uid} may record acceptedTermsVersion/acceptedAt and onboardingCompleted/onboardingCompletedAt (owner only).
@@ -16,7 +16,7 @@ service cloud.firestore {
     // ----- out13: server-side cooldowns -----
     // Each throttled write must be batched with users/{uid}/rate/{kind} = { at: request.time },
     // and that doc can only move forward once the gap has passed. Bots that skip the app hit the same wall.
-    function rateGapMs() { return {'follow': 1000, 'friendRequest': 3000, 'cpost': 1500, 'dm': 300}; }
+    function rateGapMs() { return {'follow': 1000, 'friendRequest': 3000, 'cpost': 1500, 'dm': 300, 'post': 5000, 'preply': 2000}; }
     function ratePath(uid, kind) { return /databases/$(database)/documents/users/$(uid)/rate/$(kind); }
     function stamped(uid, kind) { return getAfter(ratePath(uid, kind)).data.at == request.time; }
     function isAdmin() { return signedIn() && request.auth.token.admin == true; }
@@ -27,6 +27,26 @@ service cloud.firestore {
     function isHttpsOrEmpty(v, max) { return v is string && v.size() <= max && (v == '' || v.matches('^https://[^\\s<>"]+$')); }
     function nowOrMissing(m, k) { return !(k in m) || m[k] == request.time; }
     function userDoc(uid) { return /databases/$(database)/documents/users/$(uid); }
+    // out20: home feed post helpers
+    function feedPost(pid) { return /databases/$(database)/documents/posts/$(pid); }
+    function isCdnImage(u) { return u is string && u.size() <= 600 && u.matches('^https://res\\.cloudinary\\.com/[^\\s<>"]+$'); }
+    function validMediaList(l) {
+      return l is list && l.size() <= 4
+        && (l.size() < 1 || isCdnImage(l[0])) && (l.size() < 2 || isCdnImage(l[1]))
+        && (l.size() < 3 || isCdnImage(l[2])) && (l.size() < 4 || isCdnImage(l[3]));
+    }
+    // Your marker doc (like / repost) for a feed post: created or deleted together with the post's counter.
+    function markerFor(uid, list, pid, counter) {
+      return isUser(uid)
+        && incoming().keys().hasOnly(['postId', 'createdAt'])
+        && incoming().postId == pid && incoming().createdAt == request.time
+        && exists(feedPost(pid))
+        && getAfter(feedPost(pid)).data.get(counter, 0) == get(feedPost(pid)).data.get(counter, 0) + 1;
+    }
+    function unmarkFor(uid, pid, counter) {
+      return isUser(uid)
+        && (!exists(feedPost(pid)) || getAfter(feedPost(pid)).data.get(counter, 0) == get(feedPost(pid)).data.get(counter, 0) - 1);
+    }
 
     // Communities (out11)
     function communityPath(cid) { return /databases/$(database)/documents/communities/$(cid); }
@@ -303,6 +323,28 @@ service cloud.firestore {
         allow delete: if isUser(userId);
       }
 
+      // ----- out20: your likes / reposts / saved posts on the home feed -----
+      match /likedPosts/{postId} {
+        allow read: if isUser(userId);
+        allow create: if markerFor(userId, 'likedPosts', postId, 'likeCount');
+        allow update: if false;
+        allow delete: if unmarkFor(userId, postId, 'likeCount');
+      }
+      match /reposts/{postId} {
+        allow read: if signedIn();
+        allow create: if markerFor(userId, 'reposts', postId, 'repostCount');
+        allow update: if false;
+        allow delete: if unmarkFor(userId, postId, 'repostCount');
+      }
+      match /bookmarks/{postId} {
+        allow read, delete: if isUser(userId);
+        allow create: if isUser(userId)
+          && incoming().keys().hasOnly(['postId', 'createdAt'])
+          && incoming().postId == postId && incoming().createdAt == request.time
+          && exists(feedPost(postId));
+        allow update: if false;
+      }
+
       // ----- Community notifications (out11): likes / replies on your community posts. -----
       match /notifications/{notificationId} {
         allow read, delete: if isUser(userId);
@@ -319,6 +361,18 @@ service cloud.firestore {
           // Only members can notify, and only the real author of that post.
           && exists(memberPath(incoming().communityId, request.auth.uid))
           && get(/databases/$(database)/documents/communities/$(incoming().communityId)/posts/$(incoming().postId)).data.authorUid == userId;
+        // out20: likes / replies on your home-feed posts.
+        allow create: if signedIn() && !isUser(userId)
+          && incoming().keys().hasOnly(['type', 'fromUid', 'postId', 'text', 'read', 'createdAt'])
+          && incoming().keys().hasAll(['type', 'fromUid', 'postId', 'read', 'createdAt'])
+          && incoming().fromUid == request.auth.uid
+          && incoming().type in ['post_like', 'post_reply']
+          && isStr(incoming().postId, 64)
+          && (!('text' in incoming()) || isStr(incoming().text, 140))
+          && incoming().read == false
+          && incoming().createdAt == request.time
+          && get(feedPost(incoming().postId)).data.authorUid == userId
+          && (incoming().type != 'post_like' || exists(/databases/$(database)/documents/users/$(request.auth.uid)/likedPosts/$(incoming().postId)));
       }
     }
 
@@ -446,9 +500,16 @@ service cloud.firestore {
     match /posts/{postId} {
       function validPostBody(m, k) {
         return (!k.hasAny(['text']) || (m.text is string && m.text.size() > 0 && m.text.size() <= 1000))
-          && (!k.hasAny(['media']) || (m.media is list && m.media.size() <= 4))
+          && (!k.hasAny(['media']) || validMediaList(m.media))
           && (!k.hasAny(['coinTags']) || (m.coinTags is list && m.coinTags.size() <= 5))
           && (!k.hasAny(['communityId']) || isStr(m.communityId, 64));
+      }
+      function myMarker(list) { return /databases/$(database)/documents/users/$(request.auth.uid)/$(list)/$(postId); }
+      function replyDoc(id) { return /databases/$(database)/documents/posts/$(postId)/replies/$(id); }
+      function counterStep(counter, list) {
+        return changedKeys().hasOnly([counter])
+          && ((incoming()[counter] == resource.data.get(counter, 0) + 1 && !exists(myMarker(list)) && existsAfter(myMarker(list)))
+              || (incoming()[counter] == resource.data.get(counter, 0) - 1 && exists(myMarker(list)) && !existsAfter(myMarker(list))));
       }
       allow read: if signedIn();
       allow create: if signedIn()
@@ -460,12 +521,41 @@ service cloud.firestore {
         && (!('authorName' in incoming()) || isStr(incoming().authorName, 60))
         && (!('authorUsername' in incoming()) || isStr(incoming().authorUsername, 20))
         && (!('authorAvatarUrl' in incoming()) || isStr(incoming().authorAvatarUrl, 600))
-        && incoming().createdAt == request.time;
+        && incoming().createdAt == request.time
+        && stamped(request.auth.uid, 'post');
       allow update: if isUser(resource.data.authorUid)
         && changedKeys().hasOnly(['text', 'media', 'coinTags', 'edited', 'editedAt'])
         && validPostBody(incoming(), changedKeys())
         && (!changedKeys().hasAny(['editedAt']) || incoming().editedAt == request.time);
+      // out20: like / repost counters move by exactly 1, tied to your own marker doc in the same batch.
+      allow update: if signedIn() && counterStep('likeCount', 'likedPosts');
+      allow update: if signedIn() && counterStep('repostCount', 'reposts');
+      // out20: reply counter moves by exactly 1, tied to the reply named in lastReplyId.
+      allow update: if signedIn()
+        && changedKeys().hasOnly(['replyCount', 'lastReplyId', 'lastReplyAt'])
+        && incoming().lastReplyId is string
+        && ((incoming().replyCount == resource.data.get('replyCount', 0) + 1
+              && !exists(replyDoc(incoming().lastReplyId)) && existsAfter(replyDoc(incoming().lastReplyId))
+              && incoming().lastReplyAt == request.time)
+            || (incoming().replyCount == resource.data.get('replyCount', 0) - 1
+              && exists(replyDoc(incoming().lastReplyId)) && !existsAfter(replyDoc(incoming().lastReplyId))));
       allow delete: if isUser(resource.data.authorUid) || isAdmin();
+
+      // out20: replies. The reply's author or the post's author can delete one.
+      match /replies/{replyId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && incoming().keys().hasOnly(['authorUid', 'text', 'createdAt'])
+          && incoming().authorUid == request.auth.uid
+          && incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 500
+          && incoming().createdAt == request.time
+          && getAfter(feedPost(postId)).data.get('replyCount', 0) == get(feedPost(postId)).data.get('replyCount', 0) + 1
+          && getAfter(feedPost(postId)).data.lastReplyId == replyId
+          && stamped(request.auth.uid, 'preply');
+        allow update: if false;
+        allow delete: if (isUser(resource.data.authorUid) || isUser(get(feedPost(postId)).data.authorUid))
+          && getAfter(feedPost(postId)).data.get('replyCount', 0) == get(feedPost(postId)).data.get('replyCount', 0) - 1;
+      }
     }
 
     // ---------------- Communities (out11 + out12 roles/channels/permissions) ----------------

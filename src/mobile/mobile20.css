@@ -1,0 +1,149 @@
+/* =====================================================================
+   out20 PHONE GLOW-UP (≤750px). Loaded last. Only theme variables are used,
+   so built-in and custom themes (and Zak's own colours) carry straight through.
+   ===================================================================== */
+.ttp-quick-compose { display: none; }
+
+/* Every page fades up when it opens (phones and desktop). */
+@keyframes tt20-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.tt-dashboard .tt-page > * { animation: tt20-enter .26s var(--tt-ease, cubic-bezier(.2,.8,.2,1)) both; }
+
+/* Desktop touches: feed list reads as one card, softer media. */
+@media (min-width: 751px) {
+  .tt-dashboard .tt-feed > .ttp-list, .tt-dashboard .tt-feed > .ttp-skeletons, .tt-dashboard .tt-feed > .ttp-state, .ttp-explore-list {
+    border: 1px solid var(--tt-border); border-radius: var(--tt-radius-lg, 18px); overflow: clip; background: var(--tt-surface); box-shadow: var(--tt-shadow-sm, none);
+  }
+  .tt-dashboard .tt-feed > .ttp-list .ttp-card:last-child { border-bottom: 0; }
+  .ttp-media.n1 .ttp-media-item, .ttp-media.n1 img { max-height: 440px; }
+}
+.ttp-explore-list { display: flex; flex-direction: column; gap: 0; }
+
+@media (max-width: 750px) {
+  :root { --tt-tabbar-h: 60px; --tt20-dock-gap: 10px; }
+  html, body { background: var(--tt-bg); overscroll-behavior-y: none; }
+  body { -webkit-tap-highlight-color: transparent; }
+  .tt-dashboard, .tt-dashboard.tt-sidebar-collapsed { min-height: 100dvh; background: var(--tt-bg); }
+  .tt-dashboard .tt-main { min-height: 100dvh; }
+  .tt-dashboard button, .tt-dashboard [role="button"] { touch-action: manipulation; }
+
+  /* ---------- top app bar: glass, tucks away while you scroll down ---------- */
+  .tt-dashboard .tt-mobile-top-actions {
+    transition: transform .28s var(--tt-ease, cubic-bezier(.2,.8,.2,1)), box-shadow .2s ease, background-color .2s ease;
+    background: color-mix(in srgb, var(--tt-sidebar) 90%, transparent);
+    -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+  }
+  :root.tt-scrolled .tt-dashboard .tt-mobile-top-actions { box-shadow: 0 8px 22px -14px rgb(0 0 0 / .55); }
+  :root.tt-chrome-hidden .tt-dashboard .tt-mobile-top-actions { transform: translateY(-100%); box-shadow: none; }
+  .tt-mobile-avatar { position: relative; }
+  .tt-mobile-avatar::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in srgb, var(--tt-accent) 55%, transparent); pointer-events: none; }
+  .tt-mobile-brand .tt-brand-mark { width: 28px; height: 28px; flex-basis: 28px; }
+  .tt-mobile-brand .tt-brand-name { font-size: 16px; letter-spacing: 1px; }
+  .tt-mobile-brand:active { transform: scale(.96); }
+
+  /* ---------- page frame ---------- */
+  .tt-dashboard .tt-page {
+    padding: 12px max(12px, env(safe-area-inset-right)) calc(var(--tt-tabbar-h) + var(--tt20-dock-gap) * 2 + 28px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .tt-page-heading h1, .tt-profile-page-heading h1 { font-size: 27px; letter-spacing: -.5px; }
+  .tt-page-heading p, .tt-profile-page-heading p { font-size: 14px; }
+
+  /* ---------- floating dock tab bar ---------- */
+  .tt-dashboard .tt-tabbar {
+    left: max(var(--tt20-dock-gap), env(safe-area-inset-left)); right: max(var(--tt20-dock-gap), env(safe-area-inset-right));
+    bottom: calc(var(--tt20-dock-gap) + env(safe-area-inset-bottom));
+    height: var(--tt-tabbar-h); padding: 0 4px;
+    border-radius: 22px;
+    border: 1px solid var(--tt-sidebar-line, var(--tt-border));
+    background: color-mix(in srgb, var(--tt-sidebar) 90%, transparent);
+    -webkit-backdrop-filter: saturate(1.7) blur(22px); backdrop-filter: saturate(1.7) blur(22px);
+    box-shadow: 0 14px 34px -12px rgb(var(--tt-shadow-color, 0 0 0) / .45), 0 2px 6px -2px rgb(var(--tt-shadow-color, 0 0 0) / .18);
+  }
+  .tt-tabbar-item { height: var(--tt-tabbar-h); gap: 3px; font-size: 10.5px; letter-spacing: .15px; transition: color .18s ease; color: var(--tt-sidebar-muted); }
+  .tt-tabbar-item.active { color: var(--tt-sidebar-text); }
+  .tt-tabbar-item.active .tt-tabbar-icon { background: color-mix(in srgb, var(--tt-accent) 22%, transparent); color: var(--tt-accent); }
+  :root[data-tt-theme="light"] .tt-tabbar-item.active .tt-tabbar-icon { background: var(--tt-accent-soft); color: var(--tt-primary); }
+  :root[data-tt-theme="mono"] .tt-tabbar-item.active .tt-tabbar-icon { background: color-mix(in srgb, var(--tt-sidebar-text) 14%, transparent); color: var(--tt-sidebar-text); }
+  .tt-tabbar-icon { width: 56px; height: 32px; transition: background-color .22s ease, transform .22s cubic-bezier(.3,1.5,.5,1); }
+  .tt-tabbar-item.active .tt-tabbar-icon { transform: translateY(-1px); }
+  .tt-tabbar-item:active .tt-tabbar-icon { transform: scale(.88); }
+  .tt-tabbar-item.active .tt-tabbar-icon .tt-icon { stroke-width: 2.3; }
+  .tt-tabbar .tt-nav-badge { top: -4px; right: 7px; min-width: 18px; height: 18px; font-size: 10.5px; box-shadow: 0 0 0 2px var(--tt-sidebar); animation: tt20-pop .35s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes tt20-pop { from { transform: scale(.4); } to { transform: scale(1); } }
+
+  /* ---------- compose button: sits above the dock, calms down while scrolling ---------- */
+  .tt-fab {
+    right: max(16px, env(safe-area-inset-right)) !important;
+    bottom: calc(var(--tt-tabbar-h) + var(--tt20-dock-gap) + 14px + env(safe-area-inset-bottom)) !important;
+    width: 58px !important; height: 58px !important; border-radius: 20px !important;
+    transition: transform .28s cubic-bezier(.3,1.4,.5,1), opacity .2s ease, box-shadow .2s ease !important;
+  }
+  .tt-fab:active { transform: scale(.9) !important; }
+  :root.tt-chrome-hidden .tt-fab { transform: scale(.82) translateY(6px) !important; opacity: .78; }
+
+  /* ---------- home: sticky glass tabs + quick compose row ---------- */
+  .tt-dashboard .tt-feed > .tt-feed-tabs {
+    top: calc(var(--tt-topbar-h) + env(safe-area-inset-top)); margin: 0; border-radius: 0; border: 0; border-bottom: 1px solid var(--tt-border);
+    background: color-mix(in srgb, var(--tt-bg) 78%, transparent);
+    -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+    box-shadow: none; padding: 0 8px; transition: top .28s var(--tt-ease, cubic-bezier(.2,.8,.2,1));
+  }
+  :root.tt-chrome-hidden .tt-dashboard .tt-feed > .tt-feed-tabs { top: env(safe-area-inset-top); }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button { min-height: 48px; border-radius: 0; background: transparent !important; box-shadow: none !important; font-size: 15px; position: relative; }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button.selected { color: var(--tt-text); font-weight: 800; }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 0; height: 4px; border-radius: 4px 4px 0 0; margin-left: 0; background: var(--tt-accent); transform: translateX(-50%); transition: width .26s cubic-bezier(.3,1.3,.5,1); }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-feed > .tt-feed-tabs button::after { background: var(--tt-primary); }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button.selected::after, .tt-dashboard .tt-feed > .tt-feed-tabs button[aria-selected="true"]::after { width: 54px; margin-left: 0; }
+
+  .tt-dashboard .tt-feed > .ttp-composer { display: none; }
+  .ttp-quick-compose {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 12px 14px;
+    border: 0; border-bottom: 1px solid var(--tt-border); background: var(--tt-surface); color: var(--tt-text-muted); text-align: left;
+  }
+  .ttp-quick-compose:active { background: var(--tt-hover); }
+  .ttp-quick-pill { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; padding: 0 16px; border-radius: 999px; background: var(--tt-field-bg, var(--tt-hover)); border: 1px solid var(--tt-field-line, var(--tt-border)); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ttp-quick-icon { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--tt-primary); background: var(--tt-accent-soft); }
+
+  .tt-dashboard .tt-feed .ttp-card { padding: 12px 14px 4px; }
+  .tt-dashboard .tt-feed .tt-empty-feed { margin: 12px; border-radius: 20px; }
+  .ttp-card.is-clickable:active { background: var(--tt-hover); }
+
+  /* ---------- create page: a clean full-height compose sheet ---------- */
+  .tt-dashboard.tt-on-create .tt-page { padding-top: 6px; }
+  .tt-create-page .tt-page-heading .tt-eyebrow, .tt-create-page .tt-page-heading p { display: none; }
+  .tt-create-page .tt-page-heading h1 { font-size: 22px; }
+  .tt-dashboard .tt-create-page-composer { margin-top: 4px; min-height: calc(100dvh - var(--tt-topbar-h) - var(--tt-tabbar-h) - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 22px; padding: 16px 14px 12px; }
+  .tt-create-page .tt-composer-main { flex: 1; }
+  .tt-create-page .tt-composer textarea { min-height: 38vh; font-size: 18px; line-height: 1.45; }
+  .tt-create-page .tt-composer-footer { position: sticky; bottom: calc(var(--tt-tabbar-h) + var(--tt20-dock-gap) + 8px + env(safe-area-inset-bottom)); background: var(--tt-surface); padding-top: 10px; }
+  .tt-composer-footer button[type="submit"] { min-height: 42px; padding: 0 22px; border-radius: 999px; font-size: 15px; }
+  .tt-composer-tool { width: 42px; height: 42px; }
+
+  /* ---------- cards & lists get softer, roomier corners ---------- */
+  .tt-dashboard .tt-standard-page { gap: 14px; }
+  .tt-notification-card { border-radius: 18px; }
+  .tt-notification-card:active { transform: scale(.99); }
+  .tt-empty-feed, .tt-profile-empty { border-radius: 20px; }
+  .ttp-profile-list { border-radius: 18px; }
+
+  /* ---------- post detail ---------- */
+  .ttp-detail { margin: -12px calc(-1 * max(12px, env(safe-area-inset-right))) 0 calc(-1 * max(12px, env(safe-area-inset-left))); min-height: calc(100dvh - var(--tt-topbar-h)); border: 0; }
+  :root.tt-chrome-hidden .ttp-detail-bar { top: env(safe-area-inset-top); }
+  .ttp-detail-bar { transition: top .28s var(--tt-ease, cubic-bezier(.2,.8,.2,1)); }
+
+  /* ---------- text fields never trigger iOS zoom ---------- */
+  .tt-dashboard textarea, .tt-dashboard input[type="text"], .tt-dashboard input[type="search"], .tt-dashboard input:not([type]) { font-size: max(16px, 1em); }
+
+  /* ---------- phone account drawer: rounded edge, springier ---------- */
+  .tt-account-drawer { border-radius: 0 26px 26px 0; transition: transform .34s cubic-bezier(.2,.9,.25,1), visibility 0s linear .34s; }
+  .tt-account-drawer.is-open { transition: transform .34s cubic-bezier(.2,.9,.25,1); }
+  .tt-dashboard .tt-sidebar-backdrop { background: rgb(0 0 0 / .5); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+}
+@media (max-width: 380px) {
+  .ttp-actions { margin-right: -10px; }
+  .ttp-action { padding: 0 8px; }
+  .tt-tabbar-icon { width: 50px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-dashboard .tt-page > *, .tt-tabbar .tt-nav-badge { animation: none !important; }
+  .tt-dashboard .tt-mobile-top-actions, .tt-fab, .tt-tabbar-icon { transition: none !important; }
+}

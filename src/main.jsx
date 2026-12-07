@@ -8,11 +8,14 @@ import DownloadPage from "./pages/DownloadPage.jsx";
 import { initNativeBridge } from "./native/nativeBridge.js";
 import NativeTitleBar from "./native/TitleBar.jsx";
 import AppUpdateBanner from "./appUpdate/AppUpdateBanner.jsx"; // out16
+import "./mobile/mobile20.css"; // out20: phone glow-up, loaded after the app styles
+import { initMobileChrome } from "./mobile/mobileChrome.js";
 
 // out14: native-app polish (Android/Windows shells) and the stand-alone /download page.
 // out15: custom Tauri title bar is mounted here so login, the app and /download all get it,
 // without touching App.jsx (another worker may be adding notifications there).
 initNativeBridge();
+initMobileChrome();
 const isDownloadPage = /^\/download\/?$/i.test(window.location.pathname);
 
 createRoot(document.getElementById('root')).render(

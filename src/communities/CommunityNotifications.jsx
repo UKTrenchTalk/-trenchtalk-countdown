@@ -11,15 +11,18 @@ function ago(value) {
   return `${Math.floor(diff / 86_400_000)}d ago`;
 }
 
-export default function CommunityNotifications({ items, onOpenCommunity, onOpenProfile, onDismiss }) {
+export default function CommunityNotifications({ items, onOpenCommunity, onOpenPost, onOpenProfile, onDismiss }) {
   return items.map(item => {
-    const reply = item.type === "community_reply";
+    // out20: post_like / post_reply come from the home feed (no community).
+    const isPost = item.type === "post_like" || item.type === "post_reply";
+    const reply = item.type === "community_reply" || item.type === "post_reply";
+    const go = () => (isPost ? onOpenPost?.(item.postId) : onOpenCommunity(item.communityId));
     return (
-      <article key={item.id} className={`tt-notification-card is-community ${item.read ? "" : "is-unread"}`} role="button" tabIndex={0}
-        onClick={() => onOpenCommunity(item.communityId)} onKeyDown={e => { if (e.key === "Enter") onOpenCommunity(item.communityId); }}>
+      <article key={item.id} className={`tt-notification-card is-community ${isPost ? "is-post" : ""} ${item.read ? "" : "is-unread"}`} role="button" tabIndex={0}
+        onClick={go} onKeyDown={e => { if (e.key === "Enter") go(); }}>
         <UserAvatar uid={item.fromUid} size={44} onClick={() => onOpenProfile(item.fromUid)} />
         <div className="tt-notif-copy">
-          <span><UserName uid={item.fromUid} onClick={() => onOpenProfile(item.fromUid)} /> {reply ? "replied to your post" : "liked your post"} in <b>c/{item.communityId}</b></span>
+          <span><UserName uid={item.fromUid} onClick={() => onOpenProfile(item.fromUid)} /> {reply ? "replied to your post" : "liked your post"}{!isPost && <> in <b>c/{item.communityId}</b></>}</span>
           {item.text && <em>{reply ? `“${item.text}”` : item.text}</em>}
           <small>{ago(item.createdAt)}</small>
         </div>

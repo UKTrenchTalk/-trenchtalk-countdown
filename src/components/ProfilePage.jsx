@@ -1,14 +1,14 @@
-import { useState } from "react";
+import { cloneElement, isValidElement, useState } from "react";
 import { UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
 import Icon from "./Icon.jsx";
 import { DecoratedAvatar, ProfileEffect, nameStyleId } from "./profileCosmetics.jsx";
 import { safeUrl, EXTERNAL_LINK } from "../security/guard.js";
 
-function ProfileCard({ profile, displayName, username, relationshipStats = {} }) {
+function ProfileCard({ profile, displayName, username, relationshipStats = {}, postsCount = null }) {
   const accent = profile?.accentColor || "#b9d85a";
   const stats = [
     { label: "Following", value: relationshipStats.following ?? 0 },
-    { label: "Posts", value: profile?.postsCount ?? 0 },
+    { label: "Posts", value: postsCount ?? profile?.postsCount ?? 0 },
     { label: "Followers", value: relationshipStats.followers ?? 0 },
     { label: "Friends", value: relationshipStats.friends ?? 0 }
   ];
@@ -59,13 +59,17 @@ function FriendGrid({ friends, onOpen }) {
   return <div className="tt-profile-friends-grid">{friends.map(friend => <FriendCard key={friend.uid} friend={friend} onOpen={onOpen} />)}</div>;
 }
 
+// out20: a live tab (posts / reposts) that falls back to the original empty card.
+const withEmpty = (slot, empty) => (isValidElement(slot) ? cloneElement(slot, { empty }) : empty);
+
 export default function ProfilePage({
   user, profile, onNavigate, onLogout, viewOnly = false,
   savedAccounts = [], onAddAccount, onSelectAccount,
   currentUid, socialState = {}, onFollow, onFriendRequest,
   friendRequests = [], onFriendRequestDecision,
   relationshipStats = {}, friends = [], backLabel = "Back to Explore",
-  onOpenProfile, communitiesSlot = null
+  onOpenProfile, communitiesSlot = null,
+  postsSlot = null, repostsSlot = null, postsCount = null // out20: live posts / reposts tabs
 }) {
   const [activeTab, setActiveTab] = useState("Posts");
   const username = profile?.username || user?.displayName || user?.email?.split("@")[0] || "member";
@@ -80,7 +84,7 @@ export default function ProfilePage({
           <button type="button" className="tt-public-back" onClick={() => onNavigate("explore")}><Icon name="back" size={16} /> {backLabel}</button>
           <span className="tt-eyebrow">PUBLIC PROFILE</span>
         </div>
-        <ProfileCard profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} />
+        <ProfileCard profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={postsCount} />
         {!isOwnProfile && (
           <div className="tt-social-actions">
             <div className="tt-social-action-buttons">
@@ -98,7 +102,7 @@ export default function ProfilePage({
         <div className="tt-public-profile-tabs" role="tablist" aria-label="Profile content">
           {["Posts", "Reposts", "Communities", "Friends"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}
         </div>
-        {activeTab === "Friends" ? (friends.length ? <FriendGrid friends={friends} onOpen={onOpenProfile} /> : <div className="tt-profile-empty"><span>♧</span><h2>No friends yet</h2><p>Accepted friendships will appear here.</p></div>) : activeTab === "Communities" && communitiesSlot ? communitiesSlot : <div className="tt-profile-empty"><span>{activeTab === "Communities" ? "◈" : "▤"}</span><h2>No {activeTab.toLowerCase()} yet</h2><p>{activeTab === "Communities" ? "Communities this member joins will appear here." : "Posts shared by this member will appear here."}</p></div>}
+        {activeTab === "Friends" ? (friends.length ? <FriendGrid friends={friends} onOpen={onOpenProfile} /> : <div className="tt-profile-empty"><span>♧</span><h2>No friends yet</h2><p>Accepted friendships will appear here.</p></div>) : activeTab === "Communities" && communitiesSlot ? communitiesSlot : withEmpty(activeTab === "Posts" ? postsSlot : activeTab === "Reposts" ? repostsSlot : null, <div className="tt-profile-empty"><span>{activeTab === "Communities" ? "◈" : "▤"}</span><h2>No {activeTab.toLowerCase()} yet</h2><p>{activeTab === "Communities" ? "Communities this member joins will appear here." : activeTab === "Reposts" ? "Posts this member reposts will appear here." : "Posts shared by this member will appear here."}</p></div>)}
       </main>
     );
   }
@@ -132,7 +136,7 @@ export default function ProfilePage({
       <main className="ttpe-main">
         <section className="tt-profile-page">
           <div className="tt-profile-page-heading"><div><span className="tt-eyebrow">YOUR ACCOUNT</span><h1>My Profile</h1><p>Your activity and identity across TrenchTalk.</p></div><button type="button" className="ttpe-save-button" onClick={() => onNavigate("profile-customisation")}>Edit profile</button></div>
-          <ProfileCard profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} />
+          <ProfileCard profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={postsCount} />
           <section className="tt-friend-requests">
             <div className="tt-friend-requests-heading"><div><span className="tt-eyebrow">CONNECTIONS</span><h2>Friend requests</h2></div><span>{friendRequests.length} pending</span></div>
             {friendRequests.length === 0 ? <p className="tt-friend-empty">No pending friend requests.</p> : friendRequests.map(request => (
@@ -145,7 +149,7 @@ export default function ProfilePage({
             ))}
           </section>
           <div className="tt-public-profile-tabs" role="tablist" aria-label="Profile content">{["Posts", "Reposts", "Communities", "Friends"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
-          {activeTab === "Friends" ? (friends.length ? <FriendGrid friends={friends} onOpen={onOpenProfile} /> : <div className="tt-profile-empty"><span>♧</span><h2>No friends yet</h2><p>When you accept friend requests, your friends will appear here.</p></div>) : activeTab === "Communities" && communitiesSlot ? communitiesSlot : <div className="tt-profile-empty"><span>{activeTab === "Communities" ? "◈" : "▤"}</span><h2>No {activeTab.toLowerCase()} yet</h2><p>{activeTab === "Communities" ? "Communities this member joins will appear here." : "When you share something on TrenchTalk, it will appear here."}</p><button type="button" onClick={() => onNavigate("explore")}>Explore TrenchTalk</button></div>}
+          {activeTab === "Friends" ? (friends.length ? <FriendGrid friends={friends} onOpen={onOpenProfile} /> : <div className="tt-profile-empty"><span>♧</span><h2>No friends yet</h2><p>When you accept friend requests, your friends will appear here.</p></div>) : activeTab === "Communities" && communitiesSlot ? communitiesSlot : withEmpty(activeTab === "Posts" ? postsSlot : activeTab === "Reposts" ? repostsSlot : null, <div className="tt-profile-empty"><span>{activeTab === "Communities" ? "◈" : "▤"}</span><h2>No {activeTab.toLowerCase()} yet</h2><p>{activeTab === "Communities" ? "Communities this member joins will appear here." : activeTab === "Reposts" ? "Tap the repost button on any post to share it on your profile." : "When you share something on TrenchTalk, it will appear here."}</p>{activeTab === "Posts" ? <button type="button" onClick={() => onNavigate(typeof window !== "undefined" && window.matchMedia("(max-width: 750px)").matches ? "create" : "home")}>Write a post</button> : <button type="button" onClick={() => onNavigate("explore")}>Explore TrenchTalk</button>}</div>)}
         </section>
         <div className="ttpe-mobile-actions">
           <button type="button" className="ttpe-add-account" onClick={() => onAddAccount?.()}><Icon name="plus" size={16} /> Add another account</button>

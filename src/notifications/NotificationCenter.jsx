@@ -27,21 +27,22 @@ export function routeUrl(url, { onNavigate, onOpenCommunity }) {
   try {
     const u = new URL(url || "/", window.location.origin);
     if (u.origin !== window.location.origin) return;
-    const page = u.searchParams.get("page"); const c = u.searchParams.get("c");
+    const page = u.searchParams.get("page"); const c = u.searchParams.get("c"); const id = u.searchParams.get("id");
     if (page === "communities" && c && onOpenCommunity) onOpenCommunity(c);
+    else if (page === "post" && id && onOpenPost) onOpenPost(id);
     else if (page && onNavigate) onNavigate(page);
   } catch { /* ignore */ }
 }
 
-export default function NotificationCenter({ user, ready = true, drawerOpen = false, activePage = "", onNavigate, onOpenCommunity }) {
+export default function NotificationCenter({ user, ready = true, drawerOpen = false, activePage = "", onNavigate, onOpenCommunity, onOpenPost }) {
   const uid = user?.uid || null;
   const device = useDeviceState();
   const [prefs, setPrefs] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [promptOpen, setPromptOpen] = useState(false);
   const seen = useRef(new Set());
-  const nav = useRef({ onNavigate, onOpenCommunity, activePage });
-  nav.current = { onNavigate, onOpenCommunity, activePage };
+  const nav = useRef({ onNavigate, onOpenCommunity, onOpenPost, activePage });
+  nav.current = { onNavigate, onOpenCommunity, onOpenPost, activePage };
   const open = (url) => routeUrl(url, nav.current);
 
   useEffect(() => watchPrefs(uid, setPrefs), [uid]);
@@ -128,7 +129,7 @@ export default function NotificationCenter({ user, ready = true, drawerOpen = fa
         <div className="tt-notif-toasts" role="region" aria-label="New notifications" aria-live="polite">
           {toasts.map((t) => (
             <button type="button" key={t.id} className="tt-notif-toast" onClick={() => { setToasts((l) => l.filter((x) => x.id !== t.id)); open(t.url); }}>
-              <span className="tt-notif-toast-icon" aria-hidden="true"><Icon name={t.type === "message" ? "mail" : t.type.startsWith("community") ? "reply" : t.type === "follow" ? "user" : t.type.startsWith("friend") ? "users" : "bell"} size={18} /></span>
+              <span className="tt-notif-toast-icon" aria-hidden="true"><Icon name={t.type === "message" ? "mail" : t.type.startsWith("community") || t.type.startsWith("post") ? "reply" : t.type === "follow" ? "user" : t.type.startsWith("friend") ? "users" : "bell"} size={18} /></span>
               <span className="tt-notif-toast-copy"><strong>{t.title}</strong><span>{t.body}</span></span>
             </button>
           ))}

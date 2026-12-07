@@ -7,6 +7,7 @@ import Messages from "./components/Messages.jsx";
 
 import { auth, db, googleProvider } from "./firebase.js";
 import { pushFor } from "./notifications/notifyServer.js"; // out16
+import { registerNativeBack } from "./native/nativeBridge.js"; // out20: Android back button
 import NotificationCenter from "./notifications/NotificationCenter.jsx"; // out16
 
 import Countdown from "./countdown.jsx";
@@ -32,7 +33,7 @@ import LegalPage from "./legal/LegalPage.jsx";
 import TermsGate from "./legal/TermsGate.jsx";
 import NotAdvice from "./legal/NotAdvice.jsx";
 import { LEGAL_DOCS, LEGAL_VERSION } from "./legal/legalContent.js";
-import { cleanText, limits, retryMessage } from "./security/guard.js";
+import { limits, retryMessage } from "./security/guard.js";
 import { addRateStamp, cooldownMessage } from "./security/rateStamp.js";
 import { guardHuman } from "./security/suspicion.js";
 
@@ -54,6 +55,7 @@ const WalletPage = lazy(() => import("./wallet/WalletPage.jsx"));
 const CommunitiesPage = lazy(() => import("./communities/CommunitiesPage.jsx"));
 import JoinedCommunities from "./communities/JoinedCommunities.jsx";
 import CommunityNotifications from "./communities/CommunityNotifications.jsx";
+import { PostsProvider, PostComposer, HomeFeed, PostDetail, SavedPosts, ProfilePosts, ProfileReposts, PostCard, useAuthorPostCount } from "./posts/Posts.jsx"; // out20
 import { CommunityIcon } from "./communities/CommunityIcon.jsx";
 import { watchNotifications, markNotificationsRead, deleteNotification } from "./communities/communityService.js";
 import { UserAvatar, UserName } from "./profiles/liveProfiles.jsx";
@@ -677,9 +679,11 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const initialLink = useMemo(() => {
     if (typeof window === "undefined") return {};
     const params = new URLSearchParams(window.location.search);
-    return { page: params.get("page") || "", community: params.get("c") || "" };
+    return { page: params.get("page") || "", community: params.get("c") || "", post: params.get("id") || "" };
   }, []);
-  const [activePage, setActivePage] = useState(() => (["communities", "messages", "notifications"].includes(initialLink.page) ? initialLink.page : "home"));
+  const [activePage, setActivePage] = useState(() => (["communities", "messages", "notifications"].includes(initialLink.page) ? initialLink.page : initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? "post" : "home"));
+  const [activePost, setActivePost] = useState(() => (initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? { id: initialLink.post, reply: false } : null));
+  const postReturnRef = useRef("home");
   const [activeCommunityId, setActiveCommunityId] = useState(() => (initialLink.page === "communities" && /^[a-z0-9-]{3,32}$/.test(initialLink.community) ? initialLink.community : null));
   const [communityNotifications, setCommunityNotifications] = useState([]);
   const [legalDoc, setLegalDoc] = useState("terms");
@@ -696,7 +700,6 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   }, [mobileSidebarOpen]);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
 
-  const [postText, setPostText] = useState("");
   const [feedTab, setFeedTab] = useState("for-you");
 
   const [search, setSearch] = useState("");
@@ -1035,6 +1038,9 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     return watchNotifications(user.uid, setCommunityNotifications);
   }, [user?.uid]);
   const unreadCommunityNotifications = communityNotifications.filter(item => !item.read).length;
+  // out20: live post counts for the profile headers.
+  const ownPostCount = useAuthorPostCount(activePage === "profile" ? user?.uid : null);
+  const publicPostCount = useAuthorPostCount(activePage === "public-profile" ? (viewingPublicProfile?.uid || viewingPublicProfile?.id) : null);
   useEffect(() => {
     if (activePage !== "notifications" || !user?.uid || !unreadCommunityNotifications) return undefined;
     const timer = setTimeout(() => markNotificationsRead(user.uid, communityNotifications), 1500);
@@ -1723,6 +1729,9 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
           exploreTab === "trending"
             ? [
                 item.text,
+                item.authorName,
+                item.authorUsername,
+                ...(Array.isArray(item.coinTags) ? item.coinTags.map((t) => `$${t}`) : []),
                 item.content,
                 item.body,
                 item.username,
@@ -1749,9 +1758,9 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
     if (exploreTab === "trending") {
       const engagement = (item) =>
-        Number(item.likesCount ?? item.likes ?? 0) +
-        Number(item.commentsCount ?? item.comments ?? 0) +
-        Number(item.repostsCount ?? item.reposts ?? 0);
+        Number(item.likeCount ?? item.likesCount ?? item.likes ?? 0) +
+        Number(item.replyCount ?? item.commentsCount ?? item.comments ?? 0) * 2 +
+        Number(item.repostCount ?? item.repostsCount ?? item.reposts ?? 0) * 2;
 
       rows.sort((a, b) => engagement(b) - engagement(a));
     } else {
@@ -1865,6 +1874,8 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
   // Remember where you came from so closing Settings returns you there (like Discord).
   const returnPageRef = useRef("home");
+  // Dev-only hook for the box screenshot tests (stripped from production builds).
+  if (import.meta.env.DEV && typeof window !== "undefined") window.__ttNavigate = (page) => navigate(page);
   function navigate(page) {
     if (page === "profile-settings" && activePage !== "profile-settings") returnPageRef.current = activePage === "wallet" ? "profile" : activePage;
     if (page === "communities" && activePage === "communities") setActiveCommunityId(null);
@@ -1896,47 +1907,42 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
   function openPost() {
-
-    setActivePage("feed");
-
-
-
+    // Phones get the full-screen composer; desktop focuses the one at the top of Home.
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 750px)").matches) { navigate("create"); return; }
+    setActivePage("home");
     setTimeout(() => {
-
-      document.querySelector(".tt-composer textarea")?.focus();
-
+      document.querySelector(".tt-feed .tt-composer textarea")?.focus();
     }, 100);
-
   }
 
 
 
-  function submitPost(event) {
-
-    event.preventDefault();
-
-
-
-    const cleanPost = cleanText(postText, 1000);
-    if (!cleanPost) return;
-    const allowed = limits.post.hit(user?.uid);
-    if (!allowed.ok) { alert(retryMessage(allowed.retryIn, "posting")); return; }
-
-
-
-    console.log("Post ready for submission:", cleanPost);
-
-    setPostText("");
-
-
-
-    alert(
-
-      "Post publishing will be available when the feed database is connected."
-
-    );
-
+  // out20: open one post (and its replies). Back returns to wherever you came from.
+  function openPostDetail(id, { reply = false } = {}) {
+    if (!id) return;
+    if (activePage !== "post") postReturnRef.current = activePage;
+    setActivePost({ id, reply });
+    setActivePage("post");
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
+  function closePostDetail() {
+    const back = postReturnRef.current && postReturnRef.current !== "post" ? postReturnRef.current : "home";
+    setActivePage(back);
+  }
+  // out20: Android back button walks back inside the app (drawer, open chat, post, page) before leaving it.
+  const backStateRef = useRef({});
+  backStateRef.current = { activePage, mobileSidebarOpen, activeCommunityId };
+  useEffect(() => registerNativeBack(() => {
+    const st = backStateRef.current;
+    if (st.mobileSidebarOpen) { setMobileSidebarOpen(false); return true; }
+    const chatBack = document.querySelector(".ttdm-mobile-back");
+    if (chatBack && chatBack.offsetParent !== null) { chatBack.click(); return true; }
+    if (st.activePage === "post") { closePostDetail(); return true; }
+    if (st.activePage === "communities" && st.activeCommunityId) { setActiveCommunityId(null); return true; }
+    if (st.activePage && st.activePage !== "home") { setActivePage("home"); return true; }
+    return false;
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+
 
 
 
@@ -2344,6 +2350,7 @@ useEffect(() => {
       {/* MAIN CONTENT */}
 
       <main className="tt-main">
+      <PostsProvider user={user} profile={profile} onOpenPost={openPostDetail} onOpenProfile={openPublicProfile}>
 
         {/* Phone top app bar */}
         <header className="tt-mobile-top-actions" aria-label="Mobile header">
@@ -2377,27 +2384,7 @@ useEffect(() => {
                   <p>What's happening? Start a conversation on TrenchTalk.</p>
                 </div>
               </div>
-              <form className="tt-composer tt-create-page-composer" onSubmit={submitPost}>
-                <div className="tt-composer-main">
-                  <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} large />
-                  <textarea
-                    placeholder="What's happening?"
-                    value={postText}
-                    onChange={(event) => setPostText(event.target.value)}
-                    maxLength={1000}
-                    autoFocus
-                  />
-                </div>
-                <div className="tt-composer-footer">
-                  <div className="tt-composer-tools">
-                    <button type="button" className="tt-composer-tool" title="Add emoji" aria-label="Add emoji" onClick={() => setPostText((text) => (text + " 🚀").slice(0, 1000))}>
-                      <Icon name="smile" size={19} />
-                    </button>
-                  </div>
-                  <span className={`tt-composer-count ${postText.length > 900 ? "is-near" : ""}`}>{postText.length}/1000</span>
-                  <button type="submit" disabled={!postText.trim()}>Post</button>
-                </div>
-              </form>
+              <PostComposer user={user} profile={profile} autoFocus rows={5} placeholder="What's happening?" className="tt-create-page-composer" onPosted={() => navigate("home")} />
             </section>
           )}
 
@@ -2411,38 +2398,27 @@ useEffect(() => {
                   <button type="button" role="tab" aria-selected={feedTab === "following"} className={feedTab === "following" ? "selected" : ""} onClick={() => setFeedTab("following")}>Following</button>
                 </div>
 
-                <form className="tt-composer" onSubmit={submitPost}>
-                  <div className="tt-composer-main">
-                    <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} large />
-                    <textarea
-                      placeholder="What's happening in the trenches?"
-                      value={postText}
-                      onChange={(event) => setPostText(event.target.value)}
-                      maxLength={1000}
-                      rows={2}
-                    />
-                  </div>
-                  <div className="tt-composer-footer">
-                    <div className="tt-composer-tools">
-                      <button type="button" className="tt-composer-tool" title="Add emoji" aria-label="Add emoji" onClick={() => setPostText((text) => (text + " 🚀").slice(0, 1000))}>
-                        <Icon name="smile" size={19} />
-                      </button>
-                    </div>
-                    <span className={`tt-composer-count ${postText.length > 900 ? "is-near" : ""}`}>{postText.length ? `${postText.length}/1000` : ""}</span>
-                    <button type="submit" disabled={!postText.trim()}>Post</button>
-                  </div>
-                </form>
+                <button type="button" className="ttp-quick-compose" onClick={() => navigate("create")} aria-label="Write a post">
+                  <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} decoration={profile?.decoration} />
+                  <span className="ttp-quick-pill">What's happening?</span>
+                  <span className="ttp-quick-icon" aria-hidden="true"><Icon name="image" size={20} /></span>
+                </button>
+                <PostComposer user={user} profile={profile} />
 
-                {feedTab === "for-you" ? (
+                <HomeFeed
+                  user={user}
+                  tab={feedTab}
+                  emptyForYou={(
                   <EmptyState
                     icon={<Icon name="sparkle" size={30} />}
                     title="Nothing to see here yet."
                     description="This is where posts from your community will appear. Be the first to start the conversation."
                   >
-                    <button type="button" className="tt-button-primary" onClick={() => document.querySelector(".tt-feed .tt-composer textarea")?.focus()}>Write the first post</button>
+                    <button type="button" className="tt-button-primary" onClick={() => openPost()}>Write the first post</button>
                     <button type="button" className="tt-button-ghost" onClick={() => { setExploreTab("people"); navigate("explore"); }}>Find people</button>
                   </EmptyState>
-                ) : (
+                  )}
+                  emptyFollowing={(
                   <EmptyState
                     icon={<Icon name="users" size={30} />}
                     title="Your Following feed is empty."
@@ -2450,7 +2426,8 @@ useEffect(() => {
                   >
                     <button type="button" className="tt-button-primary" onClick={() => { setExploreTab("people"); navigate("explore"); }}>Discover people</button>
                   </EmptyState>
-                )}
+                  )}
+                />
               </section>
 
               {/* Right rail (wide screens only) */}
@@ -2589,12 +2566,8 @@ useEffect(() => {
                       </article>)}
                     </div>
                   ) : (
-                    <div className="tt-discovery-posts">
-                      {exploreResults.map((post) => <article className="tt-discovery-post" key={post.id}>
-                        <div className="tt-discovery-post-meta"><strong>{post.displayName || post.name || post.username || post.user || "TrenchTalk member"}</strong><span>{post.username ? `@${post.username}` : ""}</span></div>
-                        <p>{post.text || post.content || post.body || ""}</p>
-                        <div className="tt-discovery-post-stats"><span>{post.likesCount ?? post.likes ?? 0} likes</span><span>{post.commentsCount ?? post.comments ?? 0} replies</span><span>{post.repostsCount ?? post.reposts ?? 0} reposts</span></div>
-                      </article>)}
+                    <div className="tt-discovery-posts ttp-explore-list">
+                      {exploreResults.map((post) => <PostCard key={post.id} post={post} />)}
                     </div>
                   )}
                 </>
@@ -2659,10 +2632,10 @@ useEffect(() => {
                       </div>
                     </article>
                   ))}
-                  <CommunityNotifications items={communityNotifications} onOpenCommunity={openCommunity} onOpenProfile={openPublicProfile} onDismiss={(id) => deleteNotification(user.uid, id).catch(() => {})} />
+                  <CommunityNotifications items={communityNotifications} onOpenCommunity={openCommunity} onOpenPost={openPostDetail} onOpenProfile={openPublicProfile} onDismiss={(id) => deleteNotification(user.uid, id).catch(() => {})} />
                 </section>
               ) : (
-                <EmptyState icon={<Icon name="bell" size={30} />} title="You're all caught up." description="Friend requests, plus likes and replies in your communities, will show up here." />
+                <EmptyState icon={<Icon name="bell" size={30} />} title="You're all caught up." description="Friend requests, likes and replies on your posts, and community activity will show up here." />
               )}
 
             </section>
@@ -2672,6 +2645,10 @@ useEffect(() => {
 
 
           {/* SAVED */}
+
+          {activePage === "post" && activePost?.id && (
+            <PostDetail key={activePost.id} postId={activePost.id} focusReply={activePost.reply} onBack={closePostDetail} />
+          )}
 
           {activePage === "bookmarks" && (
 
@@ -2693,11 +2670,15 @@ useEffect(() => {
 
 
 
-              <EmptyState
-                icon={<Icon name="bookmark" size={30} />}
-                title="No saved posts yet."
-                description="Tap the bookmark on any post to keep it here for later."
-              />
+              <div className="ttp-profile-list">
+                <SavedPosts empty={(
+                  <EmptyState
+                    icon={<Icon name="bookmark" size={30} />}
+                    title="No saved posts yet."
+                    description="Tap the bookmark on any post to keep it here for later."
+                  />
+                )} />
+              </div>
 
             </section>
 
@@ -2714,6 +2695,9 @@ useEffect(() => {
               onNavigate={navigate}
               onOpenProfile={openPublicProfile}
               communitiesSlot={user ? <JoinedCommunities uid={user.uid} own onOpen={openCommunity} /> : null}
+              postsSlot={user ? <ProfilePosts uid={user.uid} /> : null}
+              repostsSlot={user ? <ProfileReposts uid={user.uid} /> : null}
+              postsCount={ownPostCount}
               onLogout={handleLogout}
               savedAccounts={savedAccounts}
               onAddAccount={() => openAccountManager()}
@@ -2732,6 +2716,9 @@ useEffect(() => {
               viewOnly
               onOpenProfile={openPublicProfile}
               communitiesSlot={<JoinedCommunities key={viewingPublicProfile.uid || viewingPublicProfile.id} uid={viewingPublicProfile.uid || viewingPublicProfile.id} onOpen={openCommunity} />}
+              postsSlot={<ProfilePosts key={`p-${viewingPublicProfile.uid || viewingPublicProfile.id}`} uid={viewingPublicProfile.uid || viewingPublicProfile.id} />}
+              repostsSlot={<ProfileReposts key={`r-${viewingPublicProfile.uid || viewingPublicProfile.id}`} uid={viewingPublicProfile.uid || viewingPublicProfile.id} />}
+              postsCount={publicPostCount}
               backLabel={publicReturnRef.current === "explore" ? "Back to Explore" : "Back"}
               onNavigate={(page) => { setActivePage(page === "explore" || page === "profile" ? (publicReturnRef.current || "explore") : page); }}
               onLogout={handleLogout}
@@ -2787,10 +2774,11 @@ useEffect(() => {
 
         </div>
 
+      </PostsProvider>
       </main>
 
       {/* Phone floating compose button (X-style) */}
-      {["home", "explore", "communities", "notifications", "profile"].includes(activePage) && !(activePage === "communities" && activeCommunityId) && (
+      {["home", "explore", "communities", "notifications", "profile", "bookmarks"].includes(activePage) && !(activePage === "communities" && activeCommunityId) && (
         <button type="button" className="tt-fab" data-tour="create" aria-label="Create a post" onClick={() => { setMobileSidebarOpen(false); navigate("create"); }}>
           <Icon name="plus" size={26} stroke={2.4} />
         </button>
@@ -2832,7 +2820,7 @@ useEffect(() => {
       )}
 
       {/* out16: notifications pop-up + live toasts (replaces the old tt-push-prompt) */}
-      {user && <NotificationCenter user={user} ready={!needsTerms && !showOnboarding} drawerOpen={mobileSidebarOpen} activePage={activePage} onNavigate={navigate} onOpenCommunity={openCommunity} />}
+      {user && <NotificationCenter user={user} ready={!needsTerms && !showOnboarding} drawerOpen={mobileSidebarOpen} activePage={activePage} onNavigate={navigate} onOpenCommunity={openCommunity} onOpenPost={openPostDetail} />}
 
       {accountModalOpen && (
         <div className="tt-account-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !accountBusy) setAccountModalOpen(false); }}>
