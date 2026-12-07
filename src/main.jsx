@@ -6,19 +6,27 @@ import SplashHost from './components/Splash.jsx'
 import HumanCheckHost from "./components/HumanCheck.jsx";
 import DownloadPage from "./pages/DownloadPage.jsx";
 import { initNativeBridge } from "./native/nativeBridge.js";
+import NativeTitleBar from "./native/TitleBar.jsx";
+import AppUpdateBanner from "./appUpdate/AppUpdateBanner.jsx"; // out16
 
 // out14: native-app polish (Android/Windows shells) and the stand-alone /download page.
+// out15: custom Tauri title bar is mounted here so login, the app and /download all get it,
+// without touching App.jsx (another worker may be adding notifications there).
 initNativeBridge();
 const isDownloadPage = /^\/download\/?$/i.test(window.location.pathname);
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {isDownloadPage ? <DownloadPage /> : (
-      <>
-        <App />
-        <SplashHost />
-        <HumanCheckHost />
-      </>
-    )}
+    <NativeTitleBar />
+    <div className="tt-app-shell">
+      {isDownloadPage ? <DownloadPage /> : (
+        <>
+          <App />
+          <SplashHost />
+          <HumanCheckHost />
+        <AppUpdateBanner />
+        </>
+      )}
+    </div>
   </StrictMode>,
 )

@@ -1,0 +1,66 @@
+/* out16: notification pop-up, toasts and Settings bits. Uses the theme variables so custom themes just work. */
+.tt-notif-bell {
+  position: relative; flex: none; width: 52px; height: 52px; border-radius: 50%;
+  display: grid; place-items: center; color: color-mix(in srgb, var(--tt-accent, #D4FB0C) 55%, var(--tt-text, #fff));
+  background: color-mix(in srgb, var(--tt-accent, #D4FB0C) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt-accent, #D4FB0C) 35%, transparent);
+}
+.tt-notif-bell svg { transform-origin: 50% 10%; animation: tt-notif-ring 2.4s var(--tt-ease, ease) 0.4s 2; }
+.tt-notif-bell-dot { position: absolute; top: 12px; right: 13px; width: 9px; height: 9px; border-radius: 50%; background: var(--tt-danger, #ff5a5a); box-shadow: 0 0 0 2px var(--tt-surface, #10241a); }
+.tt-notif-bell.is-small { width: 40px; height: 40px; }
+.tt-notif-bell.is-small svg { animation: none; }
+.tt-notif-bell.is-on { color: var(--tt-accent-ink, #13200c); background: var(--tt-accent, #D4FB0C); }
+@keyframes tt-notif-ring { 0%, 60%, 100% { transform: rotate(0); } 10% { transform: rotate(14deg); } 20% { transform: rotate(-12deg); } 30% { transform: rotate(8deg); } 40% { transform: rotate(-5deg); } }
+
+.tt-notif-prompt {
+  position: fixed; z-index: 900; right: 24px; bottom: 24px; width: min(400px, calc(100vw - 32px));
+  display: flex; gap: 16px; align-items: flex-start; padding: 20px 20px 18px;
+  color: var(--tt-text, #f2f7ee); background: var(--tt-surface, #10241a);
+  border: 1px solid var(--tt-border, rgba(255,255,255,.1)); border-radius: var(--tt-radius-lg, 18px);
+  box-shadow: 0 18px 48px var(--tt-shadow-color, rgba(0,0,0,.35)), 0 0 0 1px color-mix(in srgb, var(--tt-accent, #D4FB0C) 10%, transparent);
+  animation: tt-notif-in .32s var(--tt-ease, cubic-bezier(.2,.8,.2,1)) both;
+}
+.tt-notif-prompt-copy { min-width: 0; flex: 1; }
+.tt-notif-prompt h2 { margin: 2px 28px 6px 0; font-family: var(--tt-display, inherit); font-size: 19px; letter-spacing: -.3px; line-height: 1.2; }
+.tt-notif-prompt p { margin: 0 0 14px; color: var(--tt-text-muted, rgba(255,255,255,.72)); font-size: 14px; line-height: 1.45; }
+.tt-notif-prompt small { display: block; margin-top: 10px; color: var(--tt-text-faint, rgba(255,255,255,.5)); font-size: 12px; }
+.tt-notif-prompt-actions, .tt-notif-device-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tt-notif-prompt-x { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--tt-text-muted, #aaa); cursor: pointer; }
+.tt-notif-prompt-x:hover { background: var(--tt-hover, rgba(255,255,255,.06)); color: var(--tt-text, #fff); }
+.tt-notif-prompt-error { color: var(--tt-danger, #ff6b6b) !important; font-size: 13px !important; }
+.tt-notif-btn {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-weight: 700; font-size: 14px; color: var(--tt-text, #fff); background: var(--tt-surface-2, rgba(255,255,255,.06));
+  border: 1px solid var(--tt-border, rgba(255,255,255,.12)); transition: filter .15s, background .15s;
+}
+.tt-notif-btn:hover { background: var(--tt-hover-strong, rgba(255,255,255,.1)); }
+.tt-notif-btn.is-primary { color: var(--tt-accent-ink, #13200c); background: var(--tt-accent, #D4FB0C); border-color: transparent; }
+.tt-notif-btn.is-primary:hover { filter: brightness(1.06); }
+.tt-notif-btn:disabled { opacity: .6; cursor: default; }
+.tt-notif-btn:focus-visible, .tt-notif-prompt-x:focus-visible, .tt-notif-toast:focus-visible { outline: 2px solid var(--tt-accent, #D4FB0C); outline-offset: 2px; }
+@keyframes tt-notif-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+
+.tt-notif-toasts { position: fixed; z-index: 950; top: calc(16px + var(--tt-titlebar-h, 0px)); right: 16px; display: flex; flex-direction: column; gap: 10px; width: min(360px, calc(100vw - 24px)); pointer-events: none; }
+.tt-notif-toast {
+  pointer-events: auto; display: flex; gap: 12px; align-items: center; padding: 12px 14px; text-align: left; cursor: pointer;
+  font: inherit; color: var(--tt-text, #fff); background: var(--tt-surface, #10241a); border: 1px solid var(--tt-border, rgba(255,255,255,.1));
+  border-left: 3px solid var(--tt-accent, #D4FB0C); border-radius: 14px; box-shadow: 0 12px 32px var(--tt-shadow-color, rgba(0,0,0,.3));
+  animation: tt-notif-in .28s var(--tt-ease, ease) both;
+}
+.tt-notif-toast-icon { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: color-mix(in srgb, var(--tt-accent, #D4FB0C) 55%, var(--tt-text, #fff)); background: color-mix(in srgb, var(--tt-accent, #D4FB0C) 15%, transparent); }
+.tt-notif-toast-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tt-notif-toast-copy strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt-notif-toast-copy span { font-size: 13px; color: var(--tt-text-muted, rgba(255,255,255,.72)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.tt-notif-device { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 6px 0 4px; }
+.tt-notif-device p { flex: 1 1 220px; margin: 0; color: var(--tt-text-muted, #aaa); font-size: 14px; line-height: 1.45; }
+.tt-notif-note { margin: 10px 0 0; font-size: 13px; color: var(--tt-text-muted, #aaa); }
+.tt-notif-disabled { opacity: .5; pointer-events: none; }
+
+/* Phones: sit above the bottom nav and the home indicator; the pop-up hides while the drawer is open (see JSX). */
+@media (max-width: 900px) {
+  .tt-notif-prompt { left: 12px; right: 12px; width: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); padding: 18px 16px 16px; gap: 14px; }
+  .tt-notif-bell { width: 46px; height: 46px; }
+  .tt-notif-toasts { top: calc(10px + env(safe-area-inset-top, 0px)); right: 12px; left: 12px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .tt-notif-bell svg, .tt-notif-prompt, .tt-notif-toast { animation: none; } }

@@ -79,14 +79,89 @@ let started = false;
 export function initNativeBridge() {
   if (started || typeof window === "undefined") return;
   const platform = nativePlatform();
-  if (!platform) return;
+  const tauri = isTauriShell();
+  if (!platform && !tauri) return;
   started = true;
   const root = document.documentElement;
-  root.classList.add("tt-native", `tt-native-${platform}`);
-  const style = document.createElement("style");
-  style.id = "tt-native-css";
-  style.textContent = NATIVE_CSS;
-  document.head.appendChild(style);
-  window.__ttNativeBack = handleBack;
-  if (platform === "android") syncSystemBars();
+  if (platform) root.classList.add("tt-native", `tt-native-${platform}`);
+  if (tauri) root.classList.add("tt-tauri");
+  if (platform) {
+    const style = document.createElement("style");
+    style.id = "tt-native-css";
+    style.textContent = NATIVE_CSS;
+    document.head.appendChild(style);
+    window.__ttNativeBack = handleBack;
+    if (platform === "android") syncSystemBars();
+  }
+}
+
+// ---- Tauri window chrome (out15) ------------------------------------------------------------------------
+// The live site is loaded inside a remote WebView. Title-bar buttons talk to Tauri through
+// window.__TAURI__ (withGlobalTauri) or __TAURI_INTERNALS__.invoke, and only after the
+// remote capability grants a tiny window-permission set. A plain browser has neither flag,
+// so the custom title bar stays hidden. window.__TT_MOCK_TAURI__ = true simulates it for tests.
+// Do NOT treat __TT_NATIVE__ alone as Tauri: v1.0.0 still has the OS title bar and would
+// otherwise render two bars after this website update.
+
+export function isTauriShell() {
+  if (typeof window === "undefined") return false;
+  if (window.__TT_MOCK_TAURI__) return true;
+  try { return !!(window.__TAURI__ || window.__TAURI_INTERNALS__); } catch { return false; }
+}
+
+function tauriInvoke(cmd, args) {
+  const invoke = window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke;
+  if (typeof invoke !== "function") return Promise.reject(new Error("no tauri ipc"));
+  return invoke(cmd, args);
+}
+
+function tauriWindow() {
+  const api = window.__TAURI__?.window;
+  if (!api) return null;
+  try {
+    if (typeof api.getCurrentWindow === "function") return api.getCurrentWindow();
+    if (typeof api.getCurrent === "function") return api.getCurrent();
+    if (api.appWindow) return api.appWindow;
+  } catch { /* fall through */ }
+  return null;
+}
+
+async function windowCmd(method, cmd) {
+  if (window.__TT_MOCK_TAURI__ && !window.__TAURI__ && !window.__TAURI_INTERNALS__) {
+    if (method === "isMaximized") return !!document.documentElement.classList.contains("tt-tauri-maximized");
+    if (method === "toggleMaximize") document.documentElement.classList.toggle("tt-tauri-maximized");
+    return undefined;
+  }
+  const win = tauriWindow();
+  if (win && typeof win[method] === "function") return win[method]();
+  return tauriInvoke(cmd);
+}
+
+export const tauriChrome = {
+  minimize: () => windowCmd("minimize", "plugin:window|minimize"),
+  toggleMaximize: () => windowCmd("toggleMaximize", "plugin:window|toggle_maximize"),
+  close: () => windowCmd("close", "plugin:window|close"),
+  isMaximized: () => windowCmd("isMaximized", "plugin:window|is_maximized"),
+  startDragging: () => windowCmd("startDragging", "plugin:window|start_dragging"),
+};
+
+/** Subscribe to maximised-state changes. Returns an unsubscribe function. */
+export function watchMaximized(cb) {
+  let stopped = false;
+  const push = (value) => { if (!stopped && typeof value === "boolean") cb(value); };
+  tauriChrome.isMaximized().then(push).catch(() => {});
+  const win = tauriWindow();
+  const unlisteners = [];
+  if (win?.onResized) {
+    Promise.resolve(win.onResized(() => { tauriChrome.isMaximized().then(push).catch(() => {}); }))
+      .then((off) => { if (typeof off === "function") unlisteners.push(off); })
+      .catch(() => {});
+  }
+  const onResize = () => { tauriChrome.isMaximized().then(push).catch(() => {}); };
+  window.addEventListener("resize", onResize);
+  return () => {
+    stopped = true;
+    window.removeEventListener("resize", onResize);
+    unlisteners.forEach((off) => { try { off(); } catch { /* ignore */ } });
+  };
 }

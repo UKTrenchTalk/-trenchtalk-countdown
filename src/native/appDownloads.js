@@ -1,15 +1,44 @@
-// out14: what the /download page offers. Update this when you ship a new app build.
-// VITE_APP_DOWNLOAD_BASE (optional, not secret) lets you host the binaries elsewhere, e.g. GitHub Releases:
-//   VITE_APP_DOWNLOAD_BASE=https://github.com/<you>/<repo>/releases/download/v1.0.0
+// out14/out16: what the /download page and the in-app updater offer.
+// Single source of truth: /downloads/version.json (fetched with no-store). The values below are only the
+// bundled fallback for when that file can't be loaded. When you ship a new app build, update version.json
+// (and these defaults, see README-release.md).
+// VITE_APP_DOWNLOAD_BASE (optional, not secret) points the fallback at another host, e.g. GitHub Releases.
 const BASE = (import.meta.env.VITE_APP_DOWNLOAD_BASE || "/downloads").replace(/\/$/, "");
 
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.1.0";
 export const APP_DOWNLOADS = {
-  android: { file: "TrenchTalk-1.0.0.apk", bytes: 995485, minOs: "Android 8.0 or newer" },
-  windows: { file: "TrenchTalk-Setup-1.0.0.exe", bytes: 1452405, minOs: "Windows 10 or 11 (64-bit)" },
+  android: { version: "1.1.0", code: 3, file: "TrenchTalk-1.1.0.apk", bytes: 1514671, sha256: "d83582bc13e854c3417715b3193d19aa75e592decea74882207290b00ddd1f1d", minOs: "Android 8.0 or newer" },
+  windows: { version: "1.1.0", file: "TrenchTalk-Setup-1.1.0.exe", bytes: 2498120, minOs: "Windows 10 or 11 (64-bit)" },
 };
-export const downloadUrl = (key) => `${BASE}/${APP_DOWNLOADS[key].file}`;
+export const downloadUrl = (key, info = APP_DOWNLOADS[key]) => info?.url || `${BASE}/${info.file}`;
 export function formatSize(bytes) {
   if (!bytes) return "";
   return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+}
+
+let pending = null;
+/** Live release info from /downloads/version.json, merged over the bundled defaults. Never throws. */
+export function loadReleases() {
+  if (!pending) {
+    pending = fetch("/downloads/version.json", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((live) => {
+        const out = {};
+        for (const key of ["android", "windows"]) {
+          const l = live?.[key] || {};
+          const fileFromUrl = typeof l.url === "string" ? l.url.split("/").pop() : "";
+          out[key] = { ...APP_DOWNLOADS[key], ...l, file: l.file || fileFromUrl || APP_DOWNLOADS[key].file };
+        }
+        return { ...out, source: "live" };
+      })
+      .catch(() => ({ ...APP_DOWNLOADS, source: "bundled" }));
+  }
+  return pending;
+}
+
+/** "1.10.0" > "1.9.2" */
+export function newerThan(a, b) {
+  const pa = String(a || "0").split(".").map((n) => parseInt(n, 10) || 0), pb = String(b || "0").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
+  return false;
 }

@@ -223,19 +223,26 @@ button:disabled { cursor: not-allowed; }
 
 /* ---------- 3. APP SHELL ---------- */
 .tt-dashboard {
-  min-height: 100vh; min-height: 100dvh;
+  /* Fill the #root shell (height: 100%) instead of 100vh. 100vh in a short
+     desktop/WebView window can be taller than the visible area, which is why
+     the under-800px compact rule still left Create and the profile card clipped. */
+  min-height: 100%;
+  height: 100%;
   display: grid;
   grid-template-columns: var(--tt-sidebar-w) minmax(0, 1fr);
   background: var(--tt-bg);
   color: var(--tt-text);
   transition: grid-template-columns .25s var(--tt-ease);
+  overflow: hidden;
 }
 .tt-dashboard.tt-sidebar-collapsed { grid-template-columns: var(--tt-sidebar-w-collapsed) minmax(0, 1fr); }
 
 /* Sidebar: pinned full height. It never scrolls with the page. */
 .tt-dashboard .tt-sidebar {
   position: sticky; top: 0;
-  height: 100vh; height: 100dvh;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
   display: flex; flex-direction: column; gap: 4px;
   padding: 18px 14px 14px;
   background: var(--tt-sidebar);
@@ -252,7 +259,7 @@ button:disabled { cursor: not-allowed; }
 }
 .tt-dashboard .tt-brand:hover { background: var(--tt-sidebar-2); }
 
-.tt-dashboard .tt-navigation { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.tt-dashboard .tt-navigation { display: flex; flex-direction: column; gap: 3px; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .tt-dashboard .tt-nav-item {
   position: relative;
   display: flex; align-items: center; gap: 15px;
@@ -282,8 +289,8 @@ button:disabled { cursor: not-allowed; }
 }
 
 /* Create: directly under the nav (X-style). */
-.tt-dashboard .tt-create-wrap { position: relative; margin-top: 14px; flex: 0 0 auto; }
-.tt-dashboard .tt-profile-area, .tt-dashboard .tt-brand { flex: 0 0 auto; }
+.tt-dashboard .tt-create-wrap { position: relative; margin-top: 8px; flex: 0 0 auto; }
+.tt-dashboard .tt-profile-area, .tt-dashboard .tt-brand { flex: 0 0 auto; min-height: 0; }
 .tt-dashboard .tt-post-button {
   width: 100%; min-height: 50px;
   display: flex; align-items: center; justify-content: center; gap: 9px;
@@ -297,7 +304,7 @@ button:disabled { cursor: not-allowed; }
 .tt-dashboard .tt-post-button:hover { filter: brightness(1.05); transform: translateY(-1px); }
 .tt-dashboard .tt-post-button:active { transform: translateY(0) scale(.98); }
 .tt-create-menu {
-  position: absolute; left: 0; right: -40px; top: calc(100% + 8px);
+  position: absolute; left: 0; right: -40px; bottom: calc(100% + 8px); top: auto;
   min-width: 250px; padding: 6px; z-index: 50;
   border: 1px solid var(--tt-border); border-radius: var(--tt-radius);
   background: var(--tt-surface); color: var(--tt-text);
@@ -315,7 +322,7 @@ button:disabled { cursor: not-allowed; }
 .tt-create-menu small { display: block; font-size: 12px; color: var(--tt-text-muted); }
 @keyframes tt-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 
-.tt-dashboard .tt-sidebar-spacer { flex: 1 1 auto; min-height: 12px; }
+.tt-dashboard .tt-sidebar-spacer { flex: 1 1 0; min-height: 0; }
 
 /* Profile card pinned to the bottom of the rail */
 .tt-dashboard .tt-profile-area { display: flex; align-items: center; gap: 6px; padding-top: 12px; border-top: 1px solid var(--tt-sidebar-line); }
@@ -351,7 +358,7 @@ button:disabled { cursor: not-allowed; }
 .tt-dashboard.tt-sidebar-collapsed .tt-nav-item.active::before { left: -12px; }
 .tt-dashboard.tt-sidebar-collapsed .tt-create-wrap { width: 52px; }
 .tt-dashboard.tt-sidebar-collapsed .tt-post-button { width: 52px; min-height: 52px; padding: 0; border-radius: 50%; }
-.tt-dashboard.tt-sidebar-collapsed .tt-create-menu { right: auto; left: calc(100% + 10px); top: 0; }
+.tt-dashboard.tt-sidebar-collapsed .tt-create-menu { right: auto; left: calc(100% + 10px); top: auto; bottom: 0; }
 .tt-dashboard.tt-sidebar-collapsed .tt-profile-area { border-top: 0; justify-content: center; }
 .tt-dashboard.tt-sidebar-collapsed .tt-profile-button { flex: 0 0 auto; padding: 6px; }
 
@@ -366,23 +373,47 @@ button:disabled { cursor: not-allowed; }
   .tt-dashboard .tt-nav-item.active::before { left: -12px; }
   .tt-dashboard .tt-create-wrap { width: 52px; }
   .tt-dashboard .tt-post-button { width: 52px; min-height: 52px; padding: 0; border-radius: 50%; }
-  .tt-dashboard .tt-create-menu { right: auto; left: calc(100% + 10px); top: 0; }
+  .tt-dashboard .tt-create-menu { right: auto; left: calc(100% + 10px); top: auto; bottom: 0; }
   .tt-dashboard .tt-profile-area { border-top: 0; justify-content: center; }
   .tt-dashboard .tt-profile-button { flex: 0 0 auto; padding: 6px; }
 }
 
 
-/* Short laptop heights (13–14" at 1280×720 / 1366×768): tighten the rail so Create and the profile stay on screen. */
-@media (min-width: 751px) and (max-height: 800px) {
+/* Short windows: compact the rail in steps so the profile card and Create stay on screen.
+   The old single max-height: 800px rule only shaved a few pixels and still used 100vh,
+   so a ~545px-tall app window kept clipping the profile card. */
+@media (min-width: 751px) and (max-height: 720px) {
   .tt-dashboard .tt-sidebar { padding: 12px 12px 10px; gap: 2px; }
-  .tt-dashboard .tt-brand { min-height: 42px; margin-bottom: 8px; }
+  .tt-dashboard .tt-brand { min-height: 42px; margin-bottom: 6px; }
   .tt-dashboard .tt-nav-item { min-height: 42px; }
   .tt-dashboard .tt-create-wrap { margin-top: 8px; }
   .tt-dashboard .tt-post-button { min-height: 44px; }
   .tt-dashboard .tt-profile-area { padding-top: 8px; }
 }
+@media (min-width: 751px) and (max-height: 620px) {
+  .tt-dashboard .tt-sidebar { padding: 8px 10px 8px; gap: 1px; }
+  .tt-dashboard .tt-brand { min-height: 36px; margin-bottom: 4px; padding: 4px 8px; }
+  .tt-dashboard .tt-nav-item { min-height: 36px; gap: 12px; }
+  .tt-dashboard .tt-create-wrap { margin-top: 6px; }
+  .tt-dashboard .tt-post-button { min-height: 40px; font-size: 15px; }
+  .tt-dashboard .tt-profile-area { padding-top: 6px; }
+  .tt-sidecard-row { min-height: 48px; padding: 5px 4px 5px 6px; }
+}
+@media (min-width: 751px) and (max-height: 540px) {
+  .tt-dashboard .tt-sidebar { padding: 6px 8px 6px; gap: 0; }
+  .tt-dashboard .tt-brand { min-height: 32px; margin-bottom: 2px; padding: 2px 6px; }
+  .tt-dashboard .tt-brand-mark { width: 28px; height: 28px; flex-basis: 28px; }
+  .tt-dashboard .tt-nav-item { min-height: 32px; gap: 10px; font-size: 14px; }
+  .tt-dashboard .tt-create-wrap { margin-top: 4px; }
+  .tt-dashboard .tt-post-button { min-height: 34px; font-size: 14px; gap: 6px; box-shadow: none; }
+  .tt-dashboard.tt-sidebar-collapsed .tt-post-button,
+  .tt-dashboard .tt-post-button { min-height: 34px; }
+  .tt-dashboard .tt-profile-area { padding-top: 4px; }
+  .tt-sidecard-row { min-height: 42px; padding: 3px 3px 3px 5px; }
+  .tt-sidecard .tt-mini-avatar { width: 30px; height: 30px; }
+}
 /* Main column */
-.tt-dashboard .tt-main { min-width: 0; display: flex; flex-direction: column; }
+.tt-dashboard .tt-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
 .tt-dashboard .tt-page {
   flex: 1; min-width: 0; width: 100%;
   padding: 28px clamp(16px, 3vw, 40px) 48px;
@@ -394,7 +425,16 @@ button:disabled { cursor: not-allowed; }
 
 /* ---------- PHONE APP SHELL (≤750px) ---------- */
 @media (max-width: 750px) {
-  .tt-dashboard, .tt-dashboard.tt-sidebar-collapsed { display: block; overflow-x: clip; }
+  /* Let the phone layout scroll the document as before. The desktop shell uses
+     height: 100% + overflow: hidden, which would clip the feed on small screens. */
+  .tt-dashboard, .tt-dashboard.tt-sidebar-collapsed {
+    display: block;
+    height: auto;
+    min-height: 100%;
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+  .tt-dashboard .tt-main { overflow: visible; }
 
   /* Top app bar */
   .tt-dashboard .tt-mobile-top-actions {
@@ -478,7 +518,7 @@ button:disabled { cursor: not-allowed; }
   .tt-dashboard .tt-sidebar .tt-brand { justify-content: flex-start; padding: 6px 10px; }
   .tt-dashboard .tt-sidebar .tt-create-wrap { width: auto; }
   .tt-dashboard .tt-sidebar .tt-post-button { width: 100%; border-radius: 999px; }
-  .tt-dashboard .tt-sidebar .tt-create-menu { left: 0; right: 0; top: calc(100% + 8px); min-width: 0; }
+  .tt-dashboard .tt-sidebar .tt-create-menu { left: 0; right: 0; top: auto; bottom: calc(100% + 8px); min-width: 0; }
   .tt-dashboard .tt-sidebar .tt-profile-area { order: -1; border-top: 0; border-bottom: 1px solid var(--tt-sidebar-line); padding: 0 0 12px; margin-bottom: 10px; }
   .tt-dashboard .tt-sidebar .tt-brand { order: -2; }
   .tt-dashboard .tt-sidebar-backdrop {
@@ -1685,7 +1725,7 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
    readable), small decorated avatar, name + badge pill, @handle, cog. */
 .tt-dashboard .tt-profile-area { padding-top: 12px; }
 .tt-sidecard.tt-mini {
-  position: relative; flex: 1; min-width: 0; isolation: isolate; overflow: hidden; contain: paint;
+  position: relative; flex: 0 1 auto; width: 100%; min-width: 0; isolation: isolate; overflow: hidden; contain: paint;
   border-radius: 14px; border: 1px solid var(--profile-border, var(--tt-sidebar-line));
   background: var(--profile-card, var(--tt-sidebar-2)); color: var(--tt-text);
   transition: box-shadow .15s var(--tt-ease), border-color .15s;

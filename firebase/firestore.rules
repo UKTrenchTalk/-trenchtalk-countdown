@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// TrenchTalk: Cloud Firestore security rules (out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
+// TrenchTalk: Cloud Firestore security rules (out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
 // Paste the WHOLE file into Firebase console > Firestore Database > Rules > Publish.
 // Anything not matched below is denied by default.
 // users/{uid} may record acceptedTermsVersion/acceptedAt and onboardingCompleted/onboardingCompletedAt (owner only).
@@ -250,18 +250,39 @@ service cloud.firestore {
       // ----- Synced app settings -----
       match /preferences/{prefId} {
         allow read, delete: if isUser(userId);
-        allow create, update: if isUser(userId) && incoming().size() <= 150
+        allow create, update: if isUser(userId) && prefId != 'notifications' && incoming().size() <= 150
           && !incoming().keys().hasAny(['role', 'admin', 'isAdmin', 'moderator']);
       }
 
+      // ----- out16: notification preferences (read by the /api/notify push sender too) -----
+      match /preferences/notifications {
+        allow read, delete: if isUser(userId);
+        allow create, update: if isUser(userId)
+          && incoming().keys().hasOnly(['enabled', 'messages', 'follows', 'friendRequests', 'replies', 'mentions', 'community', 'updatedAt'])
+          && (!('enabled' in incoming()) || incoming().enabled is bool)
+          && (!('messages' in incoming()) || incoming().messages is bool)
+          && (!('follows' in incoming()) || incoming().follows is bool)
+          && (!('friendRequests' in incoming()) || incoming().friendRequests is bool)
+          && (!('replies' in incoming()) || incoming().replies is bool)
+          && (!('mentions' in incoming()) || incoming().mentions is bool)
+          && (!('community' in incoming()) || incoming().community is bool)
+          && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      }
+
       // ----- Push notification device tokens -----
+      // out16: doc id = SHA-256 of the token (64 hex chars); legacy ids (URL-encoded token) can still be read/deleted.
       match /pushTokens/{tokenId} {
         allow read, delete: if isUser(userId);
         allow create, update: if isUser(userId)
-          && incoming().keys().hasOnly(['token', 'platform', 'userAgent', 'createdAt', 'updatedAt'])
-          && isStr(incoming().token, 4096)
-          && (!('platform' in incoming()) || isStr(incoming().platform, 20))
-          && (!('userAgent' in incoming()) || isStr(incoming().userAgent, 512));
+          && tokenId.size() <= 1500
+          && incoming().keys().hasOnly(['token', 'platform', 'appVersion', 'userAgent', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasAll(['token', 'platform'])
+          && incoming().token is string && incoming().token.size() >= 20 && incoming().token.size() <= 4096
+          && incoming().platform in ['web', 'android', 'windows', 'ios']
+          && (!('appVersion' in incoming()) || isStr(incoming().appVersion, 20))
+          && (!('userAgent' in incoming()) || isStr(incoming().userAgent, 512))
+          && (!('createdAt' in incoming()) || incoming().createdAt == request.time || (resource != null && incoming().createdAt == resource.data.createdAt))
+          && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
       }
 
       // ----- "My communities" index (out11). Only written alongside a real membership. -----

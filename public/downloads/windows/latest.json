@@ -1,0 +1,11 @@
+{
+  "version": "1.1.0",
+  "notes": "Native notifications, custom title bar, one-tap / automatic updates.",
+  "pub_date": "2026-12-07T17:52:10Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUEN2MzJSREtQc2dVSlM4U2t5L1p0RmV0MlM1dHRXSnNlMWliMTBFOHR5VmFtYThRNVU2QVcvNFFYdW9Yb2I3ZWNobUxvRTZSMXoxQlQ5Q3VQVGNXeUY5TTA5WjRhU1FFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjY1NzIzCWZpbGU6VHJlbmNoVGFsa18xLjEuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xLjAKQVAza2lPdnlLY3Y2OUxhSFNsVEtPRVJydWUvNkZtUHBBcW5hK1Bna0xWODNLT0ZJeHNVbWdHa0tyYjBwMW03dXl2ODNtZlM0SUhHUE8rYko4N2VNRHc9PQo=",
+      "url": "https://www.trenchtalk.live/downloads/TrenchTalk-Setup-1.1.0.exe"
+    }
+  }
+}

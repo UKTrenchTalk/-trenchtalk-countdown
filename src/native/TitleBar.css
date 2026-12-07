@@ -1,0 +1,113 @@
+/* out15: custom title bar + the #root shell that makes room for it in the Tauri app only. */
+:root { --tt-titlebar-h: 0px; }
+
+html, body, #root {
+  height: 100%;
+  min-height: 100%;
+}
+#root { display: flex; flex-direction: column; }
+
+.tt-titlebar {
+  display: none;
+  flex: 0 0 var(--tt-titlebar-h);
+  height: var(--tt-titlebar-h);
+  min-height: var(--tt-titlebar-h);
+  align-items: stretch;
+  background: var(--tt-sidebar, #12341C);
+  color: var(--tt-sidebar-text, #eef5e6);
+  border-bottom: 1px solid var(--tt-sidebar-line, rgba(255, 255, 255, .08));
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 7000;
+}
+
+html.tt-tauri {
+  --tt-titlebar-h: 32px;
+}
+html.tt-tauri .tt-titlebar { display: flex; }
+
+.tt-titlebar-drag {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  cursor: default;
+}
+.tt-titlebar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.tt-titlebar-mark {
+  width: 16px; height: 16px; flex: 0 0 16px; display: block;
+  background: var(--tt-accent, #D4FB0C);
+  -webkit-mask: url("/logo2.png") center / contain no-repeat;
+  mask: url("/logo2.png") center / contain no-repeat;
+}
+:root[data-tt-theme="light"] .tt-titlebar-mark { background: var(--tt-primary, #17402a); }
+.tt-titlebar-name {
+  font-family: var(--tt-display, "Segoe UI", system-ui, sans-serif);
+  font-size: 12px; font-weight: 700; letter-spacing: .04em;
+  color: var(--tt-brand-text, var(--tt-sidebar-text, #eef5e6));
+  white-space: nowrap;
+}
+
+.tt-titlebar-controls { display: flex; flex: 0 0 auto; height: 100%; }
+.tt-titlebar-btn {
+  width: 46px; height: 100%;
+  display: grid; place-items: center;
+  border: 0; padding: 0; border-radius: 0;
+  background: transparent; color: inherit;
+  cursor: default;
+}
+.tt-titlebar-btn svg {
+  width: 12px; height: 12px;
+  fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round;
+}
+.tt-titlebar-btn:hover { background: var(--tt-sidebar-2, rgba(255, 255, 255, .08)); }
+.tt-titlebar-btn:active { background: color-mix(in srgb, var(--tt-sidebar-2, #fff) 70%, #000); }
+.tt-titlebar-btn.is-close:hover { background: #e81123; color: #fff; }
+.tt-titlebar-btn.is-close:active { background: #c50f1f; color: #fff; }
+.tt-titlebar-btn:focus-visible { outline: 2px solid var(--tt-accent, #D4FB0C); outline-offset: -2px; }
+
+/* The rest of the app sits under the bar and fills the remaining height. */
+.tt-app-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.tt-app-shell > .tt-dashboard,
+.tt-app-shell > .tt-lg,
+.tt-app-shell > .tt-dl,
+.tt-app-shell > .tt-loading {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+/* Login / download pages size themselves to the shell, not 100vh (which would hide behind the bar). */
+html.tt-tauri .tt-lg,
+html.tt-tauri .tt-dl {
+  min-height: 100%;
+}
+html.tt-tauri .tt-lg-hero {
+  height: 100%;
+  min-height: 100%;
+}
+html.tt-tauri .tt-lg-panel {
+  min-height: 100%;
+}
+
+/* Overlays stay below the title bar so window buttons remain clickable. */
+html.tt-tauri .tt-splash,
+html.tt-tauri .tt-human {
+  top: var(--tt-titlebar-h);
+}
+
+/* Download page background orbs are position:fixed; keep them under the bar. */
+html.tt-tauri .tt-dl { padding-top: 20px; }
+html.tt-tauri .tt-dl-bg { top: var(--tt-titlebar-h); }

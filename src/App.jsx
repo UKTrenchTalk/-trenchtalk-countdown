@@ -6,7 +6,8 @@ import { collection, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, dele
 import Messages from "./components/Messages.jsx";
 
 import { auth, db, googleProvider } from "./firebase.js";
-import { enablePushNotifications, listenForForegroundPush, sendPushNotification } from "./pushNotifications.js";
+import { pushFor } from "./notifications/notifyServer.js"; // out16
+import NotificationCenter from "./notifications/NotificationCenter.jsx"; // out16
 
 import Countdown from "./countdown.jsx";
 
@@ -728,10 +729,6 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [accountError, setAccountError] = useState("");
   const [socialState, setSocialState] = useState({ following: false, friendStatus: "none", busy: false, error: "" });
   const [friendRequests, setFriendRequests] = useState([]);
-  const [pushEnabled, setPushEnabled] = useState(typeof Notification !== "undefined" && Notification.permission === "granted");
-  const [pushBusy, setPushBusy] = useState(false);
-  const [pushMessage, setPushMessage] = useState("");
-  const [pushPromptOpen, setPushPromptOpen] = useState(false);
   const [messageContacts, setMessageContacts] = useState([]);
   // Your own counts live app-wide (loaded as soon as you sign in) so the phone
   // drawer, sidebar and profile always agree. null = still loading, never 0.
@@ -952,7 +949,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     } else {
       batch.delete(followingRef); batch.delete(followerRef);
     }
-    try { await batch.commit(); if (shouldFollow) sendPushNotification(them, "New follower", `${profile?.displayName || user.displayName || "Someone"} started following you.`, "/?page=notifications", "follow").catch(error => console.warn("Follow push failed:", error)); await refreshSocialState(target); }
+    try { await batch.commit(); if (shouldFollow) pushFor("follow", them); /* out16 */ await refreshSocialState(target); }
     catch (error) { console.error("Follow update failed:", error); setSocialState(current => ({ ...current, busy: false, error: error?.code === "permission-denied" ? cooldownMessage("following") : (error.message || "Follow update failed.") })); }
   }
 
@@ -973,7 +970,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
       requestBatch.set(outgoing, payload); requestBatch.set(incoming, payload);
       addRateStamp(requestBatch, db, me, "friendRequest");
       await requestBatch.commit();
-      sendPushNotification(them, "Friend request", `${payload.fromName} sent you a friend request.`, "/?page=notifications", "friend_request").catch(error => console.warn("Friend request push failed:", error));
+      pushFor("friend_request", them); // out16
       await refreshSocialState(target);
     } catch (error) { console.error("Friend request failed:", error); setSocialState(current => ({ ...current, busy: false, error: error?.code === "permission-denied" ? cooldownMessage("sending a request") : (error.message || "Could not send request.") })); }
   }
@@ -1018,7 +1015,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
         unreadCount: 0
       });
     }
-    try { await batch.commit(); setFriendRequests(current => current.filter(item => item.uid !== other)); }
+    try { await batch.commit(); if (accept) pushFor("friend_accept", other); /* out16 */ setFriendRequests(current => current.filter(item => item.uid !== other)); }
     catch (error) { console.error("Friend request decision failed:", error); }
   }
 
@@ -1131,53 +1128,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     return () => { cancelled = true; };
   }, [user?.uid]);
 
-  useEffect(() => {
-    if (!user?.uid) return;
-    let unsubscribe;
-    listenForForegroundPush(payload => {
-      const title = payload.notification?.title || "TrenchTalk";
-      const body = payload.notification?.body || "You have a new notification.";
-      setPushMessage(`${title}: ${body}`);
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification(title, { body });
-    }).then(fn => { unsubscribe = fn; }).catch(error => console.warn("Foreground push listener unavailable:", error));
-    return () => unsubscribe?.();
-  }, [user?.uid]);
-
-  // Check notification state on each signed-in visit. Browsers do not allow
-  // the native permission prompt to be opened automatically, so when permission
-  // is still undecided we show an in-app prompt and request permission only
-  // after the user taps Enable. Existing grants are silently registered/refreshed.
-  useEffect(() => {
-    if (!user?.uid || typeof Notification === "undefined") return;
-    let cancelled = false;
-    if (Notification.permission === "granted") {
-      enablePushNotifications().then(() => {
-        if (!cancelled) setPushEnabled(true);
-      }).catch(error => console.warn("Could not refresh push registration:", error));
-      return () => { cancelled = true; };
-    }
-    if (Notification.permission === "default") {
-      let dismissedUntil = 0;
-      try { dismissedUntil = Number(localStorage.getItem("tt-push-prompt-dismissed-until") || 0); } catch {}
-      if (Date.now() >= dismissedUntil) {
-        const timer = window.setTimeout(() => { if (!cancelled) setPushPromptOpen(true); }, 1200);
-        return () => { cancelled = true; window.clearTimeout(timer); };
-      }
-    }
-    return () => { cancelled = true; };
-  }, [user?.uid]);
-
-  function dismissPushPrompt() {
-    try { localStorage.setItem("tt-push-prompt-dismissed-until", String(Date.now() + 30 * 24 * 60 * 60 * 1000)); } catch {}
-    setPushPromptOpen(false);
-  }
-
-  async function handleEnablePush() {
-    setPushBusy(true); setPushMessage("");
-    try { await enablePushNotifications(); setPushEnabled(true); setPushMessage("Notifications are enabled on this device."); }
-    catch (error) { setPushMessage(error.message || "Could not enable notifications."); }
-    finally { setPushBusy(false); }
-  }
+  // out16: push registration, toasts and the "Turn on notifications" pop-up live in <NotificationCenter /> (src/notifications).
 
   // Firebase authentication.
 
@@ -2270,7 +2221,20 @@ useEffect(() => {
           ))}
         </nav>
 
-        {/* Create sits directly under the navigation, like X's Post button. */}
+        <div className="tt-sidebar-spacer" aria-hidden="true" />
+
+        <div className="tt-profile-area" data-tour="profile">
+          <RailProfile
+            profile={profile}
+            name={displayName}
+            username={username}
+            active={activePage === "profile"}
+            onOpen={() => { navigate("profile"); setMobileSidebarOpen(false); }}
+            onSettings={() => { navigate("profile-settings"); setMobileSidebarOpen(false); }}
+          />
+        </div>
+
+        {/* Create sits under the profile card, always visible at the bottom of the rail. */}
         <div className="tt-create-wrap" ref={createMenuRef}>
           <button
             type="button"
@@ -2318,17 +2282,6 @@ useEffect(() => {
               </button>
             </div>
           )}
-        </div>
-
-        <div className="tt-profile-area" data-tour="profile">
-          <RailProfile
-            profile={profile}
-            name={displayName}
-            username={username}
-            active={activePage === "profile"}
-            onOpen={() => { navigate("profile"); setMobileSidebarOpen(false); }}
-            onSettings={() => { navigate("profile-settings"); setMobileSidebarOpen(false); }}
-          />
         </div>
       </aside>
 
@@ -2880,21 +2833,8 @@ useEffect(() => {
         />
       )}
 
-      {pushPromptOpen && !needsTerms && !showOnboarding && user && typeof Notification !== "undefined" && Notification.permission === "default" && (
-        <div className="tt-push-prompt-backdrop" role="presentation">
-          <section className="tt-push-prompt" role="dialog" aria-modal="true" aria-labelledby="tt-push-prompt-title">
-            <div className="tt-push-prompt-icon">♧</div>
-            <span className="tt-eyebrow">STAY IN THE LOOP</span>
-            <h2 id="tt-push-prompt-title">Turn on notifications?</h2>
-            <p>Get alerts when someone messages you, follows you or sends a friend request — even when TrenchTalk isn't open.</p>
-            {pushMessage && <p className="tt-push-prompt-error" role="alert">{pushMessage}</p>}
-            <button type="button" className="tt-push-prompt-enable" disabled={pushBusy} onClick={async () => { await handleEnablePush(); if (Notification.permission === "granted") { setPushPromptOpen(false); try { localStorage.removeItem("tt-push-prompt-dismissed-until"); } catch {} } }}>
-              {pushBusy ? "Enabling…" : "Enable notifications"}
-            </button>
-            <button type="button" className="tt-push-prompt-later" onClick={dismissPushPrompt}>Not now</button>
-          </section>
-        </div>
-      )}
+      {/* out16: notifications pop-up + live toasts (replaces the old tt-push-prompt) */}
+      {user && <NotificationCenter user={user} ready={!needsTerms && !showOnboarding} drawerOpen={mobileSidebarOpen} activePage={activePage} onNavigate={navigate} onOpenCommunity={openCommunity} />}
 
       {accountModalOpen && (
         <div className="tt-account-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !accountBusy) setAccountModalOpen(false); }}>

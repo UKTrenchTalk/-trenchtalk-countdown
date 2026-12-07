@@ -1,0 +1,20 @@
+/* out16: app update banner. Themed from the TrenchTalk CSS variables. */
+.tt-update-banner {
+  position: fixed; z-index: 980; left: 50%; transform: translateX(-50%);
+  top: calc(12px + var(--tt-titlebar-h, 0px) + env(safe-area-inset-top, 0px)); width: min(640px, calc(100vw - 24px));
+  display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; overflow: hidden;
+  color: var(--tt-text, #f2f7ee); background: var(--tt-surface, #10241a); border: 1px solid var(--tt-border, rgba(255,255,255,.12));
+  border-radius: 14px; box-shadow: 0 14px 36px var(--tt-shadow-color, rgba(0,0,0,.35));
+  animation: tt-update-in .3s var(--tt-ease, ease) both;
+}
+.tt-update-icon { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: color-mix(in srgb, var(--tt-accent, #D4FB0C) 55%, var(--tt-text, #fff)); background: color-mix(in srgb, var(--tt-accent, #D4FB0C) 16%, transparent); }
+.tt-update-banner p { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--tt-text-muted, rgba(255,255,255,.75)); }
+.tt-update-banner p b { color: var(--tt-text, #fff); }
+.tt-update-msg { color: var(--tt-text, #fff); }
+.tt-update-go { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; font: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer; color: var(--tt-accent-ink, #13200c); background: var(--tt-accent, #D4FB0C); }
+.tt-update-go:disabled { opacity: .7; cursor: default; }
+.tt-update-x { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--tt-text-muted, #aaa); cursor: pointer; }
+.tt-update-x:hover { background: var(--tt-hover, rgba(255,255,255,.07)); }
+.tt-update-bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--tt-accent, #D4FB0C); transition: width .2s; }
+@keyframes tt-update-in { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (max-width: 600px) { .tt-update-banner { flex-wrap: wrap; } .tt-update-banner p { flex-basis: calc(100% - 90px); } }

@@ -4,7 +4,7 @@ import {
   query, serverTimestamp, setDoc, updateDoc, where, increment, writeBatch
 } from "firebase/firestore";
 import { db } from "../firebase.js";
-import { sendPushNotification } from "../pushNotifications.js";
+import { pushFor } from "../notifications/notifyServer.js"; // out16
 import Icon from "./Icon.jsx";
 import { UserAvatar, UserName, getCachedProfile, useLiveProfile, profileName } from "../profiles/liveProfiles.jsx";
 import { cleanText, limits, retryMessage, safeUrl } from "../security/guard.js";
@@ -519,7 +519,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
         setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp() }, { merge: true }),
         setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
       ]);
-      sendPushNotification(activeUid, "New message", `${senderName}: ${text.slice(0, 120)}`, "/?page=messages", "message").catch(error => console.warn("Message push failed:", error));
+      pushFor("message", activeUid, { conversationId: id, messageId: messageRef.id }); // out16: server reads the message itself
       deleteDoc(doc(db, "conversations", id, "typing", user.uid)).catch(() => {});
     } catch (err) {
       composerRef.current?.restore(text);

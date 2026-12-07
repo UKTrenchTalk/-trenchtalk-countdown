@@ -4,6 +4,7 @@ import { db } from "../firebase.js";
 import "./ProfileSettings.css";
 import Icon from "./Icon.jsx";
 import { isNativeApp } from "../native/nativeBridge.js"; // out14
+import NotificationSettings from "../notifications/NotificationSettings.jsx"; // out16
 import { THEMES, APPEARANCE_KEYS, broadcastAppearance, readDeviceAppearance, writeDeviceAppearance } from "../theme.js";
 
 const STORAGE_KEY = "tt-profile-settings-v1";
@@ -18,7 +19,7 @@ const GROUPS = [
   { title: "Privacy & Safety", items: [
     ["privacy", "Data & Privacy", "⬡", "privacy data discoverable activity read receipts"],
     ["messaging", "Messaging Permissions", "✉", "messages dm friend requests"],
-    ["notifications", "Notifications", "♧", "notifications push email alerts"]
+    ["notifications", "Notifications", "bell", "notifications push email alerts bell turn on test"]
   ]},
   { title: "Billing", items: [["billing", "Billing", "▤", "billing plan payment subscription"]] },
   { title: "App Settings", items: [
@@ -209,7 +210,7 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
       </>;
       case "notifications": return <>
         <SectionHeading title="Notifications" description="Choose which alerts you receive from TrenchTalk." />
-        <Panel title="Push notifications" description="These preferences are stored on this device for now. Delivery controls will be connected to notification services later.">{toggle("pushMessages", "Direct messages", "When someone sends you a message.")}{toggle("pushFriendRequests", "Friend requests", "When someone sends or accepts a friend request.")}{toggle("pushFollows", "New followers", "When someone starts following you.")}{toggle("pushProduct", "Product announcements", "New features, launches and important platform updates.")}</Panel>
+        <NotificationSettings uid={user?.uid} Panel={Panel} SettingRow={SettingRow} Toggle={Toggle} />
         <Panel title="Email notifications">{toggle("emailSecurity", "Account and security", "Important account, sign-in and security messages.")}{toggle("emailSocial", "Social activity", "Friend requests and account activity summaries.")}{toggle("emailProduct", "News and updates", "Product news and occasional announcements.")}</Panel>
       </>;
       case "billing": return <>
@@ -329,7 +330,7 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
           {visibleGroups.map(group => <div className="tt-settings-nav-group" key={group.title}>
             <div className="tt-settings-nav-group-title">{group.title}</div>
             <div className="tt-settings-nav-list">
-              {group.items.map(([id, label, icon]) => <button type="button" key={id} className={`tt-settings-nav-item ${activeSection === id ? "active" : ""}`} aria-current={activeSection === id ? "page" : undefined} onClick={() => openSection(id)}><span className="tt-settings-nav-icon">{icon}</span><span className="tt-settings-nav-label">{label}</span><span className="tt-settings-nav-chevron"><Icon name="chevron" size={16} /></span></button>)}
+              {group.items.map(([id, label, icon]) => <button type="button" key={id} className={`tt-settings-nav-item ${activeSection === id ? "active" : ""}`} aria-current={activeSection === id ? "page" : undefined} onClick={() => openSection(id)}><span className="tt-settings-nav-icon">{icon === "bell" ? <Icon name="bell" size={17} /> : icon}</span><span className="tt-settings-nav-label">{label}</span><span className="tt-settings-nav-chevron"><Icon name="chevron" size={16} /></span></button>)}
             </div>
           </div>)}
           {visibleGroups.length === 0 && <p className="tt-settings-nav-empty">No settings match “{navQuery}”.</p>}

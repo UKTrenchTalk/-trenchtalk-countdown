@@ -18,7 +18,7 @@ import {
   serverTimestamp, setDoc, startAfter, Timestamp, where, writeBatch, deleteDoc, updateDoc
 } from "firebase/firestore";
 import { db } from "../firebase.js";
-import { sendPushNotification } from "../pushNotifications.js";
+import { pushFor } from "../notifications/notifyServer.js"; // out16
 import { DEFAULT_CATEGORIES, DEFAULT_CHANNELS, DEFAULT_EVERYONE, DEFAULT_PERM_ROLES, DEFAULT_ROLES } from "./permissions.js";
 
 export const PAGE_SIZE = 15;
@@ -466,16 +466,19 @@ export async function notify(fromUser, toUid, { type, communityId, communityName
     if (prefs.notify === "none" || (prefs.notify === "mentions" && type === "community_like")) return;
     if (channel && Array.isArray(prefs.muted) && prefs.muted.includes(channel)) return;
   } catch { /* unreadable: notify as normal */ }
+  let notificationId = "";
   try {
     const batch = writeBatch(db);
-    batch.set(doc(collection(db, "users", toUid, "notifications")), {
+    const notificationRef = doc(collection(db, "users", toUid, "notifications"));
+    notificationId = notificationRef.id;
+    batch.set(notificationRef, {
       type, fromUid: fromUser.uid, communityId, postId, text: String(text).slice(0, 140), read: false, createdAt: serverTimestamp()
     });
     await batch.commit();
-  } catch (error) { console.warn("Notification write failed:", error?.code || error); }
-  const verb = type === "community_reply" ? "replied to your post" : "liked your post";
-  sendPushNotification(toUid, communityName ? `c/${communityId}` : "TrenchTalk", `${fromName || "Someone"} ${verb}${text ? `: ${text.slice(0, 80)}` : ""}`, `/?page=communities&c=${encodeURIComponent(communityId)}`, "community")
-    .catch(() => {});
+  } catch (error) { console.warn("Notification write failed:", error?.code || error); return; }
+  // out16: the server builds the push text from this notification doc (communityName/fromName are no longer trusted from here).
+  void communityName; void fromName;
+  pushFor("community", toUid, { notificationId });
 }
 
 export function watchNotifications(uid, cb) {

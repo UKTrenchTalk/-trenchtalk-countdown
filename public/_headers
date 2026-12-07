@@ -25,15 +25,24 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# out14: app downloads (/download page). Force a real download with the right type.
+# out14/out16: app downloads (/download page). Force a real download with the right type.
 /downloads/*
   X-Content-Type-Options: nosniff
   Cache-Control: public, max-age=300
-/downloads/TrenchTalk-1.0.0.apk
+# out16: release metadata must never be cached (the apps and /download read it to find the newest build).
+/downloads/version.json
+  ! Cache-Control
+  Content-Type: application/json
+  Cache-Control: no-store
+/downloads/windows/latest.json
+  ! Cache-Control
+  Content-Type: application/json
+  Cache-Control: no-store
+/downloads/TrenchTalk-1.1.0.apk
   Content-Type: application/vnd.android.package-archive
-  Content-Disposition: attachment; filename="TrenchTalk-1.0.0.apk"
-/downloads/TrenchTalk-Setup-1.0.0.exe
+  Content-Disposition: attachment; filename="TrenchTalk-1.1.0.apk"
+/downloads/TrenchTalk-Setup-1.1.0.exe
   Content-Type: application/vnd.microsoft.portable-executable
-  Content-Disposition: attachment; filename="TrenchTalk-Setup-1.0.0.exe"
+  Content-Disposition: attachment; filename="TrenchTalk-Setup-1.1.0.exe"
 /manifest.webmanifest
   Content-Type: application/manifest+json

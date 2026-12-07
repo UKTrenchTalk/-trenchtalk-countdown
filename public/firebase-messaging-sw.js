@@ -1,47 +1,45 @@
-/* TrenchTalk Firebase Messaging service worker. */
-importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
-importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
+/* TrenchTalk push service worker (out16).
+ * Handles FCM web pushes directly from the Push API, so it needs no Firebase SDK or config here.
+ * /api/notify sends data-only messages: { title, body, url, type, tag }.
+ * No fetch handler on purpose: this worker never touches page loads or caching. */
+const ICON = "/icons/icon-192.png";
+const BADGE = "/icons/badge-96.png";
 
-firebase.initializeApp({
-  apiKey: "AIzaSyBcTdz7PUBuVrb4t0CZixpokonov9bgemY",
-  authDomain: "trenchtalk-fcd4f.firebaseapp.com",
-  projectId: "trenchtalk-fcd4f",
-  storageBucket: "trenchtalk-fcd4f.firebasestorage.app",
-  messagingSenderId: "979427895601",
-  appId: "1:979427895601:web:fc307c281e2bbc60d12810"
-});
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
-const messaging = firebase.messaging();
+function readPayload(event) {
+  try {
+    const raw = event.data ? event.data.json() : {};
+    const d = raw.data || raw.notification || raw || {};
+    return { title: String(d.title || "TrenchTalk").slice(0, 80), body: String(d.body || "You have a new notification.").slice(0, 200),
+      url: typeof d.url === "string" && d.url.startsWith("/") ? d.url : "/", type: String(d.type || "general"), tag: String(d.tag || "trenchtalk") };
+  } catch { return { title: "TrenchTalk", body: "You have a new notification.", url: "/", type: "general", tag: "trenchtalk" }; }
+}
 
-messaging.onBackgroundMessage((payload) => {
-  const data = payload.data || {};
-  const title = data.title || payload.notification?.title || "TrenchTalk";
-  const body = data.body || payload.notification?.body || "You have a new notification.";
-  const options = {
-    body,
-  icon: "/trenchtalk-notification.png",
-badge: "/trenchtalk-notification.png",
-    tag: data.type ? `trenchtalk-${data.type}` : "trenchtalk-notification",
-    renotify: true,
-    data: { url: data.url || "/", type: data.type || "general" }
-  };
-  return self.registration.showNotification(title, options);
+self.addEventListener("push", (event) => {
+  const p = readPayload(event);
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const focused = wins.find((w) => w.focused && w.visibilityState === "visible");
+    if (focused) { focused.postMessage({ type: "tt-push", payload: p }); return; } // the open tab shows its own toast
+    await self.registration.showNotification(p.title, {
+      body: p.body, icon: ICON, badge: BADGE, tag: p.tag, renotify: true, timestamp: Date.now(), data: { url: p.url, type: p.type },
+    });
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const raw = event.notification.data?.url || "/";
-  const destination = new URL(raw, self.location.origin);
-  if (destination.origin !== self.location.origin) destination.href = self.location.origin;
+  const url = new URL(event.notification.data?.url || "/", self.location.origin);
+  if (url.origin !== self.location.origin) url.href = self.location.origin + "/";
   event.waitUntil((async () => {
-    const windows = await clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const client of windows) {
-      if ("focus" in client) {
-        await client.focus();
-        if ("navigate" in client) await client.navigate(destination.href);
-        return;
-      }
-    }
-    if (clients.openWindow) await clients.openWindow(destination.href);
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const tab = wins.find((w) => new URL(w.url).origin === self.location.origin);
+    if (tab) { await tab.focus(); tab.postMessage({ type: "tt-open", url: url.pathname + url.search }); return; }
+    await self.clients.openWindow(url.href);
   })());
 });
+
+// FCM may rotate the subscription; the page re-registers its token on the next visit (refreshDevice).
+self.addEventListener("pushsubscriptionchange", () => {});

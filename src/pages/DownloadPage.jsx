@@ -2,7 +2,7 @@
 // Rendered on its own from main.jsx (no sign-in needed), styled like the login page.
 import { useEffect, useMemo, useState } from "react";
 import { TTIcon } from "../components/TTLogo.jsx";
-import { APP_DOWNLOADS, APP_VERSION, downloadUrl, formatSize } from "../native/appDownloads.js";
+import { APP_DOWNLOADS, downloadUrl, formatSize, loadReleases } from "../native/appDownloads.js"; // out16: live /downloads/version.json
 import { isNativeApp, nativePlatform } from "../native/nativeBridge.js";
 import "./DownloadPage.css";
 
@@ -43,7 +43,7 @@ const PLATFORMS = [
     kind: "EXE",
     Glyph: WindowsGlyph,
     steps: [
-      <>Click <b>Download EXE</b> and run <b>{APP_DOWNLOADS.windows.file}</b>.</>,
+      <>Click <b>Download EXE</b> and run the <b>TrenchTalk-Setup</b> file.</>,
       <>If you see “Windows protected your PC”, click <b>More info</b> then <b>Run anyway</b>.</>,
       <>Follow the installer. TrenchTalk is added to your Start menu and desktop.</>,
     ],
@@ -55,6 +55,8 @@ export default function DownloadPage() {
   const device = useMemo(detectDevice, []);
   const inApp = useMemo(isNativeApp, []);
   const [isIn, setIn] = useState(false);
+  const [releases, setReleases] = useState(APP_DOWNLOADS); // out16
+  useEffect(() => { let on = true; loadReleases().then((r) => { if (on) setReleases(r); }); return () => { on = false; }; }, []);
   useEffect(() => {
     document.title = "Download the app · TrenchTalk";
     const t = requestAnimationFrame(() => setIn(true));
@@ -79,7 +81,7 @@ export default function DownloadPage() {
 
       <main className="tt-dl-main">
         <section className="tt-dl-hero tt-dl-rise" style={{ "--d": ".08s" }}>
-          <span className="tt-dl-eyebrow">Download · v{APP_VERSION}</span>
+          <span className="tt-dl-eyebrow">Download · v{releases.windows.version || releases.android.version}</span>
           <h1>TrenchTalk, <span>as an app.</span></h1>
           <p>Your communities, chats and wallet in their own window — faster to open, full screen, and always up to date.</p>
           {inApp && (
@@ -91,7 +93,7 @@ export default function DownloadPage() {
 
         <section className="tt-dl-cards" aria-label="Downloads">
           {ordered.map((p, i) => {
-            const info = APP_DOWNLOADS[p.key];
+            const info = releases[p.key] || APP_DOWNLOADS[p.key];
             const size = formatSize(info.bytes);
             const recommended = device === p.key;
             return (
@@ -107,13 +109,13 @@ export default function DownloadPage() {
                     <div className="tt-dl-meta">
                       <span>{p.kind}</span>
                       {size && <span>{size}</span>}
-                      <span>v{APP_VERSION}</span>
+                      <span>v{info.version}</span>
                     </div>
                     <div className="tt-dl-req">{info.minOs}</div>
                   </div>
                 </div>
 
-                <a className="tt-dl-btn" href={downloadUrl(p.key)} download={info.file}>
+                <a className="tt-dl-btn" href={downloadUrl(p.key, info)} download={info.file}>
                   <DownloadGlyph />
                   Download {p.kind}
                 </a>
