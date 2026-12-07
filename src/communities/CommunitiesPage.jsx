@@ -8,6 +8,7 @@ import CommunityForm from "./CommunityForm.jsx";
 import CommunityView, { CommunityIcon } from "./CommunityView.jsx";
 import { createCommunity, joinCommunity, listCommunities, listMyCommunities, pruneMyCommunities, searchCommunities } from "./communityService.js";
 import "./communities.css";
+import "./communities21.css";
 
 export function CommunityCard({ community, joined, onOpen, onJoin, busy }) {
   const open = (event) => {
@@ -55,7 +56,7 @@ function CreateModal({ user, onClose, onCreated }) {
   );
 }
 
-const TABS = [["trending", "Trending"], ["members", "Most members"], ["mine", "My communities"]];
+const TABS = [["trending", "Trending", "🔥"], ["members", "Most members", "👥"], ["mine", "My communities", "⭐"]];
 
 export default function CommunitiesPage({ user, profile, communityId, onSelect, onOpenProfile }) {
   const [tab, setTab] = useState("trending");
@@ -132,7 +133,7 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
 
       {!results && <>
         <div className="tt-market-tabs tt-cm-tabs" role="tablist" aria-label="Browse communities">
-          {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "selected" : ""} onClick={() => { setTab(id); setTag(""); }}>{label}{id === "mine" && joinedIds.size > 0 && <em>{joinedIds.size}</em>}</button>)}
+          {TABS.map(([id, label, emoji]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "selected" : ""} onClick={() => { setTab(id); setTag(""); }}><i aria-hidden="true">{emoji}</i><span className="tt-cm-tablabel" data-short={id === "mine" ? "Mine" : id === "members" ? "Biggest" : label}>{label}</span>{id === "mine" && joinedIds.size > 0 && <em>{joinedIds.size}</em>}</button>)}
         </div>
         {tab !== "mine" && (popularTags.length > 0 || tag) && <div className="tt-cm-tag-row tt-cm-tag-filter">
           {tag && <button type="button" className="tt-cm-tag is-active" onClick={() => setTag("")}>#{tag} ×</button>}

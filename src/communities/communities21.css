@@ -1,0 +1,124 @@
+/* =====================================================================
+   COMMUNITIES GLOW-UP (out21) · loaded after communities/12/13 css
+   ===================================================================== */
+@keyframes tt21-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes tt21-focus { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tt-accent) 70%, transparent); } }
+
+/* ---- discover: tabs ---- */
+.tt-cm-tabs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; overflow: hidden !important; }
+.tt-cm-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.tt-cm-tabs button i { font-style: normal; font-size: 13px; line-height: 1; }
+.tt-cm-tablabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tt-cm-tabs em { flex: none; }
+
+/* ---- discover: cards ---- */
+.tt-cm-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.tt-cm-card { border-radius: 20px; transition: transform .22s var(--tt-ease, ease), box-shadow .22s var(--tt-ease, ease), border-color .2s; animation: tt21-rise .35s var(--tt-ease, ease) both; }
+.tt-cm-grid .tt-cm-card:nth-child(2) { animation-delay: .04s; } .tt-cm-grid .tt-cm-card:nth-child(3) { animation-delay: .08s; }
+.tt-cm-grid .tt-cm-card:nth-child(4) { animation-delay: .12s; } .tt-cm-grid .tt-cm-card:nth-child(n+5) { animation-delay: .16s; }
+.tt-cm-card:hover { transform: translateY(-3px); box-shadow: 0 14px 34px -18px color-mix(in srgb, var(--tt-text) 45%, transparent); border-color: color-mix(in srgb, var(--tt-accent) 55%, var(--tt-border)); }
+.tt-cm-card-banner { position: relative; height: 104px; background-size: cover; background-position: center; }
+.tt-cm-card-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, color-mix(in srgb, var(--tt-surface) 55%, transparent)); pointer-events: none; }
+.tt-cm-card-body { gap: 9px; padding: 0 16px 16px; }
+.tt-cm-card-icon { position: relative; z-index: 1; margin-top: -30px; width: 58px !important; height: 58px !important; border-width: 3px; border-radius: 16px; box-shadow: 0 6px 16px -8px rgb(0 0 0 / .45); }
+.tt-cm-card-title strong { font-size: 17px; }
+.tt-cm-card-joined { background: var(--tt-accent-soft); color: var(--tt-text); }
+.tt-cm-card.is-skeleton { min-height: 230px; border-radius: 20px; }
+
+/* ---- community header ---- */
+.tt-cm-header { border-radius: 22px; overflow: hidden; animation: tt21-rise .3s var(--tt-ease, ease) both; }
+.tt-cm-header-icon { border-radius: 20px; box-shadow: 0 8px 22px -10px rgb(0 0 0 / .5); }
+
+/* ---- channel bar (glass) + pills ---- */
+.tt-cm-chanbar { flex-wrap: wrap; row-gap: 8px; border-radius: 18px; background: color-mix(in srgb, var(--tt-surface) 82%, transparent); -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px); box-shadow: 0 8px 24px -20px rgb(0 0 0 / .6); }
+.tt-cm-chanbar-members { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 34px; padding: 0 11px; border: 1px solid var(--tt-border); border-radius: 999px; background: var(--tt-surface-2); color: var(--tt-text-muted); font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; transition: color .15s, border-color .15s, transform .12s; }
+.tt-cm-chanbar-members:hover { color: var(--tt-text); border-color: var(--tt-border-strong); }
+.tt-cm-chanbar-members:active { transform: scale(.95); }
+.tt-cm-pills { display: none; }
+
+/* ---- post cards (match home feed cards) ---- */
+.tt-cm-post { border-radius: 18px; transition: border-color .18s, background .18s; }
+.tt-cm-post:hover { border-color: var(--tt-border-strong); }
+.tt-cm-post .ttp-media { margin-top: 8px; }
+.tt-cm-post-actions { gap: 6px; }
+.tt-cm-post-actions .ttp-action { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--tt-text-muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: background .15s, color .15s, transform .12s; }
+.tt-cm-post-actions .ttp-action:hover:not(:disabled) { background: var(--tt-hover); color: var(--tt-text); }
+.tt-cm-post-actions .ttp-action:active:not(:disabled) { transform: scale(.92); }
+.tt-cm-post-actions .ttp-action.like.is-active { color: #f0447a; background: color-mix(in srgb, #f0447a 12%, transparent); }
+.tt-cm-post-actions .ttp-action.reply.is-active { color: var(--tt-text); background: var(--tt-accent-soft); }
+.tt-cm-post-actions .ttp-action:disabled { opacity: .5; cursor: default; }
+.tt-cm-composer { border-radius: 18px; }
+.tt-cm-composer:focus-within { border-color: color-mix(in srgb, var(--tt-accent) 60%, var(--tt-border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tt-accent) 22%, transparent); }
+
+/* opened from a notification */
+.tt-focus-post { animation: tt21-focus 1.6s ease-in-out 2; border-radius: 14px; }
+
+/* ---- sheets ---- */
+.tt-cm-sheet-backdrop { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.tt-cm-sheet { border-top: 1px solid var(--tt-border); border-radius: 24px 24px 0 0; animation: tt21-sheet .28s cubic-bezier(.2, .9, .25, 1.05) both; }
+@keyframes tt21-sheet { from { transform: translateY(40%); opacity: .4; } }
+.tt-cm-sheet-head { display: flex; align-items: center; gap: 8px; padding: 2px 12px 10px; border-bottom: 1px solid var(--tt-border); margin-bottom: 6px; }
+.tt-cm-sheet-head b { font-family: var(--tt-display); font-size: 17px; color: var(--tt-text); }
+.tt-cm-sheet-head span { flex: 1; color: var(--tt-text-muted); font-size: 13px; font-weight: 700; }
+.tt-cm-sheet-members { padding-left: 8px; padding-right: 8px; }
+.tt-cm-sheet-members > :not(.tt-cm-sheet-grip, .tt-cm-sheet-head) { border: 0 !important; box-shadow: none !important; background: transparent !important; }
+
+@media (max-width: 750px) {
+  .tt-cm-tabs button { padding-left: 6px !important; padding-right: 6px !important; font-size: 13px !important; gap: 4px; }
+  .tt-cm-tablabel { font-size: 0; }
+  .tt-cm-tablabel::after { content: attr(data-short); font-size: 13px; }
+  .tt-cm-grid { grid-template-columns: 1fr; gap: 12px; }
+  .tt-cm-card-banner { height: 112px; }
+  .tt-cm-header { border-radius: 20px; }
+
+  .tt-cm-chanbar { top: calc(var(--tt-topbar-h, 56px) + env(safe-area-inset-top) + 6px); padding: 7px 8px 8px; transition: top .28s var(--tt-ease, ease); }
+  html.tt-chrome-hidden .tt-cm-chanbar { top: calc(env(safe-area-inset-top) + 6px); }
+  .tt-cm-chanbar-copy { flex: 1 1 0; }
+  .tt-cm-pills { display: flex; flex: 1 0 100%; order: 10; gap: 6px; margin: 0 -8px -2px; padding: 0 8px 1px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-mask-image: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 14px), transparent); }
+  .tt-cm-pills::-webkit-scrollbar { display: none; }
+  .tt-cm-pill { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 32px; padding: 0 12px; border: 1px solid var(--tt-border); border-radius: 999px; background: var(--tt-surface-2); color: var(--tt-text-muted); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s, border-color .15s, transform .12s; }
+  .tt-cm-pill .tt-cm-chglyph { width: 15px; height: 15px; flex: none; }
+  .tt-cm-pill:active { transform: scale(.95); }
+  .tt-cm-pill.is-active { background: var(--tt-accent); border-color: transparent; color: var(--tt-primary-ink, #10170f); box-shadow: 0 4px 14px -6px color-mix(in srgb, var(--tt-accent) 80%, transparent); }
+  .tt-cm-post-actions .ttp-action { min-height: 36px; }
+}
+.tt-cm-chanbar-pick { order: 1; } .tt-cm-chanbar-copy { order: 2; } .tt-cm-chanbar-flags { order: 3; } .tt-cm-chanbar-members { order: 4; }
+@media (max-width: 750px) {
+  .tt-cm-chanbar-copy { display: none !important; }
+  .tt-cm-chanbar-pick { max-width: 58%; overflow: hidden; }
+  .tt-cm-chanbar-pick b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tt-cm-chanbar-flags { margin-left: auto; }
+}
+.tt-cm-token-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 750px) {
+  .tt-cm-post .tt-cm-token.is-compact { flex-wrap: wrap; row-gap: 8px; }
+  .tt-cm-post .tt-cm-token.is-compact .tt-cm-token-copy { flex: 1 1 90px; }
+}
+@media (max-width: 400px) {
+  .tt-cm-chanbar-members span { display: none; }
+  .tt-cm-chanbar-members { padding: 0 9px; }
+  .tt-cm-chanbar-pick { max-width: 52%; }
+}
+/* open ⋯ menus sit above the next post / message */
+.tt-cm-post.is-menu-open, .tt-chat-row.is-menu-open { position: relative; z-index: 60; animation: none; }
+@media (max-width: 750px) {
+  /* discover: title and Create on one row, one scrolling tag row */
+  .tt-cm-page .tt-cm-heading { flex-wrap: nowrap; align-items: center; gap: 12px; }
+  .tt-cm-page .tt-cm-heading > div { flex: 1; min-width: 0; }
+  .tt-cm-heading h1 { font-size: 26px; }
+  .tt-cm-heading p { font-size: 13px; margin-top: 2px; }
+  .tt-cm-heading .tt-eyebrow { display: none; }
+  .tt-cm-create { min-height: 40px; padding: 0 14px; }
+  .tt-cm-search { margin: 2px 0 12px; }
+  .tt-cm-page .tt-cm-tag-filter { flex-wrap: nowrap; overflow-x: auto; margin: 0 -14px 12px; padding: 0 14px; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .tt-cm-tag-filter::-webkit-scrollbar { display: none; }
+  .tt-cm-page .tt-cm-tag-filter .tt-cm-tag { flex: none; min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+  .tt-cm-card-banner { height: 92px; }
+  .tt-cm-card:active { transform: scale(.985); }
+  /* community header: tighter, about text clamps */
+  .tt-cm-header-about p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; }
+  .tt-cm-header-token .tt-cm-token-copy { min-width: 72px; }
+  .tt-cm-back { min-height: 36px; }
+  .tt-cm-sheet { touch-action: pan-y; }
+  .tt-cm-sheet-grip { width: 44px; height: 5px; margin: 6px auto 10px; }
+}

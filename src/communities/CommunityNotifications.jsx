@@ -16,7 +16,7 @@ export default function CommunityNotifications({ items, onOpenCommunity, onOpenP
     // out20: post_like / post_reply come from the home feed (no community).
     const isPost = item.type === "post_like" || item.type === "post_reply";
     const reply = item.type === "community_reply" || item.type === "post_reply";
-    const go = () => (isPost ? onOpenPost?.(item.postId) : onOpenCommunity(item.communityId));
+    const go = () => (isPost ? onOpenPost?.(item.postId) : onOpenCommunity(item.communityId, item.postId));
     return (
       <article key={item.id} className={`tt-notification-card is-community ${isPost ? "is-post" : ""} ${item.read ? "" : "is-unread"}`} role="button" tabIndex={0}
         onClick={go} onKeyDown={e => { if (e.key === "Enter") go(); }}>

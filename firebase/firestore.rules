@@ -93,6 +93,8 @@ service cloud.firestore {
         && (!k.hasAny(['decoration']) || isStr(m.decoration, 40))
         && (!k.hasAny(['profileEffect']) || isStr(m.profileEffect, 40))
         && (!k.hasAny(['nameStyle']) || isStr(m.nameStyle, 40))
+        && (!k.hasAny(['bannerGradient']) || (m.bannerGradient is string && m.bannerGradient.matches('^[a-z]{1,20}$')))
+        && (!k.hasAny(['pinnedPostId']) || (m.pinnedPostId is string && m.pinnedPostId.matches('^[A-Za-z0-9]{0,40}$')))
         && (!k.hasAny(['bannerHeight']) || (m.bannerHeight is number && m.bannerHeight >= 0 && m.bannerHeight <= 1000))
         && (!k.hasAny(['updatedAt']) || m.updatedAt is timestamp);
     }
@@ -102,7 +104,7 @@ service cloud.firestore {
               'borderColor', 'nameColor', 'nameSize', 'fontFamily', 'avatarShape', 'avatarSize',
               'avatarBorderColor', 'bannerHeight', 'bannerPosition', 'profileTheme',
               'profileLayout', 'decoration', 'badgeText', 'website', 'twitter', 'telegram',
-              'updatedAt', 'profileEffect', 'nameStyle'];
+              'updatedAt', 'profileEffect', 'nameStyle', 'bannerGradient', 'pinnedPostId'];
     }
 
     // Small "person card" stored in follow / friend docs.

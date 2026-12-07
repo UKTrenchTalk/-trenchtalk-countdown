@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { BANNER_GRADIENTS, bannerGradientCss } from "../profiles/bannerGradients.js";
+import "../profiles/profile21.css";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import { uploadProfileImage } from "../Services/cloudinaryService";
@@ -29,6 +31,7 @@ const DEFAULTS = {
   avatarBorderColor: "#e4eadc",
   bannerHeight: 220,
   bannerPosition: "center",
+  bannerGradient: "none",
   profileLayout: "standard",
   decoration: "none",
   profileEffect: "none",
@@ -192,7 +195,7 @@ export default function ProfileEditor({
         "fontFamily", "avatarShape", "avatarSize", "avatarBorderColor",
         "bannerHeight", "bannerPosition", "profileTheme", "profileLayout",
         "decoration", "badgeText", "website", "twitter", "telegram",
-        "profileEffect", "nameStyle"
+        "profileEffect", "nameStyle", "bannerGradient", "pinnedPostId"
       ];
       const publicProfile = Object.fromEntries(
         publicFields
@@ -209,7 +212,7 @@ export default function ProfileEditor({
         // If the security rules don't allow the newer cosmetic fields yet,
         // still publish everything else so saving never breaks.
         if (publicError?.code !== "permission-denied") throw publicError;
-        const { profileEffect, nameStyle, ...legacyPublic } = publicProfile;
+        const { profileEffect, nameStyle, bannerGradient, pinnedPostId, ...legacyPublic } = publicProfile; // eslint-disable-line no-unused-vars
         await setDoc(
           doc(db, "publicProfiles", user.uid),
           { uid: user.uid, ...legacyPublic, updatedAt: serverTimestamp() },
@@ -355,7 +358,7 @@ export default function ProfileEditor({
                 backgroundColor: form.accentColor,
                 backgroundImage: form.bannerUrl
                   ? `url(${form.bannerUrl})`
-                  : "none",
+                  : bannerGradientCss(form.bannerGradient) || "none",
                 backgroundPosition: form.bannerPosition,
                 height: `${form.bannerHeight}px`
               }}
@@ -519,6 +522,21 @@ export default function ProfileEditor({
                 <option value="left">Left</option>
                 <option value="right">Right</option>
               </select>
+            </div>
+
+            <div className="ttpe-field">
+              <label>BANNER GRADIENT</label>
+              <div className="ttpe-gradient-row" role="radiogroup" aria-label="Banner gradient">
+                {BANNER_GRADIENTS.map(([id, title, css]) => (
+                  <button type="button" key={id} role="radio" aria-checked={(form.bannerGradient || "none") === id} title={title}
+                    className={`ttpe-gradient ${(form.bannerGradient || "none") === id ? "selected" : ""}`}
+                    style={{ background: css || `repeating-linear-gradient(45deg, var(--tt-surface-2) 0 6px, var(--tt-surface) 6px 12px)` }}
+                    onClick={() => updateField("bannerGradient", id)}><span>{title}</span></button>
+                ))}
+              </div>
+              {form.bannerUrl
+                ? <p className="ttpe-cosmetics-hint">Your banner image is showing. <button type="button" className="ttpe-link-button" onClick={() => updateField("bannerUrl", "")}>Remove image to use the gradient</button></p>
+                : <p className="ttpe-cosmetics-hint">Shown as your banner. Upload an image to replace it.</p>}
             </div>
 
             <div className="ttpe-field">

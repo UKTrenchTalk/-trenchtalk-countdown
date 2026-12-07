@@ -7,7 +7,7 @@ import { cooldownMessage } from "../security/rateStamp.js";
 import { uploadPostImage } from "../communities/communityService.js";
 import {
   MAX_MEDIA, MAX_POST, MAX_REPLY, addReply, byNewest, createPost, deletePost, deleteReply, loadPosts,
-  toggleBookmark, toggleLike, toggleRepost, watchAuthor, watchByAuthors, watchFollowing, watchLatest, watchMine, watchPost, watchReplies, watchUserReposts,
+  setProfilePin, toggleBookmark, toggleLike, toggleRepost, watchAuthor, watchByAuthors, watchFollowing, watchLatest, watchMine, watchPost, watchReplies, watchUserReposts,
 } from "./postService.js";
 import "./posts.css";
 
@@ -27,7 +27,7 @@ const count = (n) => { const v = Number(n) || 0; if (v <= 0) return ""; if (v < 
 
 /* ---------- your likes / reposts / saves, shared by every card ---------- */
 const PostsCtx = createContext(null);
-export function PostsProvider({ user, profile, onOpenPost, onOpenProfile, children }) {
+export function PostsProvider({ user, profile, onOpenPost, onOpenProfile, onProfilePatch, children }) {
   const uid = user?.uid;
   const [liked, setLiked] = useState(() => new Set());
   const [reposted, setReposted] = useState(() => new Set());
@@ -38,7 +38,7 @@ export function PostsProvider({ user, profile, onOpenPost, onOpenProfile, childr
   useEffect(() => watchMine(uid, "reposts", setReposted), [uid]);
   useEffect(() => watchMine(uid, "bookmarks", (set, list) => { setSaved(set); setSavedRows(list || []); }), [uid]);
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 2600); return () => clearTimeout(t); }, [toast]);
-  const value = useMemo(() => ({ user, profile, liked, reposted, saved, savedRows, onOpenPost, onOpenProfile, say: setToast }), [user, profile, liked, reposted, saved, savedRows, onOpenPost, onOpenProfile]);
+  const value = useMemo(() => ({ user, profile, liked, reposted, saved, savedRows, onOpenPost, onOpenProfile, onProfilePatch, say: setToast }), [user, profile, liked, reposted, saved, savedRows, onOpenPost, onOpenProfile, onProfilePatch]);
   return (
     <PostsCtx.Provider value={value}>
       {children}
@@ -74,7 +74,7 @@ function Lightbox({ src, onClose }) {
     </div>
   );
 }
-function Media({ urls }) {
+export function Media({ urls }) {
   const [open, setOpen] = useState("");
   const list = (urls || []).map((u) => safeUrl(u)).filter(Boolean).slice(0, MAX_MEDIA);
   if (!list.length) return null;
@@ -87,6 +87,8 @@ function Media({ urls }) {
     </>
   );
 }
+
+function PinIcon() { return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 4 3v2H6v-2l4-3-1-6zM12 15v6" /></svg>; }
 
 /* ---------- composer ---------- */
 export function PostComposer({ user, profile, autoFocus = false, placeholder = "What's happening in the trenches?", onPosted, className = "", rows = 2 }) {
@@ -170,8 +172,9 @@ const RepostIcon = () => <svg className="tt-icon" width="19" height="19" viewBox
 const ShareIcon = () => <svg className="tt-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" /></svg>;
 const BookmarkIcon = ({ on }) => <svg className="tt-icon" width="18" height="18" viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true"><path d="M6.5 3.5h11V21L12 17l-5.5 4V3.5Z" /></svg>;
 
-export const PostCard = memo(function PostCard({ post, detail = false, repostedBy = "" }) {
-  const { user, liked, reposted, saved, onOpenPost, onOpenProfile, say } = usePosts();
+export const PostCard = memo(function PostCard({ post, detail = false, repostedBy = "", pinned = false }) {
+  const { user, profile, liked, reposted, saved, onOpenPost, onOpenProfile, onProfilePatch, say } = usePosts();
+  const isPinned = Boolean(profile?.pinnedPostId) && profile.pinnedPostId === post.id;
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState("");
@@ -192,8 +195,9 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
     try { await navigator.clipboard.writeText(url); say("Link copied"); } catch { say(url); }
   }
   return (
-    <article className={`ttp-card ${detail ? "is-detail" : ""} ${open ? "is-clickable" : ""}`} onClick={open}
+    <article className={`ttp-card ${detail ? "is-detail" : ""} ${open ? "is-clickable" : ""} ${menu ? "is-menu-open" : ""}`} onClick={open}
       role={open ? "link" : undefined} tabIndex={open ? 0 : undefined} onKeyDown={open ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); } : undefined}>
+      {pinned && <div className="ttp-reposted ttp-pinned"><PinIcon /> Pinned</div>}
       {repostedBy && <div className="ttp-reposted"><RepostIcon /> {repostedBy}</div>}
       <div className="ttp-row">
         <UserAvatar uid={post.authorUid} fallback={author} size={detail ? 48 : 44} onClick={onOpenProfile ? () => onOpenProfile(post.authorUid) : undefined} />
@@ -210,6 +214,7 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
                   <div className="ttp-menu" role="menu" onClick={(e) => e.stopPropagation()}>
                     <button type="button" role="menuitem" onClick={() => { setMenu(false); share(); }}><ShareIcon /> Copy link</button>
                     <button type="button" role="menuitem" onClick={() => { setMenu(false); run("save", () => toggleBookmark(user, post, isSaved).then(() => say(isSaved ? "Removed from Saved" : "Saved")))(); }}><BookmarkIcon on={isSaved} /> {isSaved ? "Remove from Saved" : "Save post"}</button>
+                    {mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); run("pin", () => setProfilePin(user.uid, isPinned ? "" : post.id).then((id) => { onProfilePatch?.({ pinnedPostId: id }); say(id ? "Pinned to your profile" : "Unpinned from your profile"); }))(); }}><PinIcon /> {isPinned ? "Unpin from profile" : "Pin to profile"}</button>}
                     {mine && !confirm && <button type="button" role="menuitem" className="is-danger" onClick={() => setConfirm(true)}><Icon name="trash" size={18} /> Delete post</button>}
                     {mine && confirm && <button type="button" role="menuitem" className="is-danger is-confirm" onClick={() => { setMenu(false); run("delete", () => deletePost(post.id).then(() => say("Post deleted")))(); }}><Icon name="trash" size={18} /> Tap again to delete</button>}
                   </div>
@@ -237,13 +242,13 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
 function Skeleton({ n = 3 }) {
   return <div className="ttp-skeletons" aria-busy="true" aria-label="Loading posts">{Array.from({ length: n }).map((_, i) => <div className="ttp-skel" key={i}><span className="a" /><div><span className="l1" /><span className="l2" /><span className="l3" /></div></div>)}</div>;
 }
-export function PostList({ posts, loading, error, empty, onRetry }) {
+export function PostList({ posts, loading, error, empty, onRetry, pinnedId = "" }) {
   if (loading && !posts.length) return <Skeleton />;
   if (error && !posts.length) return (
     <div className="ttp-state"><strong>Couldn't load posts.</strong><span>Check your connection and try again.</span>{onRetry && <button type="button" className="tt-button-ghost" onClick={onRetry}>Retry</button>}</div>
   );
   if (!posts.length) return empty || null;
-  return <div className="ttp-list">{posts.map((p) => <PostCard key={p.id} post={p} repostedBy={p.__repostedBy || ""} />)}</div>;
+  return <div className="ttp-list">{posts.map((p) => <PostCard key={p.id} post={p} repostedBy={p.__repostedBy || ""} pinned={Boolean(pinnedId) && p.id === pinnedId} />)}</div>;
 }
 
 /* ---------- home feed ---------- */
@@ -349,11 +354,16 @@ export function SavedPosts({ empty }) {
   const { posts, loading } = useResolved(ids);
   return <PostList posts={posts} loading={loading && ids.length > 0} empty={empty} />;
 }
-export function ProfilePosts({ uid, empty, onCount }) {
+export function ProfilePosts({ uid, empty, onCount, pinnedId = "" }) {
   const [s, setS] = useState({ posts: [], loading: true, error: null });
   useEffect(() => watchAuthor(uid, (posts, error) => setS({ posts: posts.sort(byNewest), loading: false, error })), [uid]);
   useEffect(() => { if (!s.loading) onCount?.(s.posts.length); }, [s.loading, s.posts.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <div className="ttp-profile-list"><PostList posts={s.posts} loading={s.loading} error={s.error} empty={empty} /></div>;
+  const ordered = useMemo(() => {
+    if (!pinnedId) return s.posts;
+    const top = s.posts.find((p) => p.id === pinnedId);
+    return top ? [top, ...s.posts.filter((p) => p.id !== pinnedId)] : s.posts;
+  }, [s.posts, pinnedId]);
+  return <div className="ttp-profile-list"><PostList posts={ordered} loading={s.loading} error={s.error} empty={empty} pinnedId={pinnedId} /></div>;
 }
 export function ProfileReposts({ uid, empty }) {
   const [ids, setIds] = useState(null);

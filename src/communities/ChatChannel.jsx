@@ -103,7 +103,7 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
     try { await removeMember(actor, community.id, post.authorUid, { ban }); } catch (error) { window.alert(denied(error, "That didn't work.")); }
   }
   return (
-    <div id={`tt-msg-${post.id}`} className={`tt-chat-row ${head ? "is-head" : "is-cont"} ${post.pending ? "is-pending" : ""} ${post.pinned ? "is-pinned" : ""} ${hot ? "is-hot" : ""}`}
+    <div id={`tt-msg-${post.id}`} className={`tt-chat-row ${head ? "is-head" : "is-cont"} ${post.pending ? "is-pending" : ""} ${post.pinned ? "is-pinned" : ""} ${hot ? "is-hot" : ""} ${menu ? "is-menu-open" : ""}`}
       onMouseEnter={() => setHot(true)} onMouseLeave={() => { setHot(false); setMenu(false); }}
       onClick={event => { if (event.target.closest("button, a, input, textarea, .tt-chat-actions")) return; if (window.matchMedia?.("(hover: none)").matches) setHot(value => !value); }}>
       {post.replyTo && <button type="button" className="tt-chat-quote" onClick={() => onJump(post.replyTo.id)} title="Jump to the original message">

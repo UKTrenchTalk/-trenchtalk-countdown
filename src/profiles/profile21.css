@@ -1,0 +1,7 @@
+/* out21: banner gradient presets in the profile editor */
+.ttpe-gradient-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+.ttpe-gradient { position: relative; display: flex; align-items: flex-end; height: 48px; padding: 0 0 5px 8px; border: 2px solid transparent; border-radius: 12px; color: #fff; font: inherit; font-size: 11.5px; font-weight: 800; text-shadow: 0 1px 3px rgb(0 0 0 / .55); cursor: pointer; transition: transform .14s, border-color .14s, box-shadow .14s; }
+.ttpe-gradient:first-child { color: var(--tt-text-muted); text-shadow: none; border-color: var(--tt-border); }
+.ttpe-gradient:hover { transform: translateY(-2px); }
+.ttpe-gradient.selected { border-color: var(--tt-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tt-accent) 45%, transparent); }
+.ttpe-link-button { padding: 0; border: 0; background: none; color: var(--tt-text); font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

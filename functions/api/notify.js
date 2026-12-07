@@ -225,7 +225,7 @@ export async function buildPush(fs, sender, kind, targetUid, ref = {}) {
     const who = await displayName(fs, sender);
     const verb = n.type === "community_reply" ? "replied to your post" : n.type === "community_mention" ? "mentioned you" : "liked your post";
     return { type: n.type, title: communityName || `c/${cid}`, body: `${who} ${verb}${n.text ? `: ${clip(n.text, 90)}` : ""}`,
-      url: `/?page=communities&c=${encodeURIComponent(cid)}`, tag: `tt-c-${cid}-${n.postId || nid}` };
+      url: `/?page=communities&c=${encodeURIComponent(cid)}${n.postId ? `&p=${encodeURIComponent(String(n.postId).slice(0, 64))}` : ""}`, tag: `tt-c-${cid}-${n.postId || nid}` };
   }
   if (kind === "post") {
     // out20: likes / replies on a home-feed post. Same checks as community: the caller wrote it, it is fresh,

@@ -6,7 +6,7 @@
 //   users/{uid}/reposts/{postId}       your reposts (public)          -> repostCount, profile Reposts tab
 //   users/{uid}/bookmarks/{postId}     your saved posts (owner-only)
 //   users/{uid}/notifications/{id}     post_like / post_reply for the post's author (+ /api/notify push)
-import { collection, deleteDoc, doc, getDoc, increment, limit, onSnapshot, orderBy, query, serverTimestamp, where, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { addRateStamp } from "../security/rateStamp.js";
 import { pushFor } from "../notifications/notifyServer.js";
@@ -158,4 +158,13 @@ export async function deleteReply(postId, replyId) {
   batch.delete(doc(db, "posts", postId, "replies", replyId));
   batch.update(postRef(postId), { replyCount: increment(-1), lastReplyId: replyId });
   await batch.commit();
+}
+
+/** out21: pin one of your own posts to the top of your profile ("" to unpin). */
+export async function setProfilePin(uid, postId) {
+  const pinnedPostId = /^[A-Za-z0-9]{0,40}$/.test(postId || "") ? (postId || "") : "";
+  await updateDoc(doc(db, "users", uid), { pinnedPostId, updatedAt: serverTimestamp() });
+  // Public copy is best effort (older accounts may not have one yet).
+  try { await setDoc(doc(db, "publicProfiles", uid), { uid, pinnedPostId, updatedAt: serverTimestamp() }, { merge: true }); } catch { /* optional */ }
+  return pinnedPostId;
 }

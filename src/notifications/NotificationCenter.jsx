@@ -12,6 +12,8 @@ import "./notifications.css";
 
 const PROMPT_KEY = "tt-notif-prompt";             // { until, count }
 const PROMPT_DELAY_MS = 25000;                    // after this much time in the app…
+// out21: phones and the Android app ask sooner (people open the app for a few seconds at a time there).
+const promptDelay = (platform) => { try { return platform === "android" || window.matchMedia("(max-width: 750px), (pointer: coarse)").matches ? 7000 : PROMPT_DELAY_MS; } catch { return PROMPT_DELAY_MS; } };
 const ENGAGED_EVENT = "tt:engaged";               // …or right after you follow / message / send a request
 export const markEngaged = () => { try { window.dispatchEvent(new Event(ENGAGED_EVENT)); } catch { /* ignore */ } };
 
@@ -23,12 +25,12 @@ const overlayOpen = () => !!document.querySelector('.tt-onboarding, [aria-modal=
 export function useDeviceState() { return useSyncExternalStore(subscribeDevice, getDeviceState, getDeviceState); }
 
 /** Turns "/?page=communities&c=x" into in-app navigation. */
-export function routeUrl(url, { onNavigate, onOpenCommunity }) {
+export function routeUrl(url, { onNavigate, onOpenCommunity, onOpenPost }) {
   try {
     const u = new URL(url || "/", window.location.origin);
     if (u.origin !== window.location.origin) return;
     const page = u.searchParams.get("page"); const c = u.searchParams.get("c"); const id = u.searchParams.get("id");
-    if (page === "communities" && c && onOpenCommunity) onOpenCommunity(c);
+    if (page === "communities" && c && onOpenCommunity) onOpenCommunity(c, u.searchParams.get("p") || "");
     else if (page === "post" && id && onOpenPost) onOpenPost(id);
     else if (page && onNavigate) onNavigate(page);
   } catch { /* ignore */ }
@@ -82,11 +84,11 @@ export default function NotificationCenter({ user, ready = true, drawerOpen = fa
       if (document.hidden || splashShowing() || overlayOpen()) { timer = setTimeout(tryOpen, 4000); return; }
       setPromptOpen(true);
     };
-    timer = setTimeout(tryOpen, PROMPT_DELAY_MS);
+    timer = setTimeout(tryOpen, promptDelay(device.platform));
     const onEngaged = () => { clearTimeout(timer); timer = setTimeout(tryOpen, 1200); };
     window.addEventListener(ENGAGED_EVENT, onEngaged);
     return () => { clearTimeout(timer); window.removeEventListener(ENGAGED_EVENT, onEngaged); };
-  }, [uid, ready, device.status, prefs?.enabled]);
+  }, [uid, ready, device.status, device.platform, prefs?.enabled]);
 
   function notNow() {
     const p = readPrompt(); const count = (p.count || 0) + 1;

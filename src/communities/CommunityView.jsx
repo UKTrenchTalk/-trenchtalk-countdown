@@ -19,6 +19,12 @@ import { ChannelGlyph, CommunityCtx, CommunityName, Modal, RoleIcon, Switch, for
 import { CategorySettingsModal, ChannelSettingsModal, CreateCategoryModal, CreateChannelModal } from "./ChannelSettings.jsx";
 import CommunitySettingsModal, { QuickRoleMenu } from "./CommunitySettings.jsx";
 import ChatChannel from "./ChatChannel.jsx";
+import { Media } from "../posts/Posts.jsx";
+import { clearFocusPost, revealPost, takeFocusPost } from "./focusPost.js";
+import { useSheetDrag } from "./sheetDrag.js";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "../firebase.js";
+import "./communities21.css";
 import "./communities12.css";
 
 function timeAgo(value) {
@@ -153,7 +159,7 @@ const PostCard = memo(function PostCard({ post, perms, channel, onOpenProfile })
     try { await removeMember(actor, community.id, post.authorUid, { ban }); } catch (error) { window.alert(denied(error, "That didn't work.")); }
   }
   return (
-    <article className={`tt-cm-post ${post.pinned ? "is-pinned" : ""} ${post.pending ? "is-pending" : ""}`}>
+    <article id={`tt-cmpost-${post.id}`} className={`tt-cm-post ${post.pinned ? "is-pinned" : ""} ${post.pending ? "is-pending" : ""} ${menu ? "is-menu-open" : ""}`}>
       <UserAvatar uid={post.authorUid} size={42} onClick={() => onOpenProfile?.(post.authorUid)} />
       <div className="tt-cm-post-body">
         <header className="tt-cm-post-meta">
@@ -177,15 +183,16 @@ const PostCard = memo(function PostCard({ post, perms, channel, onOpenProfile })
           onKeyDown={event => { if (!reveal && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setReveal(true); } }} aria-label={reveal ? undefined : "Spoiler, click to reveal"}>
           {!reveal && <span className="tt-cm-spoiler-tag">SPOILER · tap to reveal</span>}
           {post.text && <RichText text={post.text} />}
-          {post.imageUrls?.length > 0 && <div className={`tt-cm-images n${post.imageUrls.length}`}>{post.imageUrls.map(url => <a key={url} href={url} target="_blank" rel="noreferrer" onClick={event => { if (!reveal) event.preventDefault(); }}><img src={url} alt="" loading="lazy" /></a>)}</div>}
+          {post.imageUrls?.length > 0 && reveal && <Media urls={post.imageUrls} />}
+          {post.imageUrls?.length > 0 && !reveal && <div className={`tt-cm-images n${post.imageUrls.length}`}>{post.imageUrls.map(url => <a key={url} href={url} target="_blank" rel="noreferrer" onClick={event => { if (!reveal) event.preventDefault(); }}><img src={url} alt="" loading="lazy" /></a>)}</div>}
         </div>
         {post.coinMint && <TokenCard mint={post.coinMint} compact />}
         <footer className="tt-cm-post-actions">
-          <button type="button" className={liked ? "is-liked" : ""} disabled={!canLike} title={canLike ? (liked ? "Unlike" : "Like") : member ? "You can't react here" : "Join to like"} onClick={like} aria-pressed={liked}>
+          <button type="button" className={`ttp-action like ${liked ? "is-liked is-active" : ""}`} disabled={!canLike} title={canLike ? (liked ? "Unlike" : "Like") : member ? "You can't react here" : "Join to like"} onClick={like} aria-pressed={liked}>
             <svg viewBox="0 0 24 24" width="17" height="17" fill={liked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.8 1.3-1.7 2.9-2.8 4.9-2.8 3.5 0 5.6 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" /></svg>
             <span>{post.likeCount || 0}</span>
           </button>
-          <button type="button" className={open ? "is-open" : ""} onClick={() => setOpen(value => !value)} aria-expanded={open}>
+          <button type="button" className={`ttp-action reply ${open ? "is-open is-active" : ""}`} onClick={() => setOpen(value => !value)} aria-expanded={open}>
             <Icon name="reply" size={16} /><span>{post.replyCount || 0}</span>
           </button>
         </footer>
@@ -676,10 +683,40 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   const [view, setView] = useState("channel");
   const [modal, setModal] = useState(null);
   const [sheet, setSheet] = useState(false);
+  const [membersSheet, setMembersSheet] = useState(false);
+  const [focusId, setFocusId] = useState(null);
+  const chanDrag = useSheetDrag(() => setSheet(false));
+  const memDrag = useSheetDrag(() => setMembersSheet(false));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => { setActive(""); setView("channel"); return watchCommunity(communityId, setCommunity, () => setCommunity(null)); }, [communityId]);
+  useEffect(() => { setActive(""); setView("channel"); setMembersSheet(false); return watchCommunity(communityId, setCommunity, () => setCommunity(null)); }, [communityId]);
+  // out21: a notification asked for one exact post: find its channel, open it, then scroll to it.
+  useEffect(() => {
+    let live = true;
+    const check = () => {
+      const postId = takeFocusPost(communityId);
+      if (!postId) return;
+      getDoc(doc(db, "communities", communityId, "posts", postId)).then(snap => {
+        if (!live) return;
+        clearFocusPost(postId);
+        if (!snap.exists()) return;
+        const ch = snap.data()?.channel;
+        if (ch) { setActive(ch); setView("channel"); }
+        setMembersSheet(false); setSheet(false);
+        setFocusId(postId);
+      }).catch(() => { if (live) clearFocusPost(postId); });
+    };
+    check();
+    window.addEventListener("tt-focus-post", check);
+    return () => { live = false; window.removeEventListener("tt-focus-post", check); };
+  }, [communityId]);
+  useEffect(() => {
+    const pill = document.querySelector(".tt-cm-pills .tt-cm-pill.is-active");
+    const row = pill?.parentElement;
+    if (row && row.scrollWidth > row.clientWidth) row.scrollTo({ left: Math.max(0, pill.offsetLeft - row.clientWidth / 2 + pill.offsetWidth / 2), behavior: "smooth" });
+  }, [active, view]);
+  useEffect(() => { if (focusId && active) { const id = focusId; setFocusId(null); setTimeout(() => revealPost(id), 300); } }, [focusId, active]);
   useEffect(() => watchMembership(communityId, user.uid, setMember), [communityId, user.uid]);
   useEffect(() => watchBan(communityId, user.uid, setBanned), [communityId, user.uid]);
   useEffect(() => watchRequest(communityId, user.uid, setRequested), [communityId, user.uid]);
@@ -784,12 +821,16 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 <h2>{channel.name}</h2>
                 {channel.topic && <p title={channel.topic}>{channel.topic}</p>}
               </div>}
+              <button type="button" className="tt-cm-chanbar-members" onClick={() => (window.matchMedia("(max-width: 750px)").matches ? setMembersSheet(true) : (setView("members"), setSheet(false)))} aria-haspopup="dialog" aria-label="Members" title="Members"><Icon name="users" size={17} /><span>{(community.memberCount || 0).toLocaleString()}</span></button>
               {view === "members" && <div className="tt-cm-chanbar-copy"><h2>Members</h2><p>{(community.memberCount || 0).toLocaleString()} in c/{community.id}</p></div>}
               <span className="tt-cm-chanbar-flags">
                 {view === "channel" && channel?.slowmode > 0 && <span className="tt-cm-slowchip" title="Slowmode is on">🐢 {slowLabel(channel.slowmode)}</span>}
                 {view === "channel" && channel?.content === "nsfw" && <span className="tt-cm-chflag is-nsfw">18+</span>}
                 {view === "channel" && channel && base.has("manageChannels") && <button type="button" className="tt-cm-icon-button" aria-label="Edit channel" title="Edit channel" onClick={() => setModal({ kind: "channelSettings", id: active })}>⚙</button>}
               </span>
+              {canRead && visibleChannels.length > 1 && <div className="tt-cm-pills" role="tablist" aria-label="Channels">
+                {visibleChannels.map(([id, ch]) => <button key={id} type="button" role="tab" aria-selected={view === "channel" && active === id} className={`tt-cm-pill ${view === "channel" && active === id ? "is-active" : ""}`} onClick={() => selectChannel(id)}><ChannelGlyph channel={ch} /><span>{ch.name}</span></button>)}
+              </div>}
             </div>
             {view === "members" ? (canRead ? <MembersView onOpenProfile={onOpenProfile} onManage={() => setModal({ kind: "settings", tab: "members" })} /> : <div className="tt-cm-locked"><span>🔒</span><h3>Members are private</h3><p>Join to see who's here.</p></div>)
               : active ? <Feed key={active} channelId={active} onOpenProfile={onOpenProfile} onBack={() => { const first = visibleChannels.find(([, ch]) => ch.content !== "nsfw"); if (first) setActive(first[0]); }} />
@@ -799,10 +840,18 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
         </div>
 
         {sheet && <div className="tt-cm-sheet-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSheet(false); }}>
-          <div className="tt-cm-sheet" role="dialog" aria-modal="true" aria-label="Channels">
+          <div className="tt-cm-sheet" role="dialog" aria-modal="true" aria-label="Channels" {...chanDrag}>
             <div className="tt-cm-sheet-grip" aria-hidden="true" />
             <CommunityMenu onPick={(key) => { setSheet(false); onMenu(key); }} prefs={prefs} />
             {tree}
+          </div>
+        </div>}
+
+        {membersSheet && <div className="tt-cm-sheet-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setMembersSheet(false); }}>
+          <div className="tt-cm-sheet tt-cm-sheet-members" role="dialog" aria-modal="true" aria-label="Members" {...memDrag}>
+            <div className="tt-cm-sheet-grip" aria-hidden="true" />
+            <div className="tt-cm-sheet-head"><b>Members</b><span>{(community.memberCount || 0).toLocaleString()}</span><button type="button" className="tt-cm-icon-button" aria-label="Close" onClick={() => setMembersSheet(false)}><Icon name="close" size={16} /></button></div>
+            {canRead ? <MembersView onOpenProfile={(uid) => { setMembersSheet(false); onOpenProfile?.(uid); }} onManage={() => { setMembersSheet(false); setModal({ kind: "settings", tab: "members" }); }} /> : <div className="tt-cm-locked"><span>🔒</span><h3>Members are private</h3><p>Join to see who's here.</p></div>}
           </div>
         </div>}
 

@@ -36,7 +36,7 @@ export function watchActivity(uid, emit) {
     const verb = n.type === "community_reply" || n.type === "post_reply" ? "replied to your post" : n.type === "community_mention" ? "mentioned you" : "liked your post";
     const isPost = n.type === "post_like" || n.type === "post_reply"; // out20: home feed posts
     emit({ id: `c-${ch.doc.id}`, type: n.type, title: isPost ? "TrenchTalk" : `c/${n.communityId}`, body: `${who} ${verb}${n.text ? `: ${clip(n.text, 90)}` : ""}`,
-      url: isPost ? `/?page=post&id=${encodeURIComponent(n.postId || "")}` : `/?page=communities&c=${encodeURIComponent(n.communityId || "")}`, fromUid: n.fromUid });
+      url: isPost ? `/?page=post&id=${encodeURIComponent(n.postId || "")}` : `/?page=communities&c=${encodeURIComponent(n.communityId || "")}${n.postId ? `&p=${encodeURIComponent(n.postId)}` : ""}`, fromUid: n.fromUid });
   });
   watch(u("friendRequestsReceived"), (ch) => {
     if (ch.type !== "added") return;

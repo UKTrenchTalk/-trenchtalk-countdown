@@ -139,3 +139,8 @@
 }
 @media (prefers-reduced-motion: reduce) { .ttp-card, .ttp-reply, .ttp-menu, .ttp-toast, .ttp-action-icon { animation: none !important; transition: none !important; } }
 .ttp-card.is-detail .ttp-head .tt-ubadge { max-width: 220px; }
+/* out21: pinned post on a profile */
+.ttp-pinned { color: var(--tt-text); }
+.ttp-pinned svg { color: var(--tt-accent); }
+/* out21: an open ⋯ menu sits above the posts below it (each card is its own stacking context while it animates in) */
+.ttp-card.is-menu-open { z-index: 60; animation: none; }

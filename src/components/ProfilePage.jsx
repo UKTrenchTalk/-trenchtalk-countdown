@@ -3,6 +3,7 @@ import { UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.j
 import Icon from "./Icon.jsx";
 import { DecoratedAvatar, ProfileEffect, nameStyleId } from "./profileCosmetics.jsx";
 import { safeUrl, EXTERNAL_LINK } from "../security/guard.js";
+import { bannerGradientCss } from "../profiles/bannerGradients.js";
 
 function ProfileCard({ profile, displayName, username, relationshipStats = {}, postsCount = null }) {
   const accent = profile?.accentColor || "#b9d85a";
@@ -24,7 +25,7 @@ function ProfileCard({ profile, displayName, username, relationshipStats = {}, p
   return (
     <div className={`tt-public-profile-card theme-${profile?.profileTheme || "minimal"} layout-${profile?.profileLayout || "standard"} decoration-${profile?.decoration || "none"}`} style={customStyle}>
       <ProfileEffect id={profile?.profileEffect} />
-      <div className="tt-public-profile-banner" style={{ backgroundColor: accent, backgroundImage: bannerUrl ? `url("${bannerUrl.replace(/["\\]/g, "")}")` : "none", backgroundPosition: profile?.bannerPosition || "center", height: `clamp(130px, ${profile?.bannerHeight || 220}px, 360px)` }} />
+      <div className="tt-public-profile-banner" style={{ backgroundColor: accent, backgroundImage: bannerUrl ? `url("${bannerUrl.replace(/["\\]/g, "")}")` : bannerGradientCss(profile?.bannerGradient) || "none", backgroundPosition: profile?.bannerPosition || "center", height: `clamp(130px, ${profile?.bannerHeight || 220}px, 360px)` }} />
       <div className="tt-public-profile-content">
         <DecoratedAvatar decoration={profile?.decoration}>
           <div className={`tt-public-profile-avatar shape-${profile?.avatarShape || "circle"} avatar-${profile?.avatarSize || "large"}`}>

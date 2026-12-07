@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { onAuthStateChanged, signOut, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider } from "firebase/auth";
 
@@ -52,6 +52,7 @@ import { PersonCard, RailProfile, DrawerProfile } from "./components/ProfileMini
 import { getCachedProfile, primeProfile } from "./profiles/liveProfiles.jsx";
 // Wallet (Solana libraries) loads only when the Wallet page is opened.
 const WalletPage = lazy(() => import("./wallet/WalletPage.jsx"));
+import { setFocusPost } from "./communities/focusPost.js";
 const CommunitiesPage = lazy(() => import("./communities/CommunitiesPage.jsx"));
 import JoinedCommunities from "./communities/JoinedCommunities.jsx";
 import CommunityNotifications from "./communities/CommunityNotifications.jsx";
@@ -679,7 +680,9 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const initialLink = useMemo(() => {
     if (typeof window === "undefined") return {};
     const params = new URLSearchParams(window.location.search);
-    return { page: params.get("page") || "", community: params.get("c") || "", post: params.get("id") || "" };
+    const link = { page: params.get("page") || "", community: params.get("c") || "", post: params.get("id") || "" };
+    if (link.page === "communities" && link.community && params.get("p")) setFocusPost(link.community, params.get("p"));
+    return link;
   }, []);
   const [activePage, setActivePage] = useState(() => (["communities", "messages", "notifications"].includes(initialLink.page) ? initialLink.page : initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? "post" : "home"));
   const [activePost, setActivePost] = useState(() => (initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? { id: initialLink.post, reply: false } : null));
@@ -1050,7 +1053,9 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // Your own profile is always fresh in the live-profile cache.
   useEffect(() => { if (user?.uid && profile) primeProfile(user.uid, profile); }, [user?.uid, profile]);
 
-  function openCommunity(id) {
+  const patchOwnProfile = useCallback((patch) => setProfile((current) => (current ? { ...current, ...patch } : current)), []);
+  function openCommunity(id, postId = "") {
+    if (id && postId) setFocusPost(id, postId);
     setActiveCommunityId(id || null);
     setActivePage("communities");
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
@@ -2350,7 +2355,7 @@ useEffect(() => {
       {/* MAIN CONTENT */}
 
       <main className="tt-main">
-      <PostsProvider user={user} profile={profile} onOpenPost={openPostDetail} onOpenProfile={openPublicProfile}>
+      <PostsProvider user={user} profile={profile} onOpenPost={openPostDetail} onOpenProfile={openPublicProfile} onProfilePatch={patchOwnProfile}>
 
         {/* Phone top app bar */}
         <header className="tt-mobile-top-actions" aria-label="Mobile header">
@@ -2695,7 +2700,7 @@ useEffect(() => {
               onNavigate={navigate}
               onOpenProfile={openPublicProfile}
               communitiesSlot={user ? <JoinedCommunities uid={user.uid} own onOpen={openCommunity} /> : null}
-              postsSlot={user ? <ProfilePosts uid={user.uid} /> : null}
+              postsSlot={user ? <ProfilePosts uid={user.uid} pinnedId={profile?.pinnedPostId || ""} /> : null}
               repostsSlot={user ? <ProfileReposts uid={user.uid} /> : null}
               postsCount={ownPostCount}
               onLogout={handleLogout}
@@ -2716,7 +2721,7 @@ useEffect(() => {
               viewOnly
               onOpenProfile={openPublicProfile}
               communitiesSlot={<JoinedCommunities key={viewingPublicProfile.uid || viewingPublicProfile.id} uid={viewingPublicProfile.uid || viewingPublicProfile.id} onOpen={openCommunity} />}
-              postsSlot={<ProfilePosts key={`p-${viewingPublicProfile.uid || viewingPublicProfile.id}`} uid={viewingPublicProfile.uid || viewingPublicProfile.id} />}
+              postsSlot={<ProfilePosts key={`p-${viewingPublicProfile.uid || viewingPublicProfile.id}`} uid={viewingPublicProfile.uid || viewingPublicProfile.id} pinnedId={viewingPublicProfile.pinnedPostId || ""} />}
               repostsSlot={<ProfileReposts key={`r-${viewingPublicProfile.uid || viewingPublicProfile.id}`} uid={viewingPublicProfile.uid || viewingPublicProfile.id} />}
               postsCount={publicPostCount}
               backLabel={publicReturnRef.current === "explore" ? "Back to Explore" : "Back"}
