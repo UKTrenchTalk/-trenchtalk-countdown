@@ -21,6 +21,8 @@ import tokenService from "./Services/tokenservice.js";
 import { enrichTokens } from "./Services/marketDataService.js";
 
 import "./App.css";
+import "./messages25.css";
+import { usePresenceHeartbeat } from "./presence25.js";
 
 import ProfileEditor from "./components/ProfileEditor.jsx";
 import ProfilePage from "./components/ProfilePage.jsx";
@@ -663,6 +665,7 @@ function EmptyState({ icon, title, description, children }) {
 function App() {
 
   const [user, setUser] = useState(null);
+  usePresenceHeartbeat(user?.uid);
 
   const [profile, setProfile] = useState(null);
   const [appPreferences, setAppPreferences] = useState(null);
@@ -2863,4 +2866,4 @@ useEffect(() => {
 
 
 
-export default App;
+export default App;

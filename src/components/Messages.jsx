@@ -7,6 +7,7 @@ import { db } from "../firebase.js";
 import { pushFor } from "../notifications/notifyServer.js"; // out16
 import Icon from "./Icon.jsx";
 import { UserAvatar, UserName, getCachedProfile, useLiveProfile, profileName } from "../profiles/liveProfiles.jsx";
+import { presenceLabel, isOnline } from "../presence25.js";
 import { cleanText, limits, retryMessage, safeUrl } from "../security/guard.js";
 import { addRateStamp, cooldownMessage } from "../security/rateStamp.js";
 import { guardHuman } from "../security/suspicion.js";
@@ -66,6 +67,19 @@ function Avatar({ contact, uid, size = "normal", onOpen }) {
   const px = size === "large" ? 76 : 40;
   return <UserAvatar uid={id} fallback={contact} size={px} className={`ttdm-avatar-live ${size}`} onClick={onOpen && id ? () => onOpen(id) : undefined} />;
 }
+function usePresenceClock() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  return now;
+}
+
+function PresenceDot({ uid }) {
+  const live = useLiveProfile(uid);
+  if (!isOnline(live?.lastActive, presenceNowShared())) return null;
+  return <i className="tt25-online-dot" title="Online" aria-label="Online" />;
+}
+function presenceNowShared() { return Math.floor(Date.now() / 30000) * 30000; }
+
 function LiveName({ uid, fallback }) {
   return profileName(useLiveProfile(uid, fallback));
 }
@@ -152,6 +166,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const [editingId, setEditingId] = useState("");
   const [editingText, setEditingText] = useState("");
   const [typingUsers, setTypingUsers] = useState([]);
+  const presenceNow = usePresenceClock(); // out25
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -166,6 +181,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const lastCountRef = useRef(0);
   const jumpOnLoadRef = useRef(true);
   const [newBelow, setNewBelow] = useState(0);
+  const [awayFromBottom, setAwayFromBottom] = useState(false); // out25: round "jump to latest" button
   const preferencesRef = useRef(preferences);
   preferencesRef.current = preferences;
   const touchHoldTimer = useRef(null);
@@ -318,6 +334,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   useLayoutEffect(() => {
     jumpOnLoadRef.current = true; nearBottomRef.current = true; lastCountRef.current = 0;
     setNewBelow(0);
+    setAwayFromBottom(false);
     scrollToBottom();
   }, [activeUid, scrollToBottom]);
   // Phones hide the chat (display: none) when you go back, which resets its
@@ -358,6 +375,8 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
     nearBottomRef.current = near;
     if (near && newBelow) setNewBelow(0);
+    const away = el.scrollHeight - el.scrollTop - el.clientHeight > 150;
+    setAwayFromBottom(current => (current === away ? current : away));
   }
   // Images and videos change height after they load; stay pinned if we were at the bottom.
   function handleMediaLoad() {
@@ -679,7 +698,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             onTouchEnd={cancelContactPress}
             onTouchCancel={cancelContactPress}
           >
-            <span className="ttdm-contact-avatar"><Avatar contact={contact} />{unread && <i className="ttdm-unread-dot" aria-hidden="true" />}</span>
+            <span className="ttdm-contact-avatar"><Avatar contact={contact} />{unread && <i className="ttdm-unread-dot" aria-hidden="true" />}<PresenceDot uid={contact.uid} /></span>
             <span className="ttdm-contact-meta">
               <span className="ttdm-contact-top"><strong><UserName uid={contact.uid} fallback={contact} /></strong><time>{listTime(contact.updatedAt)}</time></span>
               <span className="ttdm-contact-bottom"><small>{contact.lastMessage || (contact.username ? `@${contact.username}` : "Say hello 👋")}</small>{unread && <i className="ttdm-unread">{contact.unreadCount > 99 ? "99+" : contact.unreadCount}</i>}</span>
@@ -701,7 +720,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
           <Avatar contact={activeContact} onOpen={openProfile} />
           <div className="ttdm-chat-title">
             <strong><UserName uid={activeContact.uid} fallback={activeContact} badge onClick={openProfile ? () => openProfile(activeContact.uid) : undefined} /></strong>
-            <small className={typingUsers.length ? "is-typing" : ""}>{typingUsers.length ? "typing…" : liveActive.username ? `@${liveActive.username}` : "Friend"}</small>
+            <small className={typingUsers.length ? "is-typing" : ""}>{typingUsers.length ? "typing…" : liveActive.username ? `@${liveActive.username}` : "Friend"}{!typingUsers.length && presenceLabel(liveActive.lastActive, presenceNow) && <span className={`tt25-presence ${isOnline(liveActive.lastActive, presenceNow) ? "is-online" : ""}`}> · {presenceLabel(liveActive.lastActive, presenceNow)}</span>}</small>
           </div>
           <span className="ttdm-encrypted-label">DIRECT MESSAGE</span>
         </header>
@@ -764,6 +783,9 @@ export default function Messages({ user, profile, contacts = [], preferences = n
         </div>
 
         {newBelow > 0 && <button type="button" className="ttdm-jump" onClick={jumpToLatest}><Icon name="down" size={15} stroke={2.4} /> {newBelow} new message{newBelow === 1 ? "" : "s"}</button>}
+        <button type="button" className={`tt25-jump ${awayFromBottom && !newBelow ? "is-on" : ""}`} aria-label="Jump to latest message" title="Jump to latest" tabIndex={awayFromBottom && !newBelow ? 0 : -1} onClick={jumpToLatest}>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+        </button>
 
         {contextMenu && <div className="ttdm-context-backdrop" onClick={() => setContextMenu(null)}>
           <div className="ttdm-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} onClick={event => event.stopPropagation()} onContextMenu={event => event.preventDefault()}>

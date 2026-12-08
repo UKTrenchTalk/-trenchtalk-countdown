@@ -167,6 +167,7 @@ function Action({ icon, label, n, active, tone, onClick, disabled }) {
     </button>
   );
 }
+const ReplyBubbleIcon = () => <svg className="tt-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4c-4.7 0-8.5 3.1-8.5 7 0 1.9.9 3.6 2.4 4.8L5 20l4.1-1.8c.9.3 1.9.4 2.9.4 4.7 0 8.5-3.1 8.5-7s-3.8-7.6-8.5-7.6Z" /></svg>;
 const Heart = ({ on }) => <svg className="tt-icon" width="19" height="19" viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.2-9.4C1.6 7.2 3.8 4 7.2 4c2 0 3.5 1.1 4.8 2.8C13.3 5.1 14.8 4 16.8 4c3.4 0 5.6 3.2 4.4 6.6C19.5 15.4 12 20 12 20Z" /></svg>;
 const RepostIcon = () => <svg className="tt-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3M18 7v5M6 17v-5" /></svg>;
 const ShareIcon = () => <svg className="tt-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" /></svg>;
@@ -227,7 +228,7 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
           <Media urls={post.media} />
           {detail && <div className="ttp-detail-time">{fullDate(post.createdAt)}</div>}
           <footer className="ttp-actions">
-            <Action tone="reply" label="Reply" n={post.replyCount} icon={<Icon name="reply" size={18} />} onClick={() => (detail ? document.querySelector(".ttp-reply-box textarea")?.focus() : onOpenPost?.(post.id, { reply: true }))} />
+            <Action tone="reply" label="Reply" n={post.replyCount} icon={<ReplyBubbleIcon />} onClick={() => (detail ? document.querySelector(".ttp-reply-box textarea")?.focus() : onOpenPost?.(post.id, { reply: true }))} />
             <Action tone="repost" label={isReposted ? "Undo repost" : "Repost"} n={post.repostCount} active={isReposted} disabled={busy === "repost"} icon={<RepostIcon />} onClick={run("repost", () => toggleRepost(user, post, isReposted).then(() => say(isReposted ? "Repost removed" : "Reposted to your profile")))} />
             <Action tone="like" label={isLiked ? "Unlike" : "Like"} n={post.likeCount} active={isLiked} disabled={busy === "like"} icon={<Heart on={isLiked} />} onClick={run("like", () => toggleLike(user, post, isLiked))} />
             <Action tone="save" label={isSaved ? "Remove from Saved" : "Save"} active={isSaved} icon={<BookmarkIcon on={isSaved} />} onClick={run("save", () => toggleBookmark(user, post, isSaved).then(() => say(isSaved ? "Removed from Saved" : "Saved")))} />

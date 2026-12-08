@@ -144,3 +144,16 @@
 .ttp-pinned svg { color: var(--tt-accent); }
 /* out21: an open ⋯ menu sits above the posts below it (each card is its own stacking context while it animates in) */
 .ttp-card.is-menu-open { z-index: 60; animation: none; }
+
+/* ---- out25: single post photo shown uncropped at its natural aspect ratio ---- */
+.ttp-media.n1 { display: flex; justify-content: center; background: color-mix(in srgb, var(--tt-text) 5%, var(--tt-surface)); }
+.ttp-media.n1 .ttp-media-item { display: flex; justify-content: center; align-items: center; width: 100%; max-height: none; background: transparent; }
+.ttp-media.n1 img { width: auto; height: auto; max-width: 100%; max-height: 520px; object-fit: contain; }
+@media (max-width: 750px) { .ttp-media.n1 img { max-height: 440px; } }
+
+/* ---- out25: post action hover tints (reply blue, repost green, like pink, save accent) ---- */
+.ttp-action { transition: color .16s ease, background-color .16s ease; }
+.ttp-action svg { stroke-linecap: round; stroke-linejoin: round; }
+.ttp-action.reply:hover { color: #1d9bf0; background: rgba(29, 155, 240, .12); }
+.ttp-action.share:hover { color: var(--tt-primary); background: var(--tt-accent-soft); }
+.ttp-action.save:hover, .ttp-action.save.is-active { color: var(--tt-accent); background: color-mix(in srgb, var(--tt-accent) 14%, transparent); }

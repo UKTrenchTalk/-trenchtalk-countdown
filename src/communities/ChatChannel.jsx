@@ -261,6 +261,7 @@ export default function ChatChannel({ channelId, channel, perms, visible, onOpen
   const [replyTo, setReplyTo] = useState(null);
   const [unseen, setUnseen] = useState(0);
   const atBottom = useRef(true);
+  const [awayFromBottom, setAwayFromBottom] = useState(false); // out25
   const anchor = useRef(null);       // keeps the view still while older messages load in
   const lastId = useRef("");
   const readHistory = perms.has("readHistory");
@@ -314,6 +315,14 @@ export default function ChatChannel({ channelId, channel, perms, visible, onOpen
     }
     lastId.current = newest;
   }, [messages, member?.uid]);
+  // out25: opening a channel (or showing it again) always lands on the newest message.
+  useLayoutEffect(() => {
+    const el = list.current; if (!el || visible === false) return undefined;
+    atBottom.current = true;
+    el.scrollTop = el.scrollHeight;
+    const id = requestAnimationFrame(() => { if (atBottom.current) el.scrollTop = el.scrollHeight; });
+    return () => cancelAnimationFrame(id);
+  }, [visible, channelId]);
   // Images load after layout: keep pinned to the bottom while they do.
   useEffect(() => {
     const el = list.current; if (!el || typeof ResizeObserver === "undefined") return undefined;
@@ -326,6 +335,8 @@ export default function ChatChannel({ channelId, channel, perms, visible, onOpen
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     atBottom.current = distance < 48;
     if (atBottom.current && unseen) setUnseen(0);
+    const away = distance > 150;
+    setAwayFromBottom(current => (current === away ? current : away));
     if (el.scrollTop < 120 && hasMore && !anchor.current) {
       anchor.current = { fromBottom: el.scrollHeight - el.scrollTop };
       setSize(value => Math.min(MAX_WINDOW, value + PAGE));
@@ -363,6 +374,9 @@ export default function ChatChannel({ channelId, channel, perms, visible, onOpen
         {rows}
       </div>
       {unseen > 0 && <button type="button" className="tt-chat-newpill" onClick={() => scrollToBottom(true)}>New messages ↓</button>}
+      <button type="button" className={`tt25-jump ${awayFromBottom && !unseen ? "is-on" : ""}`} aria-label="Jump to latest message" title="Jump to latest" tabIndex={awayFromBottom && !unseen ? 0 : -1} onClick={() => scrollToBottom(true)}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+      </button>
       {canPost
         ? <ChatComposer channelId={channelId} channel={channel} perms={perms} replyTo={replyTo} onCancelReply={() => setReplyTo(null)}
             onPosted={post => { atBottom.current = true; setSent(current => [...current.filter(item => item.id !== post.id), post]); }}
