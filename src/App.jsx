@@ -22,6 +22,7 @@ import { enrichTokens } from "./Services/marketDataService.js";
 
 import "./App.css";
 import "./messages25.css";
+import "./desktop25.css";
 import { usePresenceHeartbeat } from "./presence25.js";
 
 import ProfileEditor from "./components/ProfileEditor.jsx";
