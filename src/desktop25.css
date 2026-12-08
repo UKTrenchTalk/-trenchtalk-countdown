@@ -36,12 +36,8 @@
   }
 }
 
-/* ---- phone communities: lock the left community rail; only the channel panel scrolls ---- */
+/* ---- phone communities: rail pinned to the left edge; page scrolls normally ---- */
 @media (max-width: 750px) {
-  .tt-dashboard.tt-on-communities:has(.tt23-hub):not(:has(.tt23-chat)) .tt-main { overflow: hidden; }
-  .tt-dashboard.tt-on-communities:has(.tt23-hub):not(:has(.tt23-chat)) .tt-page { height: calc(100dvh - var(--tt-topbar-h, 56px) - env(safe-area-inset-top)); overflow: hidden; padding-bottom: 0; display: flex; flex-direction: column; }
-  .tt23-hub { flex: 1 1 auto; min-height: 0; height: auto; overflow: hidden; align-items: stretch; }
-  .tt23-hub > .tt23-rail { position: relative; top: auto; align-self: stretch; height: auto; max-height: none; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--tt-tabbar-h, 60px) + 24px + env(safe-area-inset-bottom)); }
-  .tt23-hub > .tt23-panel { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: calc(var(--tt-tabbar-h, 60px) + 28px + env(safe-area-inset-bottom)); }
-  .tt23-hub:has(.tt24-search) > .tt23-rail { position: fixed; top: 50%; align-self: auto; }
+  .tt23-hub:not(:has(.tt23-chat)) > .tt23-rail { position: fixed; left: 6px; top: 50%; transform: translateY(-50%); z-index: 96; align-self: auto; }
+  .tt23-hub > .tt23-panel { grid-column: 2; }
 }
