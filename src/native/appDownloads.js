@@ -7,7 +7,7 @@ const BASE = (import.meta.env.VITE_APP_DOWNLOAD_BASE || "/downloads").replace(/\
 
 export const APP_VERSION = "1.1.1";
 export const APP_DOWNLOADS = {
-  android: { version: "1.1.1", code: 4, file: "TrenchTalk-1.1.1.apk", bytes: 1517479, sha256: "d407e11c09a02fb527ba09b5830c6c72777d76d8dbd59f887e358e2c22e16dc6", minOs: "Android 8.0 or newer" },
+  android: { version: "1.1.2", code: 5, file: "TrenchTalk-1.1.2.apk", bytes: 1517483, sha256: "5f5aeef27cdda17d419b5b9f558b7a5e1b4d714243cb3852d521c3bcc771c002", minOs: "Android 8.0 or newer" },
   windows: { version: "1.1.1", file: "TrenchTalk-Setup-1.1.1.exe", bytes: 2499898, minOs: "Windows 10 or 11 (64-bit)" },
 };
 export const downloadUrl = (key, info = APP_DOWNLOADS[key]) => info?.url || `${BASE}/${info.file}`;

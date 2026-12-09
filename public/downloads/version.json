@@ -2,14 +2,14 @@
   "schema": 1,
   "updated": "2026-12-07T18:15:28Z",
   "android": {
-    "version": "1.1.1",
-    "code": 4,
-    "file": "TrenchTalk-1.1.1.apk",
-    "url": "https://www.trenchtalk.live/downloads/TrenchTalk-1.1.1.apk",
-    "bytes": 1517479,
-    "sha256": "d407e11c09a02fb527ba09b5830c6c72777d76d8dbd59f887e358e2c22e16dc6",
+    "version": "1.1.2",
+    "code": 5,
+    "file": "TrenchTalk-1.1.2.apk",
+    "url": "https://www.trenchtalk.live/downloads/TrenchTalk-1.1.2.apk",
+    "bytes": 1517483,
+    "sha256": "5f5aeef27cdda17d419b5b9f558b7a5e1b4d714243cb3852d521c3bcc771c002",
     "minOs": "Android 8.0 or newer",
-    "notes": "Push notifications on Android, plus native notifications, custom title bar and one-tap updates."
+    "notes": "Fixes Android push notifications. Install this once from the browser; later updates are one tap."
   },
   "windows": {
     "version": "1.1.1",
