@@ -19,7 +19,7 @@ export function capCall(plugin, method, options = {}) {
   const fn = cap.Plugins?.[plugin]?.[method];
   return fn ? fn(options) : Promise.reject(new Error(`${plugin}.${method} unavailable`));
 }
-export const capHas = (plugin) => !!(typeof window !== "undefined" && window.Capacitor?.PluginHeaders?.some((h) => h.name === plugin));
+export const capHas = (plugin) => { if (typeof window === "undefined" || !window.Capacitor) return false; const c = window.Capacitor; try { if (c.isPluginAvailable?.(plugin)) return true; } catch {} return !!(c.PluginHeaders?.some((h) => h.name === plugin) || (c.isNativePlatform?.() && c.Plugins?.[plugin])); };
 export function capListen(plugin, event, cb) {
   const cap = window.Capacitor;
   if (!cap?.addListener || !capHas(plugin)) return () => {};
