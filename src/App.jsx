@@ -19,6 +19,9 @@ import trendingService from "./Services/trendingservice.js";
 import tokenService from "./Services/tokenservice.js";
 
 import { enrichTokens } from "./Services/marketDataService.js";
+import { searchCoins } from "./coins/coinData.js"; // out32
+import { fmtMoney, fmtPrice, fmtChange, fmtAge } from "./coins/format.js"; // out32
+import "./coins/coins.css"; // out32
 
 import "./App.css";
 import "./messages25.css";
@@ -58,6 +61,7 @@ import LockScreen from "./admin/LockScreen.jsx"; // out29
 import { isStaffProfile, restrictionOf, watchModeration } from "./admin/adminService.js"; // out29
 // Wallet (Solana libraries) loads only when the Wallet page is opened.
 const WalletPage = lazy(() => import("./wallet/WalletPage.jsx"));
+const CoinDetail = lazy(() => import("./coins/CoinDetail.jsx")); // out32: chart + stats sheet
 const AdminPage = lazy(() => import("./admin/AdminPage.jsx")); // out29
 import { setFocusPost } from "./communities/focusPost.js";
 const CommunitiesPage = lazy(() => import("./communities/CommunitiesPage.jsx"));
@@ -145,66 +149,10 @@ function Avatar({ letter, large = false, imageUrl, decoration }) {
 
 
 
-function formatMoney(value) {
-
-  const number = Number(value);
-
-
-
-  if (!Number.isFinite(number)) return "—";
-
-  if (number >= 1_000_000_000) return `$${(number / 1_000_000_000).toFixed(2)}B`;
-
-  if (number >= 1_000_000) return `$${(number / 1_000_000).toFixed(2)}M`;
-
-  if (number >= 1_000) return `$${(number / 1_000).toFixed(2)}K`;
-
-
-
-  return `$${number.toFixed(2)}`;
-
-}
-
-
-
-function formatPrice(value) {
-
-  const number = Number(value);
-
-
-
-  if (!Number.isFinite(number) || number <= 0) return "—";
-
-  if (number < 0.000001) return `$${number.toExponential(2)}`;
-
-  if (number < 0.01) return `$${number.toFixed(8)}`;
-
-  if (number < 1) return `$${number.toFixed(6)}`;
-
-
-
-  return `$${number.toFixed(2)}`;
-
-}
-
-
-
-function formatChange(value) {
-
-  const number = Number(value);
-
-
-
-  if (!Number.isFinite(number)) return null;
-
-
-
-  return `${number >= 0 ? "+" : ""}${number.toFixed(2)}%`;
-
-}
-
-
-
+// out32: shared coin formatters (missing data shows "—", tiny prices use 0.0₅1874 notation).
+const formatMoney = fmtMoney;
+const formatPrice = fmtPrice;
+const formatChange = fmtChange;
 function toBrowserImageUri(uri) {
 
   if (!uri || typeof uri !== "string") return null;
@@ -377,22 +325,18 @@ async function fetchTokenImage(token) {
 
 
 
-function TokenCard({ token, index, onImageError }) {
-
+function TokenCard({ token, index, onImageError, onOpen }) {
   const market = token.market || {};
-
   const image = token.imageUrl || market.imageUrl;
-
   const priceChange = formatChange(market.priceChange24h);
-
-
-
+  const age = fmtAge(market.pairCreatedAt);
+  const open = () => onOpen?.(token);
+  // out32: the whole card opens the coin's chart + stats. Market cap falls back to FDV, clearly labelled.
   return (
-
-    <article className="tt-token-card">
-
+    <article className={`tt-token-card ${onOpen ? "is-clickable" : ""}`} role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined}
+      aria-label={onOpen ? `${token.name || token.symbol}: open chart` : undefined}
+      onClick={open} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } }}>
       <div className="tt-token-card-top">
-
         <div className="tt-token-identity">
 
           {image ? (
@@ -516,140 +460,30 @@ function TokenCard({ token, index, onImageError }) {
 
 
         <span className="tt-token-rank">#{index + 1}</span>
-
       </div>
-
-
-
-      {/* MAIN MARKET CAP */}
-
-      <div className="tt-token-price">
-
-       {market.marketCap != null
-
-  ? `${formatMoney(market.marketCap)} MC`
-
-  : "Market cap unavailable"}
-
+      <div className="tt-token-price tt-token-valuation">
+        {market.marketCapOrFdv ? <>{formatMoney(market.marketCapOrFdv)}<small>{market.valuationType === "FDV" ? "FDV" : "MC"}</small></> : <span className="tt-token-na">MC unavailable</span>}
       </div>
-
-
-
-      {/* TOKEN STATISTICS */}
-
       <div className="tt-token-stats">
-
-        <div>
-
-          <span>Token price</span>
-
-          <strong>{formatPrice(market.priceUsd)}</strong>
-
-        </div>
-
-
-
-        <div>
-
-          <span>24h volume</span>
-
-          <strong>{formatMoney(market.volume24h)}</strong>
-
-        </div>
-
-
-
-        <div>
-
-          <span>Liquidity</span>
-
-          <strong>{formatMoney(market.liquidity)}</strong>
-
-        </div>
-
-
-
-        <div>
-
-          <span>24h change</span>
-
-          <strong
-
-            className={
-
-              priceChange === null
-
-                ? ""
-
-                : Number(market.priceChange24h) >= 0
-
-                  ? "positive"
-
-                  : "negative"
-
-            }
-
-          >
-
-            {priceChange || "—"}
-
-          </strong>
-
-        </div>
-
+        <div><span>Price</span><strong>{formatPrice(market.priceUsd)}</strong></div>
+        <div><span>24h volume</span><strong>{formatMoney(market.volume24h)}</strong></div>
+        <div><span>{token.source === "coingecko" ? "Rank" : "Liquidity"}</span><strong>{token.source === "coingecko" ? (token.marketCapRank ? `#${token.marketCapRank}` : "—") : formatMoney(market.liquidity)}</strong></div>
+        <div><span>24h change</span><strong className={priceChange === null ? "" : Number(market.priceChange24h) >= 0 ? "positive" : "negative"}>{priceChange || "—"}</strong></div>
       </div>
-
-
-
       <div className="tt-token-card-footer">
-
-        <span className="tt-token-protocol">
-
-          {token.protocol || "Solana"}
-
-        </span>
-
-
-
+        <span className="tt-token-protocol">{token.protocol || "Solana"}{age ? ` · ${age} old` : ""}</span>
         {market.pairUrl ? (
-
-          <a
-
-            href={market.pairUrl}
-
-            target="_blank"
-
-            rel="noopener noreferrer"
-
-            className="tt-token-view"
-
-          >
-
-            View token ↗
-
+          <a href={market.pairUrl} target="_blank" rel="noopener noreferrer" className="tt-token-view" onClick={(event) => event.stopPropagation()}>
+            {token.source === "coingecko" ? "CoinGecko ↗" : "DEX Screener ↗"}
           </a>
-
-        ) : (
-
-          <span className="tt-token-unavailable">
-
-            Market unavailable
-
-          </span>
-
-        )}
-
+        ) : null}
       </div>
-
-    <NotAdvice />
     </article>
-
   );
-
 }
-
-
-
+function TokenSkeleton() {
+  return <article className="tt-token-card tt-token-skeleton" aria-hidden="true"><span /><span /><span /></article>;
+}
 function isMissingCollectionError(error) {
   const code = String(error?.code || error?.message || "").toLowerCase();
   return code.includes("permission-denied") || code.includes("not-found");
@@ -769,6 +603,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [searchResults, setSearchResults] = useState([]);
 
   const [searchLoading, setSearchLoading] = useState(false);
+  const [openCoin, setOpenCoin] = useState(null); // out32: coin detail sheet
 
   const [tokenConnected, setTokenConnected] = useState(false);
 
@@ -1565,84 +1400,24 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
 
-  // Search the entire stored token catalogue.
-
+  // out32: fast coin search. 250ms debounce, stale requests aborted, results stream in as each source answers
+  // (DexScreener first), contract addresses looked up directly, everything cached in coinData.js.
   useEffect(() => {
-
     const term = search.trim();
-
-
-
-    if (!term || activePage !== "explore" || exploreTab !== "coins") {
-
+    if (term.length < 2 || activePage !== "explore" || exploreTab !== "coins") {
       setSearchResults([]);
-
       setSearchLoading(false);
-
       return;
-
     }
-
-
-
-    let cancelled = false;
-
-
-
-    const timer = setTimeout(async () => {
-
-      setSearchLoading(true);
-
-
-
-      try {
-
-        const matches = await tokenService.searchTokens(term);
-
-        const enriched = await enrichTokens(matches);
-
-
-
-        if (!cancelled) {
-
-          setSearchResults(enriched);
-
-        }
-
-      } catch (error) {
-
-        console.error("Token search failed:", error);
-
-
-
-        if (!cancelled) {
-
-          setSearchResults([]);
-
-        }
-
-      } finally {
-
-        if (!cancelled) {
-
-          setSearchLoading(false);
-
-        }
-
-      }
-
-    }, 300);
-
-
-
-    return () => {
-
-      cancelled = true;
-
-      clearTimeout(timer);
-
-    };
-
+    const controller = new AbortController();
+    setSearchLoading(true);
+    const timer = setTimeout(() => {
+      searchCoins(term, { signal: controller.signal, onUpdate: (rows) => { if (!controller.signal.aborted) { setSearchResults(rows); setSearchLoading(false); } } })
+        .then((rows) => { if (!controller.signal.aborted) setSearchResults(rows); })
+        .catch((error) => { if (!controller.signal.aborted && error?.name !== "AbortError") { console.error("Coin search failed:", error); setSearchResults([]); } })
+        .finally(() => { if (!controller.signal.aborted) setSearchLoading(false); });
+    }, 250);
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [search, activePage, exploreTab]);
 
   // Load each Explore collection at most once every five minutes.
@@ -2120,7 +1895,9 @@ useEffect(() => {
 
   const filteredTrendingTokens = useMemo(() => {
 
-    const source = search.trim() && activePage === "explore" && exploreTab === "coins" ? searchResults : trendingTokens;
+    // out32: search results keep their relevance order (exact ticker, real volume, market cap).
+    if (search.trim() && activePage === "explore" && exploreTab === "coins") return searchResults;
+    const source = trendingTokens;
 
 
 
@@ -2547,13 +2324,22 @@ useEffect(() => {
                     <div><span className={`tt-live-indicator ${tokenConnected ? "" : "tt-live-offline"}`} />{tokenConnected ? "LIVE SOLANA DATA" : "CONNECTING TO SOLANA DATA"}</div>
                     <span>{search.trim() ? `${searchResults.length} coin results` : `${trendingTokens.length} trending coins`}</span>
                   </div>
-                  <NotAdvice variant="banner" onOpenRisk={() => openLegal("risk")} />
-                  {searchLoading ? <div className="tt-search-status">Searching the full token catalogue...</div> : filteredTrendingTokens.length ? (
-                    <div className="tt-token-grid">
-                      {filteredTrendingTokens.map((token, index) => <TokenCard key={token.mint} token={token} index={index} onImageError={handleTokenImageError} />)}
+                  {filteredTrendingTokens.length ? (
+                    <div className="tt-token-grid" aria-busy={searchLoading || undefined}>
+                      {filteredTrendingTokens.map((token, index) => <TokenCard key={`${token.chainId || token.source}:${token.mint}`} token={token} index={index} onImageError={handleTokenImageError} onOpen={setOpenCoin} />)}
+                    </div>
+                  ) : searchLoading || (!search.trim() && !trendingTokens.length) ? (
+                    <div className="tt-token-grid" aria-busy="true" aria-label="Loading coins">
+                      {Array.from({ length: 6 }, (_, i) => <TokenSkeleton key={i} />)}
                     </div>
                   ) : (
-                    <EmptyState icon="⌕" title={search.trim() ? "No matching coins found." : "No trending coins available yet."} description={search.trim() ? "Try another name, ticker or contract address." : "Trending Solana tokens will appear here when market data is available."} />
+                    <EmptyState icon="⌕" title={search.trim() ? "No matching coins found." : "No trending coins available yet."} description={search.trim() ? (search.trim().length < 2 ? "Type at least 2 characters." : "Try another name, ticker or paste a contract address.") : "Trending Solana tokens will appear here when market data is available."} />
+                  )}
+                  <div className="tt-coins-footer"><NotAdvice variant="rail" onOpenRisk={() => openLegal("risk")} /></div>
+                  {openCoin && (
+                    <Suspense fallback={null}>
+                      <CoinDetail coin={openCoin} onClose={() => setOpenCoin(null)} />
+                    </Suspense>
                   )}
                 </>
               ) : (

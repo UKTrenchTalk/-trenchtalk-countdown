@@ -1,0 +1,58 @@
+/* out32: coin detail sheet + native chart + coin page bits. Uses the app theme variables. */
+.tt-coin-layer { position: fixed; inset: 0; z-index: 8000; background: rgba(8, 20, 12, .45); display: flex; align-items: center; justify-content: center; padding: 24px; animation: tt-coin-fade .15s ease-out; }
+@keyframes tt-coin-fade { from { opacity: 0; } to { opacity: 1; } }
+.tt-coin-sheet { width: min(860px, 100%); max-height: min(92vh, 980px); display: flex; flex-direction: column; background: var(--tt-surface); color: var(--tt-text); border: 1px solid var(--tt-border); border-radius: 24px; box-shadow: 0 24px 70px rgba(0, 0, 0, .3); overflow: hidden; }
+.tt-coin-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--tt-border); }
+.tt-coin-icon-btn { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--tt-surface-2); color: var(--tt-text); cursor: pointer; }
+.tt-coin-id { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.tt-coin-id h2 { margin: 0; font-family: var(--tt-display); font-size: 19px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-coin-id span { color: var(--tt-text-muted); font-size: 12.5px; font-weight: 600; }
+.tt-coin-id > div { min-width: 0; }
+.tt-coin-logo { flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--tt-surface-2); }
+.tt-coin-logo.is-fallback { display: grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--tt-text-muted); }
+.tt-coin-copy { flex: none; border: 1px solid var(--tt-border); background: var(--tt-surface-2); color: var(--tt-text); border-radius: 999px; padding: 7px 12px; font: 700 12px/1 ui-monospace, SFMono-Regular, Consolas, monospace; cursor: pointer; }
+.tt-coin-body { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.tt-coin-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 8px; }
+.tt-coin-price strong { font-family: var(--tt-display); font-size: 30px; letter-spacing: -.5px; margin-right: 6px; }
+.tt-coin-price span { font-weight: 800; font-size: 14px; }
+.tt-coin-price small { color: var(--tt-text-muted); font-size: 12px; margin-right: 8px; }
+.is-up { color: var(--tt-success); }
+.is-down { color: var(--tt-danger); }
+.tt-coin-chart { border: 1px solid var(--tt-border); border-radius: 18px; background: var(--tt-surface); overflow: hidden; }
+.tt-coin-chart-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px; border-bottom: 1px solid var(--tt-border); }
+.tt-coin-chart-tools { display: flex; gap: 8px; }
+.tt-coin-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--tt-surface-2); }
+.tt-coin-seg button { border: 0; background: transparent; color: var(--tt-text-muted); font: inherit; font-size: 12.5px; font-weight: 800; padding: 6px 11px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; }
+.tt-coin-seg button.is-on { background: var(--tt-surface); color: var(--tt-text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.tt-coin-chart-canvas { position: relative; height: clamp(260px, 42vh, 420px); }
+.tt-coin-chart-msg { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--tt-text-muted); font-size: 13px; font-weight: 600; text-align: center; padding: 20px; pointer-events: none; }
+.tt-coin-spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--tt-border); border-top-color: var(--tt-text-muted); animation: tt-coin-spin .8s linear infinite; }
+@keyframes tt-coin-spin { to { transform: rotate(360deg); } }
+.tt-coin-stats { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.tt-coin-stats div { background: var(--tt-surface-2); border-radius: 14px; padding: 10px 12px; }
+.tt-coin-stats dt { color: var(--tt-text-muted); font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.tt-coin-stats dd { margin: 4px 0 0; font-size: 16px; font-weight: 800; }
+.tt-coin-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.tt-coin-links a { padding: 8px 12px; border-radius: 999px; background: var(--tt-surface-2); color: var(--tt-text); text-decoration: none; font-size: 13px; font-weight: 700; }
+.tt-coin-source { margin: 0; color: var(--tt-text-muted); font-size: 12px; }
+@media (max-width: 750px) {
+  .tt-coin-layer { padding: 0; align-items: stretch; }
+  .tt-coin-sheet { width: 100%; max-height: none; height: 100%; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .tt-coin-price strong { font-size: 26px; }
+  .tt-coin-chart-canvas { height: clamp(240px, 46vh, 380px); }
+  .tt-coin-stats { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Coins page: clickable cards, skeletons, single disclaimer */
+.tt-token-card.is-clickable { cursor: pointer; }
+.tt-token-card.is-clickable:focus-visible { outline: 2px solid var(--tt-primary); outline-offset: 2px; }
+.tt-token-valuation small { margin-left: 6px; font-size: 11px; font-weight: 800; letter-spacing: .05em; color: var(--tt-text-muted); vertical-align: middle; }
+.tt-token-skeleton { pointer-events: none; }
+.tt-token-skeleton span { display: block; height: 14px; border-radius: 8px; background: linear-gradient(90deg, var(--tt-surface-2), var(--tt-border), var(--tt-surface-2)); background-size: 200% 100%; animation: tt-coin-shimmer 1.2s ease-in-out infinite; }
+.tt-token-skeleton span:nth-child(1) { width: 55%; height: 40px; border-radius: 50%; width: 40px; }
+.tt-token-skeleton span:nth-child(2) { width: 60%; margin-top: 14px; height: 24px; }
+.tt-token-skeleton span:nth-child(3) { width: 100%; margin-top: 14px; height: 54px; }
+@keyframes tt-coin-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.tt-coins-footer { margin-top: 18px; }
+.tt-search-status.is-inline { margin: 0 0 10px; }
+.tt-token-na { color: var(--tt-text-muted); font-size: .7em; }
