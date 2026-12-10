@@ -218,3 +218,32 @@
 @media (prefers-reduced-motion: reduce) {
   .tt-dashboard .tt-sidecard.tt-mini { transition: none; }
 }
+
+/* =====================================================================
+   out30 desktop sidebar (>=751px only): both the expanded sidebar and the
+   compact icon rail float vertically centred on the left edge, like the
+   mobile community rail pill. The compact rail gets pill-shaped ends.
+   Short windows: the sidebar stops at the window edges and the nav list
+   scrolls inside it, so the profile card and Create always stay visible.
+   ===================================================================== */
+@media (min-width: 751px) {
+  .tt-dashboard .tt-sidebar {
+    align-self: center;
+    height: auto;
+    max-height: 100%;
+  }
+  .tt-dashboard .tt-navigation {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .tt-dashboard .tt-navigation::-webkit-scrollbar { display: none; }
+
+  /* Compact icon rail: the collapsed state, and the automatic tablet rail (751-1100px). */
+  .tt-dashboard.tt-sidebar-collapsed .tt-sidebar { border-radius: 999px; padding: 14px 10px 12px; }
+  @media (max-width: 1100px) {
+    .tt-dashboard .tt-sidebar { border-radius: 999px; padding: 14px 10px 12px; }
+  }
+}

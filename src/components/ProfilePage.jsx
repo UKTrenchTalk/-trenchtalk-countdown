@@ -20,7 +20,7 @@ function ProfileCard({ uid, profile, displayName, username, relationshipStats = 
     "--profile-name": profile?.nameColor || "#263827",
     "--profile-avatar-border": profile?.avatarBorderColor || "#e4eadc"
   };
-  const links = [["Website", profile?.website], ["X", profile?.twitter], ["Telegram", profile?.telegram]].map(([label, url]) => [label, safeUrl(url)]).filter(([, url]) => url);
+  const links = [["X", profile?.twitter]] // out30: website + Telegram removed (can't be verified); stored data untouched.map(([label, url]) => [label, safeUrl(url)]).filter(([, url]) => url);
   const bannerUrl = safeUrl(profile?.bannerUrl);
   return (
     <div className={`tt-public-profile-card theme-${profile?.profileTheme || "minimal"} layout-${profile?.profileLayout || "standard"} decoration-${profile?.decoration || "none"}`} style={customStyle}>
@@ -37,7 +37,6 @@ function ProfileCard({ uid, profile, displayName, username, relationshipStats = 
           <p>{profile?.bio || "No bio added yet."}</p>
           {links.length > 0 && <div className="tt-profile-links">{links.map(([label, url]) => <a key={label} href={url} {...EXTERNAL_LINK}>{label} ↗</a>)}</div>}
         </div>
-        {profile?.badgeText && <span className="tt-public-profile-badge">{profile.badgeText}</span>}
         <div className="tt-profile-stats">{stats.map(stat => <div className="tt-profile-stat" key={stat.label}><strong>{stat.value}</strong><span>{stat.label}</span></div>)}</div>
       </div>
     </div>

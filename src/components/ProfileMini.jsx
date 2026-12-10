@@ -59,7 +59,6 @@ export function PersonCard({ person, onOpen }) {
           <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2><VerifiedBadge kind={person.verified} size={16} /></span>
           <span className="tt-mini-handle">{handle ? `@${handle}` : "TrenchTalk member"}</span>
         </div>
-        {person.badgeText && <TopBadge text={person.badgeText} />}
         {person.bio && <p className="tt-mini-bio">{person.bio}</p>}
       </div>
     </article>
@@ -113,7 +112,6 @@ export function RailProfile({ uid, profile, name, username, active, onOpen, onSe
             <span className="tt-sidecard-nameline">
               <h2 className="tt-mini-name">{name}</h2>
               {uid && <LiveVerifiedBadge uid={uid} size={15} />}
-              {profile?.badgeText && <SideBadgeChip text={profile.badgeText} />}
             </span>
             <small className="tt-sidecard-handle">@{username}</small>
           </span>
@@ -148,7 +146,6 @@ export function DrawerProfile({ uid, profile, name, username, stats, onOpen, onC
             <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2>{uid && <LiveVerifiedBadge uid={uid} size={16} />}</span>
             <span className="tt-mini-sub">
               <span className="tt-mini-handle">@{username}</span>
-              {profile?.badgeText && <TopBadge text={profile.badgeText} />}
             </span>
           </div>
         </div>

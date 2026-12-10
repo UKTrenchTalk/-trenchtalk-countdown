@@ -135,7 +135,7 @@ export const UserName = memo(function UserName({ uid, fallback, handle = false, 
       className={`tt-uname ${fx !== "none" ? `name-fx-${fx}` : ""} ${p.nameColor ? "has-colour" : ""} ${className}`} style={style ? { ...profileVars(p), ...style } : profileVars(p)}>
       <span className="tt-un" title={nameOverride ? profileName(p) : undefined}>{nameOverride || profileName(p)}</span>
       {p.verified && <VerifiedBadge kind={p.verified} size={15} />}
-      {badge && p.badgeText && <span className="tt-ubadge" title={p.badgeText}>{p.badgeText}</span>}
+      {/* out30: user-set profile labels (badgeText) removed; only admin-granted verified checks show. */}
       {handle && p.username && <span className="tt-uhandle">@{p.username}</span>}
     </Clickable>
   );

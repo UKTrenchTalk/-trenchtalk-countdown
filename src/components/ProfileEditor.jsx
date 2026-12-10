@@ -153,7 +153,7 @@ export default function ProfileEditor({
       return;
     }
 
-    const badLink = [["website", "Website"], ["twitter", "X / Twitter"], ["telegram", "Telegram"]]
+    const badLink = [["twitter", "X / Twitter"]]
       .find(([key]) => String(form[key] || "").trim() && !safeUrl(form[key]));
     if (badLink) {
       setMessage(`${badLink[1]} must be a normal web link starting with https://`);
@@ -413,11 +413,6 @@ export default function ProfileEditor({
                 <p>{form.bio || "Your bio will appear here."}</p>
               </div>
 
-              {form.badgeText && (
-                <span className="ttpe-preview-badge">
-                  {form.badgeText}
-                </span>
-              )}
 
             </div>
           </div>
@@ -780,28 +775,14 @@ export default function ProfileEditor({
             <div className="ttpe-section-heading has-icon">
               <span className="ttpe-section-icon"><Icon name="pen" size={18} /></span>
               <div>
-                <h2>Label & links</h2>
-                <p>A badge on your card and where people can find you.</p>
+                <h2>Links</h2>
+                <p>Where people can find you.</p>
               </div>
             </div>
 
-            <div className="ttpe-field">
-              <label>PROFILE LABEL</label>
-
-              <input
-                value={form.badgeText}
-                onChange={e =>
-                  updateField("badgeText", e.target.value)
-                }
-                maxLength={28}
-                placeholder="e.g. Founder, Trader, Builder"
-              />
-            </div>
-
+            {/* out30: profile label, website and Telegram removed; only X / Twitter stays. */}
             {[
-              ["website", "WEBSITE", "https://example.com"],
-              ["twitter", "X / TWITTER URL", "https://x.com/username"],
-              ["telegram", "TELEGRAM URL", "https://t.me/username"]
+              ["twitter", "X / TWITTER URL", "https://x.com/username"]
             ].map(([field, label, placeholder]) => (
               <div className="ttpe-field" key={field}>
                 <label>{label}</label>
