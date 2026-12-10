@@ -46,3 +46,19 @@ button.tt-uname.is-clickable { background: none !important; border: 0 !important
 .tt-mini-nameline { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
 .tt-mini-nameline .tt-mini-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tt-profile-verified { margin-left: 8px; vertical-align: -1px; }
+
+/* out31: badge tooltip (hover on desktop, tap on mobile) + profile header with @username under the name */
+.tt-verified[role="button"] { cursor: pointer; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+.tt-verified[role="button"]:focus-visible { outline: 2px solid var(--tt-verified-fill); outline-offset: 2px; }
+.tt-verified-tip { position: fixed; z-index: 10000; transform: translate(-50%, -100%); display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 7px 10px; border-radius: 10px; background: #0f1a14; color: #fff; font: 600 12.5px/1.3 var(--tt-body, system-ui, sans-serif); letter-spacing: 0; text-transform: none; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); border: 1px solid rgba(255, 255, 255, .1); pointer-events: none; animation: tt-verified-tip-in .12s ease-out; }
+.tt-verified-tip.is-below { transform: translate(-50%, 0); }
+.tt-verified-tip svg { flex: none; }
+.tt-verified-tip .tt-verified-seal { fill: var(--tt-verified-fill); }
+.tt-verified-tip .tt-verified-tick { stroke: #fff; }
+.tt-verified-tip.is-team { --tt-verified-fill: #17b26a; }
+.tt-verified-tip.is-blue { --tt-verified-fill: #1d9bf0; }
+@keyframes tt-verified-tip-in { from { opacity: 0; } to { opacity: 1; } }
+.tt-public-profile-identity > .tt-profile-namestack { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.tt-public-profile-identity > .tt-profile-namestack h2 { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0; }
+.tt-public-profile-identity > .tt-profile-namestack .tt-profile-handle { color: var(--tt-text-muted); font-size: 15px; font-weight: 600; }
+.tt-public-profile-identity .tt-profile-verified { margin-left: 10px; }

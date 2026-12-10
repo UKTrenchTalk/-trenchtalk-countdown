@@ -3,24 +3,85 @@
 // One shared Firestore listener per uid (ref-counted, kept warm for a minute after
 // the last user unmounts), so a list of 50 rows costs at most 50 tiny listeners
 // that are reused everywhere. Denormalised fields are only a fallback while loading.
-import { memo, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { DecoratedAvatar, nameStyleId } from "../components/profileCosmetics.jsx";
 import "./liveProfiles.css";
 
-// out29: admin-granted badges. "team" = green TrenchTalk Verified, "blue" = Verified.
-const VERIFIED_LABELS = { team: "TrenchTalk Verified", blue: "Verified" };
+// out29: admin-granted badges. "team" = green TrenchTalk team, "blue" = Verified.
+// out31: the badge explains itself on hover (mouse) and on click/tap (small popover, for mobile).
+export const VERIFIED_LABELS = { team: "A member of the TrenchTalk team", blue: "Verified account" };
 /** Small check badge next to a name. Pass `kind` directly, or `uid` to read it live. */
 export function VerifiedBadge({ kind, size = 15, className = "" }) {
   const label = VERIFIED_LABELS[kind];
+  const ref = useRef(null);
+  const [open, setOpen] = useState(null); // null | "hover" | "tap"
+  const [pos, setPos] = useState(null);
+  const place = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const half = 120;
+    const x = Math.min(Math.max(r.left + r.width / 2, half + 8), window.innerWidth - half - 8);
+    const below = r.top < 56;
+    setPos({ x, y: below ? r.bottom + 8 : r.top - 8, below });
+  }, []);
+  useEffect(() => {
+    if (!open) return undefined;
+    place();
+    if (open !== "tap") return undefined;
+    const close = (event) => { if (!ref.current?.contains(event.target)) setOpen(null); };
+    const onKey = (event) => { if (event.key === "Escape") setOpen(null); };
+    const onScroll = () => setOpen(null);
+    const timer = window.setTimeout(() => setOpen(null), 4000);
+    document.addEventListener("pointerdown", close, true);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("pointerdown", close, true);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [open, place]);
   if (!label) return null;
+  const toggle = (event) => {
+    // Badges often sit inside clickable rows (posts, chats): don't open the row too.
+    event.preventDefault();
+    event.stopPropagation();
+    setOpen(current => (current === "tap" ? null : "tap"));
+  };
   return (
-    <span className={`tt-verified is-${kind} ${className}`} title={label} aria-label={label} role="img" style={{ width: size, height: size }}>
+    <span
+      ref={ref}
+      className={`tt-verified is-${kind} ${open ? "is-open" : ""} ${className}`}
+      aria-label={label}
+      role="button"
+      tabIndex={0}
+      aria-expanded={open === "tap"}
+      style={{ width: size, height: size }}
+      onClick={toggle}
+      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") toggle(event); }}
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") setOpen(current => current || "hover"); }}
+      onPointerLeave={(event) => { if (event.pointerType === "mouse") setOpen(current => (current === "hover" ? null : current)); }}
+      onFocus={() => setOpen(current => current || "hover")}
+      onBlur={() => setOpen(current => (current === "hover" ? null : current))}
+    >
       <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
         <path className="tt-verified-seal" d="M12 1.6 14.6 3.5l3.2-.2 1 3.1 2.7 1.8-1 3.1 1 3.1-2.7 1.8-1 3.1-3.2-.2L12 22.4l-2.6-1.9-3.2.2-1-3.1-2.7-1.8 1-3.1-1-3.1 2.7-1.8 1-3.1 3.2.2z" />
         <path className="tt-verified-tick" d="m7.8 12.2 2.9 2.9 5.6-6" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
+      {open && pos && typeof document !== "undefined" && createPortal(
+        <span className={`tt-verified-tip is-${kind} ${pos.below ? "is-below" : ""}`} role="tooltip" style={{ left: pos.x, top: pos.y }}>
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path className="tt-verified-seal" d="M12 1.6 14.6 3.5l3.2-.2 1 3.1 2.7 1.8-1 3.1 1 3.1-2.7 1.8-1 3.1-3.2-.2L12 22.4l-2.6-1.9-3.2.2-1-3.1-2.7-1.8 1-3.1-1-3.1 2.7-1.8 1-3.1 3.2.2z" /><path className="tt-verified-tick" d="m7.8 12.2 2.9 2.9 5.6-6" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          {label}
+        </span>,
+        document.body,
+      )}
     </span>
   );
 }

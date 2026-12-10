@@ -33,7 +33,7 @@ function ProfileCard({ uid, profile, displayName, username, relationshipStats = 
           </div>
         </DecoratedAvatar>
         <div className={`tt-public-profile-identity font-${profile?.fontFamily || "space"} name-${profile?.nameSize || "large"} name-fx-${nameStyleId(profile?.nameStyle)}`}>
-          <div><h2>{displayName}{uid && <LiveVerifiedBadge uid={uid} size={22} className="tt-profile-verified" />}</h2><span>@{username}</span></div>
+          <div className="tt-profile-namestack"><h2>{displayName}{uid && <LiveVerifiedBadge uid={uid} size={22} className="tt-profile-verified" />}</h2><span className="tt-profile-handle">@{username}</span></div>
           <p>{profile?.bio || "No bio added yet."}</p>
           {links.length > 0 && <div className="tt-profile-links">{links.map(([label, url]) => <a key={label} href={url} {...EXTERNAL_LINK}>{label} ↗</a>)}</div>}
         </div>
