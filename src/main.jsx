@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
-import SplashHost from './components/Splash.jsx'
+import SplashHost, { dismissBootSplash } from './components/Splash.jsx'
 import HumanCheckHost from "./components/HumanCheck.jsx";
 import DownloadPage from "./pages/DownloadPage.jsx";
 import { initNativeBridge } from "./native/nativeBridge.js";
@@ -18,6 +18,7 @@ import { initMobileChrome } from "./mobile/mobileChrome.js";
 initNativeBridge();
 initMobileChrome();
 const isDownloadPage = /^\/download\/?$/i.test(window.location.pathname);
+if (isDownloadPage) dismissBootSplash(); // TC-44: the HTML boot splash is only for the app itself
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

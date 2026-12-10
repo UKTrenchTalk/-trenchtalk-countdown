@@ -1,0 +1,166 @@
+/* =====================================================================
+   TC-44 · Messages: bubbles, image viewer, photo tray, smooth phone layout.
+   Scoped under .ttdm-shell.tt44 so it sits on top of the older ttdm rules.
+   Everything animated is transform/opacity; no blur/backdrop-filter on the scroller.
+   ===================================================================== */
+.ttdm-shell.tt44 {
+  --dm-r: 18px; --dm-r-tight: 6px;
+  --dm-mine-bg: var(--tt-primary); --dm-mine-ink: var(--tt-primary-ink);
+  --dm-theirs-bg: color-mix(in srgb, var(--tt-surface-2) 55%, var(--tt-sunken)); --dm-theirs-ink: var(--tt-text);
+}
+.ttdm-shell.tt44 .ttdm-message-scroll { overflow-anchor: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 6px 0 10px; contain: content; }
+.ttdm-shell.tt44 .ttdm-content { display: flex; flex-direction: column; min-height: 100%; justify-content: flex-end; }
+.ttdm-shell.tt44 .ttdm-top-sentinel { height: 1px; flex: none; }
+.ttdm-shell.tt44 .ttdm-older { display: grid; place-items: center; min-height: 52px; padding: 8px; }
+.ttdm-shell.tt44 .ttdm-older button { min-height: 32px; padding: 0 14px; border: 1px solid var(--tt-border); border-radius: 999px; background: var(--tt-surface); color: var(--tt-text-muted); font-weight: 700; font-size: 12.5px; cursor: pointer; }
+.ttdm-shell.tt44 .ttdm-welcome { margin-bottom: 6px; }
+
+/* day separator: a centred pill */
+.ttdm-shell.tt44 .ttdm-day { display: flex; justify-content: center; margin: 14px 0 8px; position: relative; }
+.ttdm-shell.tt44 .ttdm-day span { padding: 4px 11px; border-radius: 999px; background: var(--tt-surface); box-shadow: inset 0 0 0 1px var(--tt-border); color: var(--tt-text-muted); font-size: 11.5px; font-weight: 800; letter-spacing: .2px; }
+
+/* rows */
+.ttdm-shell.tt44 .ttdm-row { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 1px 14px; margin: 0; }
+.ttdm-shell.tt44 .ttdm-row.is-start { margin-top: 8px; }
+.ttdm-shell.tt44 .ttdm-row.mine { justify-content: flex-end; }
+.ttdm-shell.tt44 .ttdm-row-avatar { width: 30px; flex: 0 0 30px; align-self: flex-end; margin-bottom: 1px; }
+.ttdm-shell.tt44 .ttdm-row-avatar .tt-uavatar { width: 30px !important; height: 30px !important; font-size: 12px !important; }
+/* cosmetics keep their look in the list, but don't animate 100 times over while you scroll */
+.ttdm-shell.tt44 .ttdm-row :is(.tt-deco-rainbow, [class*="tt-deco-"], .tt-un) { animation-play-state: paused !important; }
+.ttdm-shell.tt44 .ttdm-col { display: flex; flex-direction: column; min-width: 0; max-width: min(76%, 560px); }
+.ttdm-shell.tt44 .ttdm-row.mine .ttdm-col { align-items: flex-end; }
+.ttdm-shell.tt44 .ttdm-row.theirs .ttdm-col { align-items: flex-start; }
+
+/* bubbles: corners tighten where messages stack, like a native chat */
+.ttdm-shell.tt44 .ttdm-bubble { position: relative; max-width: 100%; padding: 7px 11px 6px; border-radius: var(--dm-r); background: var(--dm-theirs-bg); color: var(--dm-theirs-ink); overflow-wrap: anywhere; }
+.ttdm-shell.tt44 .ttdm-row.mine .ttdm-bubble { background: var(--dm-mine-bg); color: var(--dm-mine-ink); }
+.ttdm-shell.tt44 .ttdm-row.theirs:not(.is-start) .ttdm-bubble { border-top-left-radius: var(--dm-r-tight); }
+.ttdm-shell.tt44 .ttdm-row.theirs:not(.is-end) .ttdm-bubble { border-bottom-left-radius: var(--dm-r-tight); }
+.ttdm-shell.tt44 .ttdm-row.mine:not(.is-start) .ttdm-bubble { border-top-right-radius: var(--dm-r-tight); }
+.ttdm-shell.tt44 .ttdm-row.mine:not(.is-end) .ttdm-bubble { border-bottom-right-radius: var(--dm-r-tight); }
+.ttdm-shell.tt44 .ttdm-row.theirs.is-end .ttdm-bubble { border-bottom-left-radius: 5px; }
+.ttdm-shell.tt44 .ttdm-row.mine.is-end .ttdm-bubble { border-bottom-right-radius: 5px; }
+.ttdm-shell.tt44 .ttdm-text { margin: 0; font-size: 15px; line-height: 1.38; white-space: pre-wrap; }
+.ttdm-shell.tt44 .ttdm-bubble.is-deleted { background: transparent; box-shadow: inset 0 0 0 1px var(--tt-border); color: var(--tt-text-faint); }
+.ttdm-shell.tt44 .ttdm-deleted { display: inline; margin: 0; font-style: italic; font-size: 14px; color: inherit; }
+
+/* time + ticks: float into the last line of the bubble */
+.ttdm-shell.tt44 .ttdm-meta { float: right; display: inline-flex; align-items: center; gap: 3px; margin: 7px -3px -3px 10px; font-size: 10.5px; line-height: 1; font-weight: 600; opacity: .62; white-space: nowrap; font-variant-numeric: tabular-nums; position: relative; top: 2px; }
+.ttdm-shell.tt44 .ttdm-row.mine .ttdm-meta { opacity: .78; }
+.ttdm-shell.tt44 .ttdm-edited { font-style: italic; margin-right: 2px; }
+.ttdm-shell.tt44 .ttdm-tick { flex: none; }
+.ttdm-shell.tt44 .ttdm-tick.is-seen { color: var(--tt-accent); }
+.ttdm-shell.tt44 .ttdm-row.mine .ttdm-tick.is-seen { color: color-mix(in srgb, var(--tt-accent) 80%, var(--dm-mine-ink)); }
+:root[data-tt-theme="midnight"] .ttdm-shell.tt44 .ttdm-row.mine .ttdm-tick.is-seen { color: #1b5e20; }
+.ttdm-shell.tt44 .ttdm-read-state { margin: 3px 4px 0; font-size: 11px; color: var(--tt-text-faint); }
+.ttdm-shell.tt44 .ttdm-read-state.is-seen { color: var(--tt-text-muted); }
+
+/* replies inside the bubble */
+.ttdm-shell.tt44 .ttdm-reply-quote { margin: 0 0 5px; padding: 5px 8px; border-radius: 10px; border-left: 3px solid var(--tt-accent); background: color-mix(in srgb, currentColor 9%, transparent); color: inherit; font-size: 12.5px; max-width: 100%; }
+.ttdm-shell.tt44 .ttdm-reply-quote b { color: inherit; }
+.ttdm-shell.tt44 .ttdm-reply-quote span { opacity: .8; }
+
+/* images: the box is reserved before the image loads (no jumps) */
+.ttdm-shell.tt44 .ttdm-bubble.has-media { padding: 4px; }
+.ttdm-shell.tt44 .ttdm-bubble.is-media { padding: 0; background: transparent; }
+.ttdm-shell.tt44 .ttdm-bubble.is-media > .ttdm-meta { position: absolute; right: 8px; bottom: 8px; float: none; margin: 0; padding: 4px 7px; border-radius: 999px; background: rgb(0 0 0 / .5); color: #fff; opacity: 1; top: auto; }
+.ttdm-shell.tt44 .ttdm-bubble.has-media:not(.is-media) .ttdm-text { padding: 4px 7px 2px; }
+.ttdm-img { position: relative; display: block; max-width: 100%; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--tt-text) 8%, transparent); cursor: zoom-in; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.ttdm-img img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s ease; }
+.ttdm-img img.is-loaded { opacity: 1; }
+.ttdm-img:active { transform: scale(.985); }
+.ttdm-img.is-uploading { cursor: default; }
+.ttdm-img.is-uploading img { opacity: .72; }
+.ttdm-img-progress { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 4px; border-radius: 4px; background: rgb(0 0 0 / .35); overflow: hidden; }
+.ttdm-img-progress i { position: absolute; inset: 0; background: #fff; transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .18s linear; }
+.ttdm-shell.tt44 .ttdm-video { display: block; max-width: min(340px, 100%); max-height: 360px; border-radius: 14px; background: #000; }
+.ttdm-shell.tt44 .ttdm-file-card { background: color-mix(in srgb, currentColor 7%, transparent); border-color: color-mix(in srgb, currentColor 18%, transparent); color: inherit; }
+
+/* reactions hang under the bubble */
+.ttdm-shell.tt44 .ttdm-reactions { margin: -4px 6px 0; position: relative; z-index: 1; }
+.ttdm-shell.tt44 .ttdm-reactions button { min-height: 24px; padding: 0 7px; border-radius: 999px; background: var(--tt-surface); box-shadow: 0 1px 0 rgb(0 0 0 / .05); }
+
+/* new messages pop in (transform/opacity only) */
+.ttdm-shell.tt44 .ttdm-row.is-new .ttdm-bubble { animation: ttdm44-in .22s cubic-bezier(.2, .9, .3, 1.15) both; }
+.ttdm-shell.tt44 .ttdm-row.mine.is-new .ttdm-bubble { transform-origin: 100% 100%; }
+.ttdm-shell.tt44 .ttdm-row.theirs.is-new .ttdm-bubble { transform-origin: 0 100%; }
+@keyframes ttdm44-in { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.94); } }
+.ttdm-shell.tt44 .ttdm-row.is-pending .ttdm-bubble { opacity: .82; }
+.ttdm-shell.tt44 .ttdm-bubble { transition: opacity .2s ease; }
+
+/* desktop hover toolbar sits beside the bubble */
+.ttdm-shell.tt44 .ttdm-hover-actions { top: -14px; right: auto; left: auto; }
+.ttdm-shell.tt44 .ttdm-row.mine .ttdm-hover-actions { right: 18px; }
+.ttdm-shell.tt44 .ttdm-row.theirs .ttdm-hover-actions { left: 52px; }
+.ttdm-shell.tt44 .ttdm-row:hover .ttdm-hover-actions, .ttdm-shell.tt44 .ttdm-hover-actions:focus-within { opacity: 1; transform: none; pointer-events: auto; }
+@media (hover: none) { .ttdm-shell.tt44 .ttdm-hover-actions { display: none; } }
+.ttdm-shell.tt44 .ttdm-edit-box { min-width: min(320px, 70vw); }
+
+/* typing bubble */
+.ttdm-shell.tt44 .ttdm-typing-row { display: flex; align-items: center; gap: 8px; padding: 8px 14px 2px 52px; color: var(--tt-text-muted); font-size: 12px; animation: ttdm44-in .2s ease both; }
+.ttdm-shell.tt44 .ttdm-typing-bubble { display: inline-flex; padding: 10px 12px; border-radius: var(--dm-r); border-bottom-left-radius: 5px; background: var(--dm-theirs-bg); }
+.ttdm-shell.tt44 .ttdm-typing-row b { color: var(--tt-text); }
+.ttdm-shell.tt44 .ttdm-typing-dots i { animation-name: ttdm44-dot; }
+@keyframes ttdm44-dot { 0%, 80%, 100% { transform: translate3d(0, 0, 0); opacity: .45; } 40% { transform: translate3d(0, -3px, 0); opacity: 1; } }
+
+/* composer: photo button + paperclip */
+.ttdm-shell.tt44 .ttdm-file-btn { flex: 0 0 36px; width: 36px; height: 36px; display: grid; place-items: center; align-self: flex-end; margin-bottom: 3px; border: 0; border-radius: 12px; background: transparent; color: var(--tt-text-muted); cursor: pointer; }
+.ttdm-shell.tt44 .ttdm-file-btn:hover { background: var(--tt-hover); color: var(--tt-text); }
+.ttdm-shell.tt44 .ttdm-file-btn:disabled { opacity: .5; }
+
+/* photo tray: previews with remove before sending */
+.ttdm-shell.tt44 .ttdm-tray { display: flex; gap: 8px; padding: 4px 2px 8px; overflow-x: auto; scrollbar-width: none; }
+.ttdm-shell.tt44 .ttdm-tray::-webkit-scrollbar { display: none; }
+.ttdm-tray-item { position: relative; flex: 0 0 72px; width: 72px; height: 72px; border-radius: 14px; overflow: hidden; background: var(--tt-sunken); animation: ttdm44-in .18s ease both; }
+.ttdm-tray-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ttdm-tray-item button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / .62); color: #fff; cursor: pointer; }
+.ttdm-tray-add { flex: 0 0 72px; width: 72px; height: 72px; display: grid; place-items: center; border: 1.5px dashed var(--tt-border-strong, var(--tt-border)); border-radius: 14px; background: transparent; color: var(--tt-text-muted); cursor: pointer; }
+
+/* phones: the open chat follows the visual viewport (keyboard), safe areas respected */
+@media (max-width: 750px) {
+  .ttdm-shell.tt44 .ttdm-chat.mobile-open { top: var(--ttdm-vtop, 0px); height: var(--ttdm-vh, 100dvh); }
+  .ttdm-shell.tt44 .ttdm-row { padding: 1px 10px; }
+  .ttdm-shell.tt44 .ttdm-col { max-width: 80%; }
+  .ttdm-shell.tt44 .ttdm-typing-row { padding-left: 48px; }
+  .ttdm-shell.tt44 .ttdm-file-btn { flex-basis: 38px; width: 38px; height: 40px; margin-bottom: 2px; }
+  .ttdm-shell.tt44 .ttdm-composer-wrap { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  :root.tt-dm-chat-open .ttdm-shell.tt44 .ttdm-composer-wrap { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+}
+
+/* =====================================================================
+   Image viewer (portal on <body>)
+   ===================================================================== */
+:root.ttiv-open, :root.ttiv-open body { overflow: hidden; overscroll-behavior: none; }
+.ttiv { --ttiv-bg: 1; position: fixed; inset: 0; z-index: 9000; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.ttiv-backdrop { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .22s ease; }
+.ttiv.is-open .ttiv-backdrop { opacity: var(--ttiv-bg); }
+.ttiv.is-closing .ttiv-backdrop { opacity: 0; transition-duration: .2s; }
+.ttiv.is-closing .ttiv-stage { opacity: 0; transform: scale(.96); transition: opacity .2s ease, transform .2s ease; }
+.ttiv-stage { position: absolute; inset: 0; overflow: hidden; }
+.ttiv-track { position: absolute; inset: 0; display: flex; will-change: transform; }
+.ttiv-slide { position: relative; flex: 0 0 100%; width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; }
+.ttiv-zoom { position: relative; display: grid; place-items: center; width: 100%; height: 100%; will-change: transform; transform-origin: 50% 50%; }
+.ttiv-zoom img { grid-area: 1 / 1; max-width: 100vw; max-height: 100vh; max-height: 100dvh; width: auto; height: auto; object-fit: contain; -webkit-user-drag: none; pointer-events: auto; }
+.ttiv-zoom img.ttiv-thumb { filter: none; }
+.ttiv-zoom img.is-main { opacity: 0; transition: opacity .18s ease; }
+.ttiv-zoom img.is-main.is-loaded { opacity: 1; }
+.ttiv-zoom img.is-main.is-loaded ~ .ttiv-thumb, .ttiv-zoom:has(img.is-main.is-loaded) img.ttiv-thumb { visibility: hidden; }
+.ttiv-zoom img.ttiv-thumb { width: min(100vw, calc(100dvh * 4)); }
+.ttiv-bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: calc(8px + env(safe-area-inset-top)) 10px 18px; background: linear-gradient(rgb(0 0 0 / .55), transparent); transition: opacity .2s ease, transform .2s ease; }
+html.tt-tauri .ttiv-bar { padding-top: calc(8px + var(--tt-titlebar-h, 0px)); }
+.ttiv.is-bare .ttiv-bar, .ttiv.is-bare .ttiv-nav { opacity: 0; pointer-events: none; }
+.ttiv.is-bare .ttiv-bar { transform: translate3d(0, -8px, 0); }
+.ttiv-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.ttiv-title strong { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ttiv-title small { font-size: 12px; opacity: .75; }
+.ttiv-btn { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / .1); color: #fff; cursor: pointer; text-decoration: none; }
+.ttiv-btn:hover { background: rgb(255 255 255 / .2); }
+.ttiv-btn:disabled { opacity: .5; }
+.ttiv-nav { position: absolute; top: 50%; width: 46px; height: 46px; margin-top: -23px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / .12); color: #fff; cursor: pointer; transition: opacity .2s ease, background-color .15s ease; }
+.ttiv-nav:hover { background: rgb(255 255 255 / .22); }
+.ttiv-nav:disabled { opacity: 0; pointer-events: none; }
+.ttiv-nav.is-prev { left: 16px; }
+.ttiv-nav.is-next { right: 16px; }
+.ttiv-nav.is-next svg { transform: scaleX(-1); }
+@media (hover: none), (max-width: 750px) { .ttiv-nav { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ttiv *, .ttdm-shell.tt44 .ttdm-row.is-new .ttdm-bubble { transition-duration: .01s !important; animation-duration: .01s !important; } }

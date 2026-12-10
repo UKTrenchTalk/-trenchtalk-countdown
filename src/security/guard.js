@@ -81,6 +81,8 @@ export const limits = {
   post: createRateLimiter([{ max: 1, windowMs: 8_000 }, { max: 5, windowMs: 60_000 }, { max: 30, windowMs: 3_600_000 }]),
   message: createRateLimiter([{ max: 5, windowMs: 5_000 }, { max: 30, windowMs: 60_000 }]),
   attachment: createRateLimiter([{ max: 3, windowMs: 20_000 }, { max: 15, windowMs: 600_000 }]),
+  // TC-44: one hit per DM photo send (up to 6 photos each); the server still spaces every DM write (rules).
+  dmPhoto: createRateLimiter([{ max: 3, windowMs: 20_000 }, { max: 20, windowMs: 600_000 }]),
   friendRequest: createRateLimiter([{ max: 1, windowMs: 2_000 }, { max: 10, windowMs: 60_000 }, { max: 40, windowMs: 3_600_000 }]),
   follow: createRateLimiter([{ max: 1, windowMs: 800 }, { max: 25, windowMs: 60_000 }])
 };

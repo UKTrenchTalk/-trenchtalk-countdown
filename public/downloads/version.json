@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "updated": "2026-12-10T19:51:35Z",
+  "updated": "2026-12-10T21:15:07Z",
   "android": {
-    "version": "1.1.3",
-    "code": 6,
-    "file": "TrenchTalk-1.1.3.apk",
-    "url": "https://www.trenchtalk.live/downloads/TrenchTalk-1.1.3.apk",
-    "bytes": 1517635,
-    "sha256": "c80752db1f7763df9afdb258e818b33b0e56d5757ab55a1e60c27c43c5cf4f1c",
+    "version": "1.1.4",
+    "code": 7,
+    "file": "TrenchTalk-1.1.4.apk",
+    "url": "https://www.trenchtalk.live/downloads/TrenchTalk-1.1.4.apk",
+    "bytes": 1517687,
+    "sha256": "23dc3fdd3536245e42233a7b2e50da58244858ab141cb14b220e80ea9e6f58ff",
     "minOs": "Android 8.0 or newer",
-    "notes": "Adds one-tap wallet connect (Phantom, Solflare, Backpack) and returns you to the app."
+    "notes": "Photos open your phone's gallery (Photo Picker) when you add images to a chat, plus smoother messages and a faster start."
   },
   "windows": {
     "version": "1.1.1",

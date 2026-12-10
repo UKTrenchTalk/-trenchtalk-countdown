@@ -39,9 +39,9 @@
   ! Cache-Control
   Content-Type: application/json
   Cache-Control: no-store
-/downloads/TrenchTalk-1.1.3.apk
+/downloads/TrenchTalk-1.1.4.apk
   Content-Type: application/vnd.android.package-archive
-  Content-Disposition: attachment; filename="TrenchTalk-1.1.3.apk"
+  Content-Disposition: attachment; filename="TrenchTalk-1.1.4.apk"
 /downloads/TrenchTalk-Setup-1.1.1.exe
   Content-Type: application/vnd.microsoft.portable-executable
   Content-Disposition: attachment; filename="TrenchTalk-Setup-1.1.1.exe"

@@ -1,12 +1,12 @@
-// TrenchTalk splash (out13b): motion-graphics intro in the style of the X promo videos.
-// The speech-bubble mark draws itself, slides left while TRENCHTALK wipes open and blurs in
-// letter by letter, a light sweep crosses it, then it hands off to the app with a soft blur-fade.
-// CSS only (no video, no extra libraries). Same exports as out13 so App.jsx / main.jsx are unchanged.
+// TrenchTalk splash (out13b look, TC-44 engine).
+// The first splash of a page load is static HTML in index.html (#tt-boot), so it is on screen from the first
+// paint instead of after the whole app bundle has downloaded and React has rendered. Every animated property is
+// transform or opacity (compositor only), so it keeps moving smoothly while the app boots on the main thread.
+// Later plays (after a sign-in) render the same markup from React (SplashScreen), as a quicker cut.
 //
 // Anything can keep it on screen with holdSplash(key) / releaseSplash(key).
 // It always stays up for a short minimum so it never just flashes, then fades out.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { TTIcon } from "./TTLogo.jsx";
+import { useEffect, useRef, useState } from "react";
 import "./Splash.css";
 
 const holds = new Set(["boot"]);
@@ -16,54 +16,46 @@ export function holdSplash(key = "app") { if (!holds.has(key)) { holds.add(key);
 export function releaseSplash(key = "app") { if (holds.delete(key)) emit(); }
 // "show" while the splash is up (including its minimum time), "leaving" during the hand-off, otherwise "hidden".
 // The login page uses this to start its entrance animation when the splash lets go.
-let livePhase = "hidden";
+let livePhase = typeof document !== "undefined" && document.getElementById("tt-boot") ? "show" : "hidden";
 export const splashPhase = () => livePhase;
 
 const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
-// First open of a session plays the full intro; later plays (sign-in, reopen in the same tab) are a quicker cut.
-const SEEN_KEY = "tt-splash-seen";
-const seenBefore = () => { try { return sessionStorage.getItem(SEEN_KEY) === "1"; } catch { return false; } };
-const markSeen = () => { try { sessionStorage.setItem(SEEN_KEY, "1"); } catch { /* private mode */ } };
-const minVisible = (quick) => (reducedMotion() ? 650 : quick ? 1250 : 2500);
-const EXIT_MS = 520;
+// Boot: counted from navigation start (the HTML splash has been up since first paint). Re-shows: from when shown.
+const minVisible = (quick) => (reducedMotion() ? 400 : quick ? 900 : 1500);
+const EXIT_MS = 480;
 
-// Deterministic particle field (no Math.random so renders are stable).
-const PARTICLES = Array.from({ length: 18 }, (_, i) => {
-  const r = (n) => { const x = Math.sin((i + 1) * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
-  return { x: 6 + r(1) * 88, y: 12 + r(2) * 76, s: 1.5 + r(3) * 2.6, far: r(4) > 0.55, d: 5 + r(5) * 5, dl: r(6) * 2, dy: 24 + r(7) * 40, dx: (r(8) - 0.5) * 30 };
-});
+/** Removes the static boot splash straight away (pages that never mount SplashHost, e.g. /download). */
+export function dismissBootSplash() {
+  document.getElementById("tt-boot")?.remove();
+  document.documentElement.classList.remove("tt-splash-open");
+  livePhase = "hidden";
+}
 
-export function SplashScreen({ leaving = false, runId = 0, quick = false }) {
-  const rootRef = useRef(null);
-  const wordRef = useRef(null);
-  // The lockup starts with only the icon centred; --tt-shift is how far right it begins.
-  useLayoutEffect(() => {
-    const word = wordRef.current, root = rootRef.current;
-    if (!word || !root) return undefined;
-    const set = () => root.style.setProperty("--tt-shift", `${(word.offsetWidth + parseFloat(getComputedStyle(word).marginLeft || "0")) / 2}px`);
-    set();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(set) : null;
-    ro?.observe(word);
-    return () => ro?.disconnect();
-  }, [runId]);
-  const chars = useMemo(() => "TRENCHTALK".split(""), []);
+const PARTICLES = [[8, 22, 2.2, 6, .2, -40, 10], [18, 70, 1.8, 7.5, 1.1, -56, -8], [30, 38, 2.6, 5.5, .6, -30, 12], [44, 80, 1.6, 8, 1.7, -48, -6], [58, 26, 2.2, 6.5, .9, -36, 8], [70, 64, 2.8, 5.8, .3, -60, -12], [82, 44, 1.8, 7, 1.4, -44, 6], [90, 76, 2.4, 6.2, .7, -28, -10]];
+const CHARS = "TRENCHTALK".split("");
+
+export function SplashScreen({ leaving = false, quick = true }) {
   return (
-    <div ref={rootRef} className={`tt-splash ${quick ? "is-quick" : ""} ${leaving ? "is-leaving" : ""}`} role="status" aria-live="polite" aria-label="Loading TrenchTalk" key={runId}>
+    <div className={`tt-splash ${quick ? "is-quick" : ""} ${leaving ? "is-leaving" : ""}`} role="status" aria-live="polite" aria-label="Loading TrenchTalk">
       <div className="tt-splash-bg" aria-hidden="true" />
       <div className="tt-splash-orb" aria-hidden="true" />
       <div className="tt-splash-parts" aria-hidden="true">
-        {PARTICLES.map((p, i) => (
-          <i key={i} className={p.far ? "is-far" : ""} style={{ left: `${p.x}%`, top: `${p.y}%`, width: p.s, height: p.s, "--d": `${p.d}s`, "--dl": `${p.dl}s`, "--dy": `${-p.dy}px`, "--dx": `${p.dx}px` }} />
-        ))}
+        {PARTICLES.map(([x, y, s, d, dl, dy, dx], i) => <i key={i} style={{ left: `${x}%`, top: `${y}%`, width: s, height: s, "--d": `${d}s`, "--dl": `${dl}s`, "--dy": `${dy}px`, "--dx": `${dx}px` }} />)}
       </div>
       <div className="tt-splash-stage">
         <div className="tt-splash-ring" aria-hidden="true" />
         <div className="tt-splash-lock">
-          <div className="tt-splash-icon"><TTIcon size="100%" /></div>
-          <div className="tt-splash-word" ref={wordRef} aria-hidden="true">
-            {chars.map((c, i) => (
-              <span key={i} className={`tt-splash-ch ${i >= 6 ? "is-talk" : ""}`} style={{ "--i": i }}>{c}</span>
-            ))}
+          <div className="tt-splash-icon">
+            <svg className="tt-mark" viewBox="28 24 78 78" aria-hidden="true" focusable="false">
+              <g fill="none" stroke="#D4FB0C" strokeWidth="4.4" strokeLinejoin="round" strokeLinecap="butt">
+                <path d="M83 80.5 H43.5 Q36 80.5 36 73 V39.5 Q36 32 43.5 32 H91 Q98.5 32 98.5 39.5 V94.5 L81.5 68 H51" />
+                <path d="M51 44 H81.5" />
+                <path d="M51 56 H81.5" />
+              </g>
+            </svg>
+          </div>
+          <div className="tt-splash-word" aria-hidden="true">
+            {CHARS.map((c, i) => <span key={i} className={`tt-splash-ch ${i >= 6 ? "is-talk" : ""}`} style={{ "--i": i }}>{c}</span>)}
           </div>
         </div>
       </div>
@@ -75,31 +67,36 @@ export function SplashScreen({ leaving = false, runId = 0, quick = false }) {
 
 /** Mounted once next to <App /> in main.jsx. */
 export default function SplashHost() {
-  const [phase, setPhaseState] = useState(() => { livePhase = "show"; return "show"; }); // show | leaving | hidden
-  const setPhase = (next) => { livePhase = next; setPhaseState(next); };
-  const [runId, setRunId] = useState(0);
-  const [quick, setQuick] = useState(() => seenBefore());
-  const phaseRef = useRef("show");
-  const shownAt = useRef(performance.now());
+  const boot = useRef(typeof document !== "undefined" ? document.getElementById("tt-boot") : null);
+  // show | leaving | hidden. While the static boot splash is up React renders nothing ("boot").
+  const [phase, setPhaseState] = useState(() => { livePhase = "show"; return boot.current ? "boot" : "show"; });
+  const setPhase = (next) => { livePhase = next === "boot" ? "show" : next; setPhaseState(next); };
+  const phaseRef = useRef(boot.current ? "boot" : "show");
+  const shownAt = useRef(boot.current ? 0 : performance.now());
+  const quickRef = useRef(!boot.current);
   const timers = useRef([]);
-  const seenQuick = useRef(quick);
-  seenQuick.current = quick;
   useEffect(() => {
     const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; };
+    const finishBoot = () => { boot.current?.remove(); boot.current = null; };
     const onChange = (held) => {
       clear();
       if (held) {
-        if (phaseRef.current !== "show") { shownAt.current = performance.now(); setQuick(seenBefore()); setRunId(id => id + 1); }
+        if (phaseRef.current === "boot") return; // still up
+        if (phaseRef.current !== "show") { shownAt.current = performance.now(); quickRef.current = true; }
+        finishBoot();
         phaseRef.current = "show"; setPhase("show");
         return;
       }
-      const wait = Math.max(0, shownAt.current + minVisible(seenQuick.current) - performance.now());
+      if (phaseRef.current === "hidden") return;
+      const wait = Math.max(0, shownAt.current + minVisible(quickRef.current) - performance.now());
       timers.current.push(setTimeout(() => {
-        phaseRef.current = "leaving"; setPhase("leaving");
-        markSeen();
+        const wasBoot = phaseRef.current === "boot";
+        phaseRef.current = "leaving";
+        if (wasBoot && boot.current) { boot.current.classList.add("is-leaving"); setPhase("boot"); livePhase = "leaving"; }
+        else setPhase("leaving");
         // Lets the login page time its entrance to the hand-off.
         try { window.dispatchEvent(new Event("tt-splash-leave")); } catch { /* old browser */ }
-        timers.current.push(setTimeout(() => { phaseRef.current = "hidden"; setPhase("hidden"); }, EXIT_MS));
+        timers.current.push(setTimeout(() => { finishBoot(); phaseRef.current = "hidden"; setPhase("hidden"); }, EXIT_MS));
       }, wait));
     };
     listeners.add(onChange);
@@ -108,10 +105,8 @@ export default function SplashHost() {
   }, []);
   useEffect(() => {
     // Stop the page behind from scrolling while the splash is up.
-    if (phase === "hidden") { document.documentElement.classList.remove("tt-splash-open"); return undefined; }
-    document.documentElement.classList.add("tt-splash-open");
-    return undefined;
+    document.documentElement.classList.toggle("tt-splash-open", phase !== "hidden");
   }, [phase]);
-  if (phase === "hidden") return null;
-  return <SplashScreen leaving={phase === "leaving"} runId={runId} quick={quick} />;
+  if (phase === "hidden" || phase === "boot") return null;
+  return <SplashScreen leaving={phase === "leaving"} quick={quickRef.current} />;
 }

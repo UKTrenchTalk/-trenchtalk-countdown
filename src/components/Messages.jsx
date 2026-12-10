@@ -1,27 +1,41 @@
+// Direct messages (TC-44 rebuild of the chat view).
+// Performance: the newest PAGE messages are live (one listener per conversation, ordered newest-first, so long
+// chats show their latest messages), older history loads in pages as you scroll up with the scroll position kept.
+// Rows are memoised and keep their identity across snapshots, so a new message, the presence clock, typing or
+// the composer never re-render the whole history. Read receipts / unread clears only write when needed.
+// Looks: grouped bubbles with in-bubble times and sent/seen ticks, day separators, send animation, a full-screen
+// image viewer, and a photo-gallery picker with previews, removal and on-device compression before upload.
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, limit, onSnapshot, orderBy,
-  query, serverTimestamp, setDoc, updateDoc, where, increment, writeBatch
+  collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy,
+  query, serverTimestamp, setDoc, startAfter, updateDoc, increment, writeBatch
 } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { pushFor } from "../notifications/notifyServer.js"; // out16
 import Icon from "./Icon.jsx";
+import ImageViewer from "./ImageViewer.jsx";
+import { cloudinaryVariant, imageDims, prepareImage, withDims } from "./imageTools.js";
 import { UserAvatar, UserName, getCachedProfile, useLiveProfile, profileName } from "../profiles/liveProfiles.jsx";
 import { presenceLabel, isOnline } from "../presence25.js";
 import { cleanText, limits, retryMessage, safeUrl } from "../security/guard.js";
 import { addRateStamp, cooldownMessage } from "../security/rateStamp.js";
 import { guardHuman } from "../security/suspicion.js";
+import "../messages44.css";
 
 const MAX_MESSAGE_LENGTH = 2000;
 
 const CLOUDINARY_CLOUD_NAME = "uv53gojj";
 const CLOUDINARY_UPLOAD_PRESET = "trenchtalk_uploads";
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_PHOTOS = 6;
+const PAGE = 40;
+const DM_GAP_MS = 350; // firestore.rules: 300 ms between DM writes
 const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "🎉"];
 const QUICK_REACTIONS = ["👍", "😂", "🔥"];
 const LONG_PRESS_MS = 500;
 const PICKER_EMOJIS = ["😂", "🤣", "😭", "💀", "🔥", "🚀", "📈", "📉", "💎", "🙌", "👀", "🫡", "😎", "🤝", "❤️", "👍", "🎉", "🤡", "🐸", "🌙"];
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
+const FILE_ACCEPT = "video/*,.pdf,.doc,.docx,.txt,.csv,.zip,.ppt,.pptx,.xls,.xlsx,image/*";
 
 function toMillis(value) {
   if (!value) return 0;
@@ -89,13 +103,152 @@ function fileKind(file) {
   return "file";
 }
 
-// The message box owns its own text. Typing re-renders only this small
-// component, never the whole conversation (that was the keyboard lag). Typing
-// indicator writes are throttled by the parent through onTyping.
-const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, sending, uploading, hasReply, onSend, onTyping, onAttach, onEscape }, ref) {
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const msgTime = (m) => toMillis(m.createdAt) || 0;
+const byTime = (a, b) => (msgTime(a) - msgTime(b)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+// Cheap fingerprint of what a row shows, so unchanged messages keep the same object (and memoised row).
+const sig = (m) => `${msgTime(m)}|${m.text || ""}|${m.edited ? 1 : 0}|${m.deleted ? 1 : 0}|${m.attachment?.url || ""}|${m.reactions ? JSON.stringify(m.reactions) : ""}|${(m.readBy || []).join(",")}|${m.replyTo?.id || ""}`;
+const PHONE_QUERY = "(max-width: 750px)";
+function useIsPhone() {
+  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia?.(PHONE_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(PHONE_QUERY);
+    if (!mq) return undefined;
+    const on = () => setPhone(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  return phone;
+}
+function usePageVisible() {
+  const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
+  useEffect(() => {
+    const on = () => setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
+  return visible;
+}
+const dimCache = new Map(); // url -> natural ratio learnt on first load (old uploads without #tt=WxH)
+
+// Upload with progress (fetch can't report upload progress).
+function uploadToCloudinary(file, kind, onProgress) {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("upload_preset", CLOUDINARY_UPLOAD_PRESET); // the preset places uploads in the trenchtalk folder
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${kind === "image" ? "image" : "auto"}/upload`);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+    xhr.onload = () => {
+      let body = {};
+      try { body = JSON.parse(xhr.responseText || "{}"); } catch { /* not json */ }
+      if (xhr.status >= 200 && xhr.status < 300 && body.secure_url) resolve(body);
+      else reject(new Error(body.error?.message || "Cloudinary could not upload this file."));
+    };
+    xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
+    xhr.send(form);
+  });
+}
+
+// ---- one chat image: reserved box (no jumps), small Cloudinary variant, tap to open the viewer ----
+const ChatImage = memo(function ChatImage({ message, onOpen }) {
+  const url = message.attachment?.url || "";
+  const dims = imageDims(url) || message.localDims || null;
+  // Box mode is fixed at mount so a loaded image can never change the row's height (no scroll jumps):
+  // known size -> exact aspect box; unknown (older uploads) -> fixed height, only the width adapts.
+  const learntAtMount = useRef(dimCache.get(url) || 0);
+  const [ratio, setRatio] = useState(() => (dims ? dims.w / dims.h : learntAtMount.current || 0));
+  const phone = typeof window !== "undefined" && window.innerWidth <= 750;
+  const maxW = phone ? 260 : 340, maxH = phone ? 320 : 360, fixedH = 220;
+  let style;
+  if (dims || learntAtMount.current) {
+    const r = Math.min(2.4, Math.max(0.5, dims ? dims.w / dims.h : learntAtMount.current));
+    const w = Math.min(maxW, maxH * r, dims?.w || 4000);
+    style = { width: Math.round(w), maxWidth: "100%", aspectRatio: `${r}` };
+  } else {
+    const r = Math.min(2.4, Math.max(0.6, ratio || 1.2));
+    style = { width: Math.round(Math.min(maxW, fixedH * r)), maxWidth: "100%", height: fixedH };
+  }
+  const src = message.localUrl || cloudinaryVariant(url, 720);
+  return (
+    <button type="button" className={`ttdm-img ${message.optimistic ? "is-uploading" : ""}`} style={style} aria-label={`Open image ${message.attachment?.name || ""}`.trim()}
+      onClick={(e) => { if (!message.optimistic) onOpen(message.id, e.currentTarget.getBoundingClientRect()); }}>
+      <img src={src} alt={message.attachment?.name || "Image"} loading="lazy" decoding="async" draggable="false"
+        onLoad={(e) => { const im = e.currentTarget; if (!dims && im.naturalWidth && !message.localUrl) { const r = im.naturalWidth / im.naturalHeight; if (!dimCache.has(url)) dimCache.set(url, r); if (!learntAtMount.current) setRatio(r); } im.classList.add("is-loaded"); }}
+        onError={(e) => { const raw = url.split("#")[0]; if (raw && e.currentTarget.src !== raw && !message.localUrl) e.currentTarget.src = raw; }} />
+      {message.optimistic && <span className="ttdm-img-progress" style={{ "--p": message.progress || 0 }} aria-hidden="true"><i /></span>}
+    </button>
+  );
+});
+
+function Ticks({ state }) {
+  if (state === "sending") return <svg className="ttdm-tick is-sending" viewBox="0 0 16 16" width="13" height="13" aria-label="Sending"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M8 4.5V8l2.2 1.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
+  if (state === "seen") return <svg className="ttdm-tick is-seen" viewBox="0 0 20 16" width="17" height="13" aria-label="Seen"><path d="M1.5 8.5l3.5 3.5 7-8M8.5 12l7-8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  return <svg className="ttdm-tick" viewBox="0 0 16 16" width="13" height="13" aria-label="Sent"><path d="M2.5 8.5l3.5 3.5 7.5-8.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+function EditBox({ message, onSave, onCancel }) {
+  const [value, setValue] = useState(message.text || "");
+  return <div className="ttdm-edit-box">
+    <input autoFocus value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === "Enter") onSave(message, value); if (e.key === "Escape") { e.stopPropagation(); onCancel(); } }} aria-label="Edit message" />
+    <div><span>Enter to save · Esc to cancel</span><button type="button" onClick={onCancel}>Cancel</button><button type="button" className="is-primary" onClick={() => onSave(message, value)}>Save</button></div>
+  </div>;
+}
+
+// ---- one message row (memoised: only re-renders when its own message / flags change) ----
+const MessageRow = memo(function MessageRow({ message, mine, start, end, status, showStatusLabel, editing, quotedUid, peerUid, meUid, peer, me, actions }) {
+  const senderUid = message.senderUid || (mine ? meUid : peerUid);
+  const isImage = message.type === "image" && (safeUrl(message.attachment?.url) || message.localUrl) && !message.deleted;
+  const hasText = Boolean(message.text) && !message.deleted;
+  const reactions = message.reactions ? Object.entries(message.reactions).filter(([, ids]) => ids?.length) : [];
+  const fallback = mine ? me : { ...peer, displayName: message.senderName || peer.displayName, avatarUrl: message.senderAvatarUrl || peer.avatarUrl };
+  const meta = <span className="ttdm-meta" title={fullStamp(message.createdAt)}>
+    {message.edited && !message.deleted && <span className="ttdm-edited">edited</span>}
+    <time>{message.optimistic ? "" : stamp(message.createdAt)}</time>
+    {mine && !message.deleted && <Ticks state={status} />}
+  </span>;
+  const onlyMedia = isImage && !hasText && !message.replyTo;
+  return <article
+    className={`ttdm-row ${mine ? "mine" : "theirs"} ${start ? "is-start" : ""} ${end ? "is-end" : ""} ${message.optimistic ? "is-pending" : ""} ${message._fresh ? "is-new" : ""}`}
+    onContextMenu={event => actions.menu(event, message)}
+    onTouchStart={event => actions.press(event, message)}
+    onTouchMove={actions.cancelPress}
+    onTouchEnd={actions.cancelPress}
+    onTouchCancel={actions.cancelPress}
+    data-id={message.id}
+  >
+    {!mine && <div className="ttdm-row-avatar">{end && <UserAvatar uid={senderUid} fallback={fallback} size={30} className="ttdm-avatar-live small" onClick={actions.openProfile ? () => actions.openProfile(senderUid) : undefined} />}</div>}
+    <div className="ttdm-col">
+      <div className={`ttdm-bubble ${onlyMedia ? "is-media" : ""} ${message.deleted ? "is-deleted" : ""} ${isImage ? "has-media" : ""}`}>
+        {message.replyTo && <div className="ttdm-reply-quote"><Icon name="reply" size={12} /><b>{quotedUid ? <LiveName uid={quotedUid} fallback={{ displayName: message.replyTo.senderName }} /> : message.replyTo.senderName}</b><span>{message.replyTo.text}</span></div>}
+        {message.deleted ? <p className="ttdm-deleted">This message was deleted.</p> : editing ? <EditBox message={message} onSave={actions.saveEdit} onCancel={actions.cancelEdit} /> : <>
+          {isImage && <ChatImage message={message} onOpen={actions.openImage} />}
+          {!isImage && message.type === "video" && safeUrl(message.attachment?.url) && <video className="ttdm-video" src={message.attachment.url} controls preload="metadata" playsInline />}
+          {!isImage && message.type !== "video" && safeUrl(message.attachment?.url) && <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noopener noreferrer" download><span><Icon name="paperclip" size={18} /></span><div><b>{message.attachment.name}</b><small>{((message.attachment.size || 0) / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}
+          {hasText && <p className="ttdm-text">{message.text}{meta}</p>}
+        </>}
+        {(!hasText || message.deleted) && !editing && meta}
+      </div>
+      {reactions.length > 0 && <div className="ttdm-reactions">{reactions.map(([emoji, ids]) => <button type="button" key={emoji} className={ids.includes(meUid) ? "selected" : ""} onClick={() => actions.react(message, emoji)}>{emoji} <span>{ids.length}</span></button>)}</div>}
+      {showStatusLabel && <small className={`ttdm-read-state ${status === "seen" ? "is-seen" : ""}`}>{status === "seen" ? "Seen" : status === "sending" ? "Sending…" : "Sent"}</small>}
+    </div>
+    {!message.deleted && !message.optimistic && <div className="ttdm-hover-actions" role="toolbar" aria-label="Message actions">
+      {QUICK_REACTIONS.map(emoji => <button type="button" key={emoji} title={`React ${emoji}`} onClick={() => actions.react(message, emoji)}>{emoji}</button>)}
+      <button type="button" title="Reply" aria-label="Reply" onClick={() => actions.reply(message)}><Icon name="reply" size={16} /></button>
+      {mine && !isImage && <button type="button" title="Edit" aria-label="Edit" onClick={() => actions.edit(message)}><Icon name="pen" size={15} /></button>}
+      {mine && <button type="button" className="danger" title="Delete" aria-label="Delete" onClick={() => actions.remove(message)}><Icon name="trash" size={15} /></button>}
+      <button type="button" title="More" aria-label="More actions" onClick={event => actions.menu(event, message)}><Icon name="more" size={18} stroke={3} /></button>
+    </div>}
+  </article>;
+});
+
+// The message box owns its own text. Typing re-renders only this small component, never the conversation.
+const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, sending, uploading, hasReply, hasPhotos, onSend, onTyping, onPickPhotos, onAttach, onEscape }, ref) {
   const [text, setText] = useState("");
   const [emojiOpen, setEmojiOpen] = useState(false);
   const areaRef = useRef(null);
+  const photoRef = useRef(null);
   const fileRef = useRef(null);
   const heightRef = useRef(0);
 
@@ -119,7 +272,7 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
   const submit = (event) => {
     event?.preventDefault();
     const value = text.trim();
-    if (!value || sending) return;
+    if ((!value && !hasPhotos) || sending) return;
     setText("");
     onTyping("");
     onSend(value);
@@ -128,6 +281,10 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); return; }
     if (event.key === "Escape") { onEscape(); setEmojiOpen(false); }
   };
+  const onPaste = (event) => {
+    const files = [...(event.clipboardData?.files || [])].filter(f => f.type.startsWith("image/"));
+    if (files.length) { event.preventDefault(); onPickPhotos(files); }
+  };
   const insertEmoji = (emoji) => {
     change(`${text}${text && !text.endsWith(" ") ? " " : ""}${emoji}`);
     setEmojiOpen(false);
@@ -135,36 +292,38 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
   };
 
   return <form className={`ttdm-composer ${hasReply ? "has-reply" : ""}`} onSubmit={submit}>
-    <input ref={fileRef} type="file" hidden onChange={e => { onAttach(e.target.files?.[0]); e.target.value = ""; }} accept="image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.zip,.ppt,.pptx,.xls,.xlsx" />
-    <button type="button" className="ttdm-attach" title="Attach a file · images, video or documents up to 20 MB" aria-label="Attach a file" disabled={uploading} onClick={() => fileRef.current?.click()}>{uploading ? <span className="ttdm-spinner" /> : <Icon name="plus" size={18} stroke={2.4} />}</button>
+    {/* Photos: image/* with no "capture", so phones open the photo gallery / Photo Picker (not the Files app). */}
+    <input ref={photoRef} type="file" hidden accept="image/*" multiple onChange={e => { const files = [...(e.target.files || [])]; e.target.value = ""; if (files.length) onPickPhotos(files); }} />
+    <input ref={fileRef} type="file" hidden accept={FILE_ACCEPT} onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onAttach(file); }} />
+    <button type="button" className="ttdm-attach" title="Photos" aria-label="Add photos from your gallery" disabled={uploading} onClick={() => photoRef.current?.click()}>{uploading ? <span className="ttdm-spinner" /> : <Icon name="image" size={19} stroke={2.1} />}</button>
     <textarea
       ref={areaRef}
       rows={1}
       value={text}
       onChange={e => change(e.target.value)}
       onKeyDown={keyDown}
-      placeholder={placeholder}
+      onPaste={onPaste}
+      placeholder={hasPhotos ? "Add a message…" : placeholder}
       maxLength={MAX_MESSAGE_LENGTH}
       aria-label={placeholder}
       enterKeyHint="send"
       autoComplete="off"
     />
+    <button type="button" className="ttdm-file-btn" title="Attach a file · video or documents up to 20 MB" aria-label="Attach a file" disabled={uploading} onClick={() => fileRef.current?.click()}><Icon name="paperclip" size={18} /></button>
     <div className="ttdm-emoji-wrap">
       <button type="button" className={`ttdm-emoji ${emojiOpen ? "is-open" : ""}`} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen(open => !open)}><Icon name="smile" size={20} /></button>
       {emojiOpen && <div className="ttdm-emoji-picker" role="dialog" aria-label="Pick an emoji">{PICKER_EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}</div>}
     </div>
-    <button className="ttdm-send" type="submit" aria-label="Send message" disabled={!text.trim() || sending}><Icon name="send" size={18} stroke={2.1} /></button>
+    <button className="ttdm-send" type="submit" aria-label="Send message" disabled={(!text.trim() && !hasPhotos) || sending}><Icon name="send" size={18} stroke={2.1} /></button>
   </form>;
 }));
 
 export default function Messages({ user, profile, contacts = [], preferences = null, onOpenProfile }) {
   const shellRef = useRef(null);
   const [activeUid, setActiveUid] = useState("");
-  const [messages, setMessages] = useState([]);
   const [conversationReady, setConversationReady] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
   const [editingId, setEditingId] = useState("");
-  const [editingText, setEditingText] = useState("");
   const [typingUsers, setTypingUsers] = useState([]);
   const presenceNow = usePresenceClock(); // out25
   const [uploading, setUploading] = useState(false);
@@ -172,14 +331,27 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
-  const [filePreview, setFilePreview] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
-  const bottomRef = useRef(null);
+  const [photos, setPhotos] = useState([]); // [{ id, file, url }] waiting in the tray
+  const [viewer, setViewer] = useState(null); // { id, rect }
+  const [older, setOlder] = useState({ loading: false, done: false });
+  // Message store: id -> message object. `version` bumps when anything visible changes.
+  const storeRef = useRef(new Map());
+  const [version, setVersion] = useState(0);
+  const bump = useCallback(() => setVersion(v => v + 1), []);
+  const oldestSnapRef = useRef(null);
+  const loadedRef = useRef(false);
+  const receiptsRef = useRef(new Set());
+  const localUrlsRef = useRef([]);
+  const lastDmWriteRef = useRef(0);
   const scrollRef = useRef(null);
+  const contentRef = useRef(null);
+  const topSentinelRef = useRef(null);
   const composerRef = useRef(null);
   const nearBottomRef = useRef(true);
-  const lastCountRef = useRef(0);
   const jumpOnLoadRef = useRef(true);
+  const lastNewestRef = useRef("");
+  const preserveRef = useRef(null);
   const [newBelow, setNewBelow] = useState(0);
   const [awayFromBottom, setAwayFromBottom] = useState(false); // out25: round "jump to latest" button
   const preferencesRef = useRef(preferences);
@@ -188,56 +360,41 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const typingTimer = useRef(null);
   const typingWroteAt = useRef(0);
   const typingLive = useRef({});
-  const sendRef = useRef(null);
-  const attachRef = useRef(null);
-  const escapeRef = useRef(null);
-  const fileInput = useRef(null);
+  const isPhone = useIsPhone();
+  const pageVisible = usePageVisible();
   const activeContact = contacts.find(c => c.uid === activeUid) || null;
   const conversationId = useMemo(() => activeUid && user?.uid ? [user.uid, activeUid].sort().join("_") : "", [user?.uid, activeUid]);
+  // Only count a chat as "being read" when it is actually on screen (phones auto-select a chat behind the list).
+  const viewing = Boolean(activeUid && pageVisible && (!isPhone || mobileChatOpen));
+  const viewingRef = useRef(viewing);
+  viewingRef.current = viewing;
   const filteredContacts = useMemo(() => contacts
     .filter(c => { const live = getCachedProfile(c.uid) || {}; return `${live.displayName || c.displayName || ""} ${live.username || c.username || ""} ${c.displayName || ""}`.toLowerCase().includes(searchTerm.trim().toLowerCase()); })
     .sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt)), [contacts, searchTerm]);
 
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    const syncKeyboard = () => {
-      const focused = document.activeElement?.closest?.(".ttdm-composer");
-      const offset = focused && viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0;
-      document.documentElement.style.setProperty("--ttdm-keyboard-offset", `${Math.round(offset)}px`);
-    };
-    const onFocusOut = () => setTimeout(syncKeyboard, 80);
-    viewport?.addEventListener("resize", syncKeyboard);
-    viewport?.addEventListener("scroll", syncKeyboard);
-    window.addEventListener("resize", syncKeyboard);
-    document.addEventListener("focusin", syncKeyboard);
-    document.addEventListener("focusout", onFocusOut);
-    syncKeyboard();
-    return () => {
-      viewport?.removeEventListener("resize", syncKeyboard);
-      viewport?.removeEventListener("scroll", syncKeyboard);
-      window.removeEventListener("resize", syncKeyboard);
-      document.removeEventListener("focusin", syncKeyboard);
-      document.removeEventListener("focusout", onFocusOut);
-    };
-  }, []);
-
-
+  // Phones: size the open chat to the *visual* viewport, so the keyboard never covers the message box and the
+  // bar never floats or sticks (iOS scrolls the layout viewport; Android resizes it). rAF-throttled.
   useEffect(() => {
     const shell = shellRef.current;
-    if (!shell) return;
+    if (!shell) return undefined;
     const viewport = window.visualViewport;
-    const syncViewport = () => {
+    let frame = 0;
+    const sync = () => {
+      frame = 0;
       const height = viewport?.height || window.innerHeight;
       shell.style.setProperty("--ttdm-vh", `${Math.round(height)}px`);
+      shell.style.setProperty("--ttdm-vtop", `${Math.max(0, Math.round(viewport?.offsetTop || 0))}px`);
     };
-    syncViewport();
-    viewport?.addEventListener("resize", syncViewport);
-    viewport?.addEventListener("scroll", syncViewport);
-    window.addEventListener("resize", syncViewport);
+    const queue = () => { if (!frame) frame = requestAnimationFrame(sync); };
+    sync();
+    viewport?.addEventListener("resize", queue);
+    viewport?.addEventListener("scroll", queue);
+    window.addEventListener("resize", queue);
     return () => {
-      viewport?.removeEventListener("resize", syncViewport);
-      viewport?.removeEventListener("scroll", syncViewport);
-      window.removeEventListener("resize", syncViewport);
+      cancelAnimationFrame(frame);
+      viewport?.removeEventListener("resize", queue);
+      viewport?.removeEventListener("scroll", queue);
+      window.removeEventListener("resize", queue);
     };
   }, []);
 
@@ -247,24 +404,31 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     if (activeUid && !contacts.some(c => c.uid === activeUid)) setActiveUid(newest?.uid || "");
   }, [contacts, activeUid]);
 
-  // Watch the parent conversation first. A brand-new conversation has no
-  // messages/typing subcollections yet, so those listeners must wait until the
-  // parent document exists.
+  // Switching conversation: start from a clean store.
   useEffect(() => {
-    setMessages([]);
+    storeRef.current = new Map();
+    oldestSnapRef.current = null;
+    loadedRef.current = false;
+    loadingOlderRef.current = false;
+    receiptsRef.current = new Set();
+    setOlder({ loading: false, done: false });
+    setEditingId("");
+    setReplyTo(null);
+    setViewer(null);
+    bump();
+  }, [conversationId, bump]);
+  useEffect(() => () => { localUrlsRef.current.forEach(u => URL.revokeObjectURL(u)); }, []);
+
+  // Watch the parent conversation first. A brand-new conversation has no messages/typing subcollections yet,
+  // so those listeners must wait until the parent document exists.
+  useEffect(() => {
     setTypingUsers([]);
     setConversationReady(false);
     setError("");
-    if (!conversationId || !user?.uid) return;
-
+    if (!conversationId || !user?.uid) return undefined;
     const conversationRef = doc(db, "conversations", conversationId);
     const unsubscribe = onSnapshot(conversationRef, snapshot => {
-      if (!snapshot.exists()) {
-        setConversationReady(false);
-        setMessages([]);
-        setTypingUsers([]);
-        return;
-      }
+      if (!snapshot.exists()) { setConversationReady(false); setTypingUsers([]); return; }
       const participants = snapshot.data()?.participants || [];
       if (!participants.includes(user.uid) || !participants.includes(activeUid)) {
         setConversationReady(false);
@@ -281,50 +445,97 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     return unsubscribe;
   }, [conversationId, user?.uid, activeUid]);
 
-  useEffect(() => {
-    if (!conversationId || !user?.uid || !conversationReady) {
-      setMessages([]);
-      return;
+  // Read receipts: only for messages from the other person that we haven't already marked, and only while the
+  // chat is actually on screen. Respects Settings → Privacy → Read receipts.
+  const markRead = useCallback(() => {
+    if (!viewingRef.current || !conversationId || !user?.uid) return;
+    if (preferencesRef.current?.readReceipts === false) return;
+    for (const m of storeRef.current.values()) {
+      if (m.optimistic || m.senderUid === user.uid || m.readBy?.includes(user.uid) || receiptsRef.current.has(m.id)) continue;
+      receiptsRef.current.add(m.id);
+      updateDoc(doc(db, "conversations", conversationId, "messages", m.id), { readBy: [...(m.readBy || []), user.uid], readAt: serverTimestamp() })
+        .catch(err => console.warn("Could not update message read receipt:", err));
     }
+  }, [conversationId, user?.uid]);
+
+  const upsertDocs = useCallback((docs, { fresh = false } = {}) => {
+    const store = storeRef.current;
+    let changed = false;
+    for (const d of docs) {
+      const data = { id: d.id, ...d.data({ serverTimestamps: "estimate" }) };
+      const prev = store.get(d.id);
+      const s = sig(data);
+      if (prev && !prev.optimistic && prev._sig === s) continue;
+      data._sig = s;
+      if (prev?.localUrl) { data.localUrl = prev.localUrl; data.localDims = prev.localDims; } // keep the on-device preview: no flash when the upload lands
+      if (prev?._fresh || (fresh && !prev)) data._fresh = true;
+      store.set(d.id, data);
+      changed = true;
+    }
+    return changed;
+  }, []);
+
+  // One live listener per conversation: newest PAGE messages, newest first.
+  useEffect(() => {
+    if (!conversationId || !user?.uid || !conversationReady) return undefined;
     const messagesRef = collection(db, "conversations", conversationId, "messages");
-    const q = query(messagesRef, orderBy("createdAt", "asc"), limit(200));
+    const q = query(messagesRef, orderBy("createdAt", "desc"), limit(PAGE));
     const unsubscribe = onSnapshot(q, snapshot => {
-      const incoming = snapshot.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
-      const incomingIds = new Set(incoming.map(item => item.id));
-      setMessages(current => {
-        // Keep locally-rendered outgoing messages visible until the server
-        // query includes their document (including while timestamps resolve).
-        const pending = current.filter(item => item.optimistic && !incomingIds.has(item.id));
-        return [...incoming, ...pending].sort((a, b) => {
-          const at = a.createdAt?.toMillis?.() ?? new Date(a.createdAt || 0).getTime();
-          const bt = b.createdAt?.toMillis?.() ?? new Date(b.createdAt || 0).getTime();
-          return at - bt;
-        });
-      });
-      setDoc(doc(db, "users", user.uid, "conversations", activeUid), {
-        uid: activeUid, unreadCount: 0
-      }, { merge: true }).catch(err => console.warn("Could not clear DM unread count:", err));
-      snapshot.docs.forEach(messageDoc => {
-        const data = messageDoc.data();
-        // Respect Settings → Privacy → Read receipts (users/{uid}/preferences/app).
-        if (preferencesRef.current?.readReceipts === false) return;
-        if (data.senderUid !== user.uid && !data.readBy?.includes(user.uid)) {
-          updateDoc(messageDoc.ref, { readBy: [...(data.readBy || []), user.uid], readAt: serverTimestamp() }).catch(err => {
-            console.warn("Could not update message read receipt:", err);
-          });
-        }
-      });
+      const first = !loadedRef.current;
+      const changed = upsertDocs(snapshot.docs, { fresh: !first });
+      if (first) {
+        loadedRef.current = true;
+        oldestSnapRef.current = snapshot.docs[snapshot.docs.length - 1] || null;
+        setOlder({ loading: false, done: snapshot.docs.length < PAGE });
+      }
+      if (changed || first) bump();
+      markRead();
     }, err => {
       console.error("Message listener failed:", err);
       setError(`Could not load messages: ${err.code || err.message}`);
     });
     return unsubscribe;
-  }, [conversationId, user?.uid, activeUid, conversationReady]);
+  }, [conversationId, user?.uid, conversationReady, upsertDocs, bump, markRead]);
+  useEffect(() => { if (viewing) markRead(); }, [viewing, markRead]);
 
-  // Smart autoscroll. A chat always opens at the latest message (also when
-  // re-opened on a phone, and after images/videos finish loading). After that
-  // we only follow new messages while you're already near the bottom, otherwise
-  // a "new messages" pill appears. Your own sends always scroll.
+  const loadingOlderRef = useRef(false);
+  const olderRef = useRef(older);
+  olderRef.current = older;
+  const loadOlder = useCallback(async () => {
+    const state = olderRef.current;
+    if (loadingOlderRef.current || state.done || !oldestSnapRef.current || !conversationId) return;
+    loadingOlderRef.current = true;
+    setOlder(s => ({ ...s, loading: true }));
+    try {
+      const snap = await getDocs(query(collection(db, "conversations", conversationId, "messages"), orderBy("createdAt", "desc"), startAfter(oldestSnapRef.current), limit(PAGE)));
+      const el = scrollRef.current;
+      if (el) preserveRef.current = { h: el.scrollHeight, top: el.scrollTop };
+      if (snap.docs.length) oldestSnapRef.current = snap.docs[snap.docs.length - 1];
+      upsertDocs(snap.docs);
+      setOlder({ loading: false, done: snap.docs.length < PAGE });
+      bump();
+      markRead();
+    } catch (err) {
+      console.warn("Could not load older messages:", err);
+      setOlder(s => ({ ...s, loading: false }));
+    } finally {
+      loadingOlderRef.current = false;
+    }
+  }, [conversationId, upsertDocs, bump, markRead]);
+
+  // Clear this chat's unread badge, only when there is something to clear and it's on screen.
+  const unreadCount = Number(activeContact?.unreadCount) || 0;
+  useEffect(() => {
+    if (!user?.uid || !activeUid || !viewing || unreadCount <= 0) return;
+    setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, unreadCount: 0 }, { merge: true })
+      .catch(err => console.warn("Could not clear DM unread count:", err));
+  }, [user?.uid, activeUid, viewing, unreadCount]);
+
+  const messages = useMemo(() => [...storeRef.current.values()].sort(byTime), [version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- scrolling ----
+  // A chat opens at the latest message. New messages follow only while you're near the bottom (otherwise a
+  // "new messages" pill appears); your own sends always scroll. Loading older history keeps your place.
   const scrollToBottom = useCallback((smooth = false) => {
     const el = scrollRef.current;
     if (!el) return;
@@ -332,58 +543,96 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     else el.scrollTop = el.scrollHeight;
   }, []);
   useLayoutEffect(() => {
-    jumpOnLoadRef.current = true; nearBottomRef.current = true; lastCountRef.current = 0;
+    jumpOnLoadRef.current = true; nearBottomRef.current = true; lastNewestRef.current = "";
     setNewBelow(0);
     setAwayFromBottom(false);
     scrollToBottom();
   }, [activeUid, scrollToBottom]);
-  // Phones hide the chat (display: none) when you go back, which resets its
-  // scroll position to the top, so snap to the bottom whenever it's shown again.
+  // Phones hide the chat (display: none) when you go back, which resets its scroll position, so snap to the
+  // bottom whenever it's shown again.
   useLayoutEffect(() => {
-    if (!mobileChatOpen) return;
+    if (!mobileChatOpen) return undefined;
     nearBottomRef.current = true;
     scrollToBottom();
     const id = requestAnimationFrame(() => scrollToBottom());
     return () => cancelAnimationFrame(id);
   }, [mobileChatOpen, scrollToBottom]);
   useLayoutEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    const added = messages.length - lastCountRef.current;
-    lastCountRef.current = messages.length;
-    const last = messages[messages.length - 1];
-    if (jumpOnLoadRef.current) {
-      if (messages.length) jumpOnLoadRef.current = false;
-      scroller.scrollTop = scroller.scrollHeight;
-      requestAnimationFrame(() => { if (nearBottomRef.current) scroller.scrollTop = scroller.scrollHeight; });
+    const el = scrollRef.current;
+    if (!el) return;
+    if (preserveRef.current) {
+      const p = preserveRef.current;
+      preserveRef.current = null;
+      el.scrollTop = el.scrollHeight - p.h + p.top;
       return;
     }
-    if (added <= 0) return;
-    if (nearBottomRef.current || last?.senderUid === user?.uid) {
-      requestAnimationFrame(() => scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" }));
+    const newest = messages[messages.length - 1];
+    if (jumpOnLoadRef.current) {
+      if (loadedRef.current) jumpOnLoadRef.current = false;
+      lastNewestRef.current = newest?.id || "";
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    if (!newest || newest.id === lastNewestRef.current) return;
+    const prevIndex = messages.findIndex(m => m.id === lastNewestRef.current);
+    const added = prevIndex >= 0 ? messages.length - 1 - prevIndex : 1;
+    lastNewestRef.current = newest.id;
+    if (newest.senderUid === user?.uid || nearBottomRef.current) {
+      el.scrollTop = el.scrollHeight; // the new bubble animates in itself, so the jump is instant (no lagging smooth scroll)
+      nearBottomRef.current = true;
       setNewBelow(0);
     } else {
       setNewBelow(count => count + added);
     }
   }, [messages, user?.uid]);
+  // Anything that changes the list's size (keyboard opening, the photo tray, a reply bar, a video's metadata,
+  // reactions...) keeps you pinned to the bottom if that's where you were.
   useEffect(() => {
-    if (typingUsers.length && nearBottomRef.current) scrollToBottom(true);
+    const el = scrollRef.current, content = contentRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; if (nearBottomRef.current && !preserveRef.current) el.scrollTop = el.scrollHeight; });
+    });
+    ro.observe(el);
+    if (content) ro.observe(content);
+    return () => { ro.disconnect(); cancelAnimationFrame(frame); };
+  }, [activeContact?.uid]);
+  // Load older history a little before you reach the top.
+  useEffect(() => {
+    const root = scrollRef.current, target = topSentinelRef.current;
+    if (!root || !target || typeof IntersectionObserver === "undefined") return undefined;
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting) && !jumpOnLoadRef.current) loadOlder();
+    }, { root, rootMargin: "600px 0px 0px 0px" });
+    io.observe(target);
+    return () => io.disconnect();
+  }, [loadOlder, activeContact?.uid, older.done]);
+  useEffect(() => {
+    if (typingUsers.length && nearBottomRef.current) scrollToBottom();
   }, [typingUsers.length, scrollToBottom]);
+  const scrollFrame = useRef(0);
   function handleScroll() {
-    const el = scrollRef.current;
-    if (!el) return;
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
-    nearBottomRef.current = near;
-    if (near && newBelow) setNewBelow(0);
-    const away = el.scrollHeight - el.scrollTop - el.clientHeight > 150;
-    setAwayFromBottom(current => (current === away ? current : away));
-  }
-  // Images and videos change height after they load; stay pinned if we were at the bottom.
-  function handleMediaLoad() {
-    if (nearBottomRef.current) scrollToBottom();
+    clearTimeout(touchHoldTimer.current); // scrolling is never a long-press
+    const el0 = scrollRef.current;
+    if (el0) nearBottomRef.current = el0.scrollHeight - el0.scrollTop - el0.clientHeight < 140; // synchronous, so a resize can't re-pin you mid-scroll
+    if (scrollFrame.current) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = 0;
+      const el = scrollRef.current;
+      if (!el) return;
+      const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+      nearBottomRef.current = gap < 140;
+      if (gap < 140) setNewBelow(n => (n ? 0 : n));
+      const away = gap > 150;
+      setAwayFromBottom(current => (current === away ? current : away));
+    });
   }
   function jumpToLatest() {
-    scrollToBottom(true);
+    const el = scrollRef.current;
+    scrollToBottom(Boolean(el) && el.scrollHeight - el.scrollTop - el.clientHeight < el.clientHeight * 2);
+    nearBottomRef.current = true;
     setNewBelow(0);
   }
 
@@ -395,24 +644,20 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   }, [mobileChatOpen, activeContact]);
 
   useEffect(() => {
-    if (!conversationId || !user?.uid || !conversationReady) {
-      setTypingUsers([]);
-      return;
-    }
+    if (!conversationId || !user?.uid || !conversationReady) { setTypingUsers([]); return undefined; }
     const typingRef = collection(db, "conversations", conversationId, "typing");
     const unsubscribe = onSnapshot(typingRef, snap => {
       const now = Date.now();
-      setTypingUsers(snap.docs.map(d => ({ uid: d.id, ...d.data() })).filter(t => t.uid !== user.uid && t.updatedAt?.toMillis && now - t.updatedAt.toMillis() < 6000));
-    }, err => {
-      console.warn("Typing listener failed:", err);
-    });
+      const next = snap.docs.map(d => ({ uid: d.id, ...d.data() })).filter(t => t.uid !== user.uid && t.updatedAt?.toMillis && now - t.updatedAt.toMillis() < 6000);
+      setTypingUsers(current => (current.length === next.length && current.every((t, i) => t.uid === next[i].uid) ? current : next));
+    }, err => console.warn("Typing listener failed:", err));
     return unsubscribe;
   }, [conversationId, user?.uid, conversationReady]);
 
   useEffect(() => () => { clearTimeout(typingTimer.current); clearTimeout(touchHoldTimer.current); }, []);
 
   useEffect(() => {
-    if (!contextMenu) return;
+    if (!contextMenu) return undefined;
     const close = () => setContextMenu(null);
     const onKey = event => { if (event.key === "Escape") close(); };
     window.addEventListener("click", close);
@@ -424,14 +669,6 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       window.removeEventListener("keydown", onKey);
     };
   }, [contextMenu]);
-
-  // Clear the selected conversation's unread badge for this account.
-  useEffect(() => {
-    if (!user?.uid || !activeUid) return;
-    setDoc(doc(db, "users", user.uid, "conversations", activeUid), {
-      uid: activeUid, unreadCount: 0
-    }, { merge: true }).catch(err => console.warn("Could not clear DM unread count:", err));
-  }, [user?.uid, activeUid]);
 
   const ensureConversation = useCallback(async () => {
     if (!user?.uid || !activeUid) throw new Error("Choose a friend first.");
@@ -482,15 +719,14 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     });
   }, [ensureConversation, activeUid, user?.uid]);
 
-  // Typing indicator: one write at most every ~2.5s while typing, and the
-  // "stopped typing" delete is debounced. Nothing here re-renders the chat.
+  // Typing indicator: one write at most every ~2.5s while typing, and the "stopped typing" delete is debounced.
   typingLive.current = { conversationId, uid: user?.uid, ready: conversationReady, name: profile?.displayName || user?.displayName || "Someone" };
   const handleTyping = useCallback((value) => {
     const live = typingLive.current;
     if (!live.conversationId || !live.uid || !live.ready) return;
     const typingRef = doc(db, "conversations", live.conversationId, "typing", live.uid);
     clearTimeout(typingTimer.current);
-    if (!value.trim()) { typingWroteAt.current = 0; deleteDoc(typingRef).catch(() => {}); return; }
+    if (!value.trim()) { if (typingWroteAt.current) deleteDoc(typingRef).catch(() => {}); typingWroteAt.current = 0; return; }
     const now = Date.now();
     if (now - typingWroteAt.current > 2500) {
       typingWroteAt.current = now;
@@ -499,111 +735,220 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     typingTimer.current = setTimeout(() => { typingWroteAt.current = 0; deleteDoc(typingRef).catch(() => {}); }, 3500);
   }, []);
 
-  async function sendMessage(value) {
-    const text = cleanText(value, MAX_MESSAGE_LENGTH);
-    if (!text || !activeUid || sending) return;
-    const gate = limits.message.hit(user?.uid);
-    if (!gate.ok) { composerRef.current?.restore(String(value || "")); setError(retryMessage(gate.retryIn, "sending")); return; }
-    try { await guardHuman("message", text); }
-    catch (checkError) { composerRef.current?.restore(String(value || "")); setError(checkError.message); return; }
-    setSending(true); setError("");
-    let optimisticId = "";
+  // The server only accepts a DM write 300 ms after the previous one (rate stamp), so space quick sends out.
+  async function dmGap() {
+    const wait = lastDmWriteRef.current + DM_GAP_MS - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastDmWriteRef.current = Date.now();
+  }
+  function putLocal(message) { storeRef.current.set(message.id, message); bump(); }
+  function dropLocal(id) { if (storeRef.current.delete(id)) bump(); }
+  async function updateInboxes(id, preview) {
+    await updateDoc(doc(db, "conversations", id), { lastMessage: preview.slice(0, 180), lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
+    await Promise.all([
+      setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: preview.slice(0, 180), updatedAt: serverTimestamp() }, { merge: true }),
+      setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: preview.slice(0, 180), updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
+    ]);
+  }
+  const senderName = () => profile?.displayName || user.displayName || user.email?.split("@")[0] || "Member";
+
+  async function sendText(text, id, reply) {
+    const messageRef = doc(collection(db, "conversations", id, "messages"));
+    const optimistic = {
+      id: messageRef.id, senderUid: user.uid, senderName: senderName(),
+      senderAvatarUrl: profile?.avatarUrl || user.photoURL || "",
+      text, type: "text", createdAt: new Date(), readBy: [user.uid],
+      ...(reply ? { replyTo: reply } : {}),
+      optimistic: true, _fresh: true
+    };
+    // Render immediately; the live snapshot replaces this copy (same id, so the bubble never flickers).
+    putLocal(optimistic);
     try {
-      const id = await ensureConversation();
-      const senderName = profile?.displayName || user.displayName || user.email?.split("@")[0] || "Member";
-      const messageRef = doc(collection(db, "conversations", id, "messages"));
-      optimisticId = messageRef.id;
-      const optimisticMessage = {
-        id: optimisticId, senderUid: user.uid, senderName,
-        senderAvatarUrl: profile?.avatarUrl || user.photoURL || "",
-        text, type: "text", createdAt: new Date(), readBy: [user.uid],
-        ...(replyTo ? { replyTo: { id: replyTo.id, text: replyTo.text || replyTo.attachment?.name || "Attachment", senderName: replyTo.senderName || "Member" } } : {}),
-        optimistic: true
-      };
-      // Render immediately. The live Firestore snapshot replaces this local
-      // copy when the server confirms the write.
-      setMessages(current => [...current.filter(item => item.id !== optimisticId), optimisticMessage]);
-      setReplyTo(null);
-      const sendBatch = writeBatch(db);
-      sendBatch.set(messageRef, {
-        senderUid: user.uid, senderName,
-        senderAvatarUrl: profile?.avatarUrl || user.photoURL || "",
-        text, type: "text", createdAt: serverTimestamp(),
-        readBy: [user.uid], ...(optimisticMessage.replyTo ? { replyTo: optimisticMessage.replyTo } : {})
+      await dmGap();
+      const batch = writeBatch(db);
+      batch.set(messageRef, {
+        senderUid: user.uid, senderName: optimistic.senderName, senderAvatarUrl: optimistic.senderAvatarUrl,
+        text, type: "text", createdAt: serverTimestamp(), readBy: [user.uid], ...(reply ? { replyTo: reply } : {})
       });
-      addRateStamp(sendBatch, db, user.uid, "dm"); // server-side cooldown (firestore.rules)
-      await sendBatch.commit();
-      await updateDoc(doc(db, "conversations", id), { lastMessage: text.slice(0, 180), lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
-      await Promise.all([
-        setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp() }, { merge: true }),
-        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: text.slice(0, 180), updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
-      ]);
-      pushFor("message", activeUid, { conversationId: id, messageId: messageRef.id }); // out16: server reads the message itself
-      deleteDoc(doc(db, "conversations", id, "typing", user.uid)).catch(() => {});
+      addRateStamp(batch, db, user.uid, "dm"); // server-side cooldown (firestore.rules)
+      await batch.commit();
+      return messageRef.id;
     } catch (err) {
-      composerRef.current?.restore(text);
-      if (optimisticId) setMessages(current => current.filter(item => item.id !== optimisticId));
-      console.error("Send message failed:", err); setError(err?.code === "permission-denied" ? cooldownMessage("sending") : (err.message || "Message could not be sent."));
-    } finally { setSending(false); }
+      dropLocal(messageRef.id);
+      throw err;
+    }
   }
 
-  async function sendAttachment(file) {
+  async function sendPhoto(entry, id, reply) {
+    const messageRef = doc(collection(db, "conversations", id, "messages"));
+    const base = {
+      id: messageRef.id, senderUid: user.uid, senderName: senderName(), senderAvatarUrl: profile?.avatarUrl || "",
+      text: "", type: "image", createdAt: new Date(), readBy: [user.uid], localUrl: entry.url, localDims: entry.w && entry.h ? { w: entry.w, h: entry.h } : null,
+      attachment: { name: entry.file.name || "photo", url: entry.url }, ...(reply ? { replyTo: reply } : {}),
+      optimistic: true, _fresh: true, progress: 0
+    };
+    putLocal(base);
+    try {
+      const prepared = await prepareImage(entry.file);
+      if (prepared.file.size > MAX_FILE_BYTES) throw new Error("Photos must be 20 MB or smaller.");
+      let lastPaint = 0;
+      const uploaded = await uploadToCloudinary(prepared.file, "image", (p) => {
+        const now = performance.now();
+        if (now - lastPaint < 120 && p < 1) return;
+        lastPaint = now;
+        const cur = storeRef.current.get(messageRef.id);
+        if (cur?.optimistic) { storeRef.current.set(messageRef.id, { ...cur, progress: p }); bump(); }
+      });
+      const w = uploaded.width || prepared.width, h = uploaded.height || prepared.height;
+      const attachment = {
+        name: cleanText(prepared.file.name, 180) || "photo", size: uploaded.bytes || prepared.file.size, contentType: prepared.file.type || "image/jpeg",
+        url: withDims(uploaded.secure_url, w, h), publicId: uploaded.public_id, resourceType: uploaded.resource_type, format: uploaded.format
+      };
+      await dmGap();
+      const batch = writeBatch(db);
+      addRateStamp(batch, db, user.uid, "dm");
+      batch.set(messageRef, {
+        senderUid: user.uid, senderName: base.senderName, senderAvatarUrl: base.senderAvatarUrl,
+        text: "", type: "image", attachment, createdAt: serverTimestamp(), readBy: [user.uid], ...(reply ? { replyTo: reply } : {})
+      });
+      await batch.commit();
+      return true;
+    } catch (err) {
+      dropLocal(messageRef.id);
+      throw err;
+    }
+  }
+
+  // Send button: photos in the tray first (in order), then the text.
+  async function sendAll(value) {
+    const text = cleanText(value, MAX_MESSAGE_LENGTH);
+    const queued = photos;
+    if ((!text && !queued.length) || !activeUid || sending) return;
+    if (text) {
+      const gate = limits.message.hit(user?.uid);
+      if (!gate.ok) { composerRef.current?.restore(String(value || "")); setError(retryMessage(gate.retryIn, "sending")); return; }
+      try { await guardHuman("message", text); }
+      catch (checkError) { composerRef.current?.restore(String(value || "")); setError(checkError.message); return; }
+    }
+    if (queued.length) {
+      const gate = limits.dmPhoto.hit(user?.uid);
+      if (!gate.ok) { if (text) composerRef.current?.restore(text); setError(retryMessage(gate.retryIn, "sending more photos")); return; }
+    }
+    setSending(true); setError("");
+    const reply = replyTo ? { id: replyTo.id, text: replyTo.text || (replyTo.type === "image" ? "📷 Photo" : replyTo.attachment?.name) || "Attachment", senderName: replyTo.senderName || "Member" } : null;
+    setReplyTo(null);
+    setPhotos([]);
+    const failed = [];
+    let sentPhotos = 0, sentText = "";
+    try {
+      const id = await ensureConversation();
+      if (queued.length) setUploading(true);
+      for (let i = 0; i < queued.length; i += 1) {
+        try { await sendPhoto(queued[i], id, i === 0 ? reply : null); sentPhotos += 1; }
+        catch (err) { console.error("Photo upload failed:", err); failed.push(queued[i]); setError(err?.code === "permission-denied" ? cooldownMessage("sending") : (err.message || "A photo could not be sent.")); }
+      }
+      setUploading(false);
+      if (text) {
+        try { const mid = await sendText(text, id, queued.length ? null : reply); sentText = text; pushFor("message", activeUid, { conversationId: id, messageId: mid }); }
+        catch (err) { composerRef.current?.restore(text); console.error("Send message failed:", err); setError(err?.code === "permission-denied" ? cooldownMessage("sending") : (err.message || "Message could not be sent.")); }
+      }
+      if (sentText || sentPhotos) {
+        const preview = sentText || (sentPhotos > 1 ? `📷 ${sentPhotos} photos` : "📷 Photo");
+        await updateInboxes(id, preview);
+        if (!sentText) pushFor("message", activeUid, { conversationId: id });
+      }
+      deleteDoc(doc(db, "conversations", id, "typing", user.uid)).catch(() => {});
+    } catch (err) {
+      if (text && !sentText) composerRef.current?.restore(text);
+      console.error("Send failed:", err);
+      setError(err?.code === "permission-denied" ? cooldownMessage("sending") : (err.message || "Message could not be sent."));
+      failed.push(...queued.slice(sentPhotos + failed.length));
+    } finally {
+      setUploading(false);
+      setSending(false);
+      if (failed.length) setPhotos(current => [...failed, ...current].slice(0, MAX_PHOTOS)); // keep them for a retry
+    }
+  }
+
+  // Videos and documents (the paperclip). Photos picked here go to the tray like gallery picks.
+  async function sendFile(file) {
     if (!file || !activeUid) return;
+    if (file.type?.startsWith("image/")) { addPhotos([file]); return; }
     if (file.size > MAX_FILE_BYTES) { setError("Files must be 20 MB or smaller."); return; }
     const attachGate = limits.attachment.hit(user?.uid);
-    if (!attachGate.ok) { setError(retryMessage(attachGate.retryIn, "uploading")); if (fileInput.current) fileInput.current.value = ""; return; }
+    if (!attachGate.ok) { setError(retryMessage(attachGate.retryIn, "uploading")); return; }
     setUploading(true); setError("");
     try {
       const id = await ensureConversation();
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-      // The preset places uploads in the configured trenchtalk folder.
-      const uploadResponse = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`, {
-        method: "POST",
-        body: formData
-      });
-      const uploaded = await uploadResponse.json();
-      if (!uploadResponse.ok || !uploaded.secure_url) {
-        throw new Error(uploaded.error?.message || "Cloudinary could not upload this file.");
-      }
+      const uploaded = await uploadToCloudinary(file, fileKind(file));
       const kind = fileKind(file);
+      await dmGap();
       const attachBatch = writeBatch(db);
       addRateStamp(attachBatch, db, user.uid, "dm");
-      attachBatch.set(doc(collection(db, "conversations", id, "messages")), {
-        senderUid: user.uid, senderName: profile?.displayName || user.displayName || "Member", senderAvatarUrl: profile?.avatarUrl || "",
+      const messageRef = doc(collection(db, "conversations", id, "messages"));
+      attachBatch.set(messageRef, {
+        senderUid: user.uid, senderName: senderName(), senderAvatarUrl: profile?.avatarUrl || "",
         text: "", type: kind, attachment: { name: cleanText(file.name, 180) || "file", size: file.size, contentType: file.type, url: uploaded.secure_url, publicId: uploaded.public_id, resourceType: uploaded.resource_type, format: uploaded.format },
         createdAt: serverTimestamp(), readBy: [user.uid]
       });
       await attachBatch.commit();
-      await updateDoc(doc(db, "conversations", id), { lastMessage: kind === "image" ? "📷 Image" : kind === "video" ? "🎬 Video" : `📎 ${cleanText(file.name, 120)}`, lastMessageAt: serverTimestamp(), updatedAt: serverTimestamp(), lastSenderUid: user.uid });
-      await Promise.all([
-        setDoc(doc(db, "users", user.uid, "conversations", activeUid), { uid: activeUid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${cleanText(file.name, 120)}`, updatedAt: serverTimestamp() }, { merge: true }),
-        setDoc(doc(db, "users", activeUid, "conversations", user.uid), { uid: user.uid, conversationId: id, lastMessage: kind === "image" ? "📷 Image" : `📎 ${cleanText(file.name, 120)}`, updatedAt: serverTimestamp(), unreadCount: increment(1) }, { merge: true })
-      ]);
+      await updateInboxes(id, kind === "video" ? "🎬 Video" : `📎 ${cleanText(file.name, 120)}`);
+      pushFor("message", activeUid, { conversationId: id, messageId: messageRef.id });
     } catch (err) { console.error("Attachment upload failed:", err); setError(err.message || "Attachment upload failed."); }
-    finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
+    finally { setUploading(false); }
   }
 
-  attachRef.current = sendAttachment;
+  function addPhotos(files) {
+    const images = files.filter(f => f && f.type?.startsWith("image/"));
+    if (!images.length) { setError("Only photos can be added here."); return; }
+    const tooBig = images.filter(f => f.size > 40 * 1024 * 1024);
+    const usable = images.filter(f => f.size <= 40 * 1024 * 1024);
+    setPhotos(current => {
+      const room = Math.max(0, MAX_PHOTOS - current.length);
+      const added = usable.slice(0, room).map(file => {
+        const url = URL.createObjectURL(file);
+        localUrlsRef.current.push(url);
+        const entry = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, file, url, w: 0, h: 0 };
+        const probe = new Image();
+        probe.onload = () => { entry.w = probe.naturalWidth; entry.h = probe.naturalHeight; };
+        probe.src = url;
+        return entry;
+      });
+      if (usable.length > room) setError(`You can send up to ${MAX_PHOTOS} photos at a time.`);
+      else if (tooBig.length) setError("Photos over 40 MB were skipped.");
+      else setError("");
+      return [...current, ...added];
+    });
+    composerRef.current?.focus();
+  }
+  function removePhoto(id) { setPhotos(current => current.filter(p => p.id !== id)); }
 
-  async function editMessage(message) {
-    const nextText = cleanText(editingText, MAX_MESSAGE_LENGTH);
+  async function saveEdit(message, value) {
+    const nextText = cleanText(value, MAX_MESSAGE_LENGTH);
     if (!nextText) return;
-    try { await updateDoc(doc(db, "conversations", conversationId, "messages", message.id), { text: nextText, edited: true, editedAt: serverTimestamp() }); setEditingId(""); setEditingText(""); }
-    catch (err) { setError("Could not edit this message."); }
+    try { await updateDoc(doc(db, "conversations", conversationId, "messages", message.id), { text: nextText, edited: true, editedAt: serverTimestamp() }); setEditingId(""); patchLocal(message.id, { text: nextText, edited: true }); }
+    catch { setError("Could not edit this message."); }
+  }
+  // Older pages aren't live, so mirror our own changes into them.
+  function patchLocal(id, patch) {
+    const cur = storeRef.current.get(id);
+    if (!cur) return;
+    const next = { ...cur, ...patch };
+    next._sig = sig(next);
+    storeRef.current.set(id, next);
+    bump();
   }
   async function removeMessage(message) {
     if (!window.confirm("Delete this message for everyone?")) return;
-    try { await updateDoc(doc(db, "conversations", conversationId, "messages", message.id), { deleted: true, text: "This message was deleted.", attachment: null, deletedAt: serverTimestamp() }); }
-    catch (err) { setError("Could not delete this message."); }
+    try { await updateDoc(doc(db, "conversations", conversationId, "messages", message.id), { deleted: true, text: "This message was deleted.", attachment: null, deletedAt: serverTimestamp() }); patchLocal(message.id, { deleted: true, text: "This message was deleted.", attachment: null }); }
+    catch { setError("Could not delete this message."); }
   }
   async function react(message, emoji) {
     const current = message.reactions || {};
     const users = current[emoji] || [];
     const next = users.includes(user.uid) ? users.filter(uid => uid !== user.uid) : [...users, user.uid];
-    try { await updateDoc(doc(db, "conversations", conversationId, "messages", message.id), { [`reactions.${emoji}`]: next }); }
-    catch (err) { setError("Could not update reaction."); }
+    try { await updateDoc(doc(db, "conversations", conversationId, "messages", message.id), { [`reactions.${emoji}`]: next }); patchLocal(message.id, { reactions: { ...current, [emoji]: next } }); }
+    catch { setError("Could not update reaction."); }
   }
 
   function startMessagePress(event, message) {
@@ -612,8 +957,10 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     const point = event.touches?.[0] || event;
     const x = point.clientX;
     const y = point.clientY;
+    const target = event.currentTarget;
     touchHoldTimer.current = setTimeout(() => {
-      openMessageMenu({ preventDefault() {}, stopPropagation() {}, clientX: x, clientY: y, currentTarget: event.currentTarget }, message);
+      navigator.vibrate?.(10);
+      openMessageMenu({ preventDefault() {}, stopPropagation() {}, clientX: x, clientY: y, currentTarget: target.querySelector(".ttdm-bubble") || target }, message);
     }, 480);
   }
   function cancelMessagePress() { clearTimeout(touchHoldTimer.current); }
@@ -623,7 +970,8 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     event.stopPropagation();
     const menuWidth = 238;
     const menuHeight = message.senderUid === user.uid ? 190 : 150;
-    const target = event.currentTarget?.getBoundingClientRect?.();
+    const bubble = event.currentTarget?.querySelector?.(".ttdm-bubble") || event.currentTarget;
+    const target = bubble?.getBoundingClientRect?.();
     const anchorX = target ? target.left + target.width / 2 : event.clientX;
     const anchorY = target ? target.top : event.clientY;
     const placeAbove = anchorY > menuHeight + 28;
@@ -639,14 +987,28 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     setContextMenu(null);
   }
 
-  sendRef.current = sendMessage;
-  const onComposerSend = useCallback((text) => sendRef.current?.(text), []);
-  const onComposerAttach = useCallback((file) => attachRef.current?.(file), []);
-  const onComposerEscape = useCallback(() => escapeRef.current?.(), []);
-  escapeRef.current = () => { if (replyTo) setReplyTo(null); };
+  // Stable callbacks for the memoised rows / composer (they read the latest state through this ref).
+  const live = useRef({});
+  live.current = { sendAll, sendFile, addPhotos, openMessageMenu, startMessagePress, cancelMessagePress, react, chooseReply, removeMessage, saveEdit, replyTo, onOpenProfile };
+  const onComposerSend = useCallback((text) => live.current.sendAll(text), []);
+  const onComposerAttach = useCallback((file) => live.current.sendFile(file), []);
+  const onComposerPhotos = useCallback((files) => live.current.addPhotos(files), []);
+  const onComposerEscape = useCallback(() => { if (live.current.replyTo) setReplyTo(null); }, []);
+  const actions = useMemo(() => ({
+    menu: (e, m) => live.current.openMessageMenu(e, m),
+    press: (e, m) => live.current.startMessagePress(e, m),
+    cancelPress: () => live.current.cancelMessagePress(),
+    react: (m, emoji) => live.current.react(m, emoji),
+    reply: (m) => { live.current.chooseReply(m); composerRef.current?.focus(); },
+    edit: (m) => setEditingId(m.id),
+    cancelEdit: () => setEditingId(""),
+    saveEdit: (m, v) => live.current.saveEdit(m, v),
+    remove: (m) => live.current.removeMessage(m),
+    openImage: (id, rect) => setViewer({ id, rect }),
+    openProfile: onOpenProfile ? (uid) => live.current.onOpenProfile?.(uid) : undefined
+  }), [Boolean(onOpenProfile)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Live (current) name, falling back to the copy saved on the inbox doc.
-  const contactName = contact => profileName({ ...(contact || {}), ...(getCachedProfile(contact?.uid) || {}) });
   const liveActive = useLiveProfile(activeContact?.uid, activeContact);
   const openProfile = onOpenProfile ? (uid) => onOpenProfile(uid) : undefined;
   const contactPressRef = useRef(null);
@@ -657,21 +1019,39 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   };
   const cancelContactPress = () => clearTimeout(contactPressRef.current?.timer);
 
-  // Build the chat timeline: day dividers + consecutive messages grouped like Discord.
-  const timeline = [];
-  let previous = null;
-  let lastMineId = "";
-  for (const message of messages) {
-    const ms = toMillis(message.createdAt) || Date.now();
-    const dayKey = new Date(ms).toDateString();
-    if (!previous || previous.dayKey !== dayKey) timeline.push({ kind: "day", key: `day-${dayKey}`, label: dayLabel(ms) });
-    const grouped = Boolean(previous && previous.dayKey === dayKey && previous.senderUid === message.senderUid && ms - previous.ms < GROUP_WINDOW_MS && !message.replyTo);
-    timeline.push({ kind: "message", key: message.id, message, grouped });
-    previous = { dayKey, senderUid: message.senderUid, ms };
-    if (message.senderUid === user.uid) lastMineId = message.id;
-  }
+  // Primitive-only fallbacks so rows don't re-render when the contacts list object changes.
+  const peerName = activeContact?.displayName || "", peerUser = activeContact?.username || "", peerAvatar = activeContact?.avatarUrl || "";
+  const peer = useMemo(() => ({ displayName: peerName, username: peerUser, avatarUrl: peerAvatar }), [peerName, peerUser, peerAvatar]);
+  const myName = profile?.displayName || "You", myUser = profile?.username || "", myAvatar = profile?.avatarUrl || "";
+  const me = useMemo(() => ({ displayName: myName, username: myUser, avatarUrl: myAvatar }), [myName, myUser, myAvatar]);
 
-  return <section ref={shellRef} className={`ttdm-shell ${mobileChatOpen && activeContact ? "is-chat-open" : ""}`}>
+  // Build the chat timeline: day separators + consecutive messages from the same person grouped into a stack.
+  const timeline = useMemo(() => {
+    const out = [];
+    const byId = new Map(messages.map(m => [m.id, m]));
+    let lastMineId = "";
+    for (const m of messages) if (m.senderUid === user.uid) lastMineId = m.id;
+    for (let i = 0; i < messages.length; i += 1) {
+      const m = messages[i], prev = messages[i - 1], next = messages[i + 1];
+      const ms = msgTime(m) || Date.now();
+      const dayKey = new Date(ms).toDateString();
+      const prevSameDay = prev && new Date(msgTime(prev) || Date.now()).toDateString() === dayKey;
+      if (!prevSameDay) out.push({ kind: "day", key: `day-${dayKey}`, label: dayLabel(ms) });
+      const joinsPrev = Boolean(prev && prevSameDay && prev.senderUid === m.senderUid && ms - msgTime(prev) < GROUP_WINDOW_MS && !m.replyTo);
+      const nextMs = next ? msgTime(next) || Date.now() : 0;
+      const joinsNext = Boolean(next && new Date(nextMs).toDateString() === dayKey && next.senderUid === m.senderUid && nextMs - ms < GROUP_WINDOW_MS && !next.replyTo);
+      const mine = m.senderUid === user.uid;
+      const status = !mine ? "" : m.optimistic ? "sending" : (m.readBy || []).includes(activeUid) ? "seen" : "sent";
+      out.push({ kind: "message", key: m.id, message: m, mine, start: !joinsPrev, end: !joinsNext, status, showStatusLabel: mine && m.id === lastMineId, quotedUid: m.replyTo ? byId.get(m.replyTo.id)?.senderUid || "" : "" });
+    }
+    return out;
+  }, [messages, user.uid, activeUid]);
+
+  const viewerImages = useMemo(() => viewer ? messages
+    .filter(m => m.type === "image" && !m.deleted && !m.optimistic && safeUrl(m.attachment?.url))
+    .map(m => ({ id: m.id, url: m.attachment.url, name: m.attachment.name, senderName: m.senderUid === user.uid ? "You" : (getCachedProfile(m.senderUid)?.displayName || m.senderName || peer.displayName), when: fullStamp(m.createdAt) })) : [], [viewer, messages, user.uid, peer.displayName]);
+
+  return <section ref={shellRef} className={`ttdm-shell tt44 ${mobileChatOpen && activeContact ? "is-chat-open" : ""}`}>
     <aside className="ttdm-sidebar" aria-label="Conversations">
       <div className="ttdm-sidebar-head">
         <div><span className="tt-eyebrow">YOUR INBOX</span><h1>Messages</h1></div>
@@ -725,61 +1105,38 @@ export default function Messages({ user, profile, contacts = [], preferences = n
           <span className="ttdm-encrypted-label">DIRECT MESSAGE</span>
         </header>
 
-        <div className="ttdm-message-scroll" ref={scrollRef} onScroll={handleScroll} onLoadCapture={handleMediaLoad} onLoadedMetadataCapture={handleMediaLoad}>
-          <div className="ttdm-welcome">
-            <Avatar contact={activeContact} size="large" onOpen={openProfile} />
-            <h2><UserName uid={activeContact.uid} fallback={activeContact} onClick={openProfile ? () => openProfile(activeContact.uid) : undefined} /></h2>
-            <p>This is the beginning of your direct message history with <b>{profileName(liveActive)}</b>.</p>
-            {messages.length === 0 && <span className="ttdm-welcome-hint">Say hi — your first message starts the conversation 👋</span>}
-          </div>
+        <div className="ttdm-message-scroll" ref={scrollRef} onScroll={handleScroll}>
+          <div className="ttdm-content" ref={contentRef}>
+            <div ref={topSentinelRef} className="ttdm-top-sentinel" aria-hidden="true" />
+            {older.done || !loadedRef.current ? <div className="ttdm-welcome">
+              <Avatar contact={activeContact} size="large" onOpen={openProfile} />
+              <h2><UserName uid={activeContact.uid} fallback={activeContact} onClick={openProfile ? () => openProfile(activeContact.uid) : undefined} /></h2>
+              <p>This is the beginning of your direct message history with <b>{profileName(liveActive)}</b>.</p>
+              {loadedRef.current && messages.length === 0 && <span className="ttdm-welcome-hint">Say hi — your first message starts the conversation 👋</span>}
+            </div> : <div className="ttdm-older">
+              {older.loading ? <span className="ttdm-spinner" aria-label="Loading older messages" /> : <button type="button" onClick={loadOlder}>Load older messages</button>}
+            </div>}
 
-          {timeline.map(item => {
-            if (item.kind === "day") return <div className="ttdm-day-divider" key={item.key} role="separator"><span>{item.label}</span></div>;
-            const { message, grouped } = item;
-            const mine = message.senderUid === user.uid;
-            const senderUid = message.senderUid || (mine ? user.uid : activeContact.uid);
-            const fallbackSender = mine
-              ? { displayName: profile?.displayName || message.senderName || "You", username: profile?.username, avatarUrl: profile?.avatarUrl || message.senderAvatarUrl }
-              : { displayName: message.senderName || activeContact.displayName, username: activeContact.username, avatarUrl: message.senderAvatarUrl || activeContact.avatarUrl };
-            const openSender = openProfile ? () => openProfile(senderUid) : undefined;
-            const quoted = message.replyTo ? messages.find(item => item.id === message.replyTo.id) : null;
-            return <article
-              key={item.key}
-              onContextMenu={event => openMessageMenu(event, message)}
-              onTouchStart={event => startMessagePress(event, message)}
-              onTouchMove={cancelMessagePress}
-              onTouchEnd={cancelMessagePress}
-              onTouchCancel={cancelMessagePress}
-              className={`ttdm-message ${mine ? "mine" : "theirs"} ${grouped ? "is-grouped" : ""} ${message.optimistic ? "is-pending" : ""}`}
-            >
-              <div className="ttdm-message-gutter">
-                {grouped ? <time className="ttdm-gutter-time" title={fullStamp(message.createdAt)}>{stamp(message.createdAt)}</time> : <Avatar uid={senderUid} contact={fallbackSender} onOpen={openProfile} />}
-              </div>
-              <div className="ttdm-message-body">
-                {!grouped && <div className="ttdm-message-meta"><strong><UserName uid={senderUid} fallback={fallbackSender} onClick={openSender} /></strong><time title={fullStamp(message.createdAt)}>{fullStamp(message.createdAt)}</time></div>}
-                {message.replyTo && <div className="ttdm-reply-quote"><Icon name="reply" size={13} /><b>{quoted?.senderUid ? <LiveName uid={quoted.senderUid} fallback={{ displayName: message.replyTo.senderName }} /> : message.replyTo.senderName}</b><span>{message.replyTo.text}</span></div>}
-                {message.deleted ? <p className="ttdm-deleted">This message was deleted.</p> : editingId === message.id ? <div className="ttdm-edit-box">
-                  <input autoFocus value={editingText} onChange={e => setEditingText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") editMessage(message); if (e.key === "Escape") setEditingId(""); }} aria-label="Edit message" />
-                  <div><span>Enter to save · Esc to cancel</span><button type="button" onClick={() => setEditingId("")}>Cancel</button><button type="button" className="is-primary" onClick={() => editMessage(message)}>Save</button></div>
-                </div> : <>
-                  {message.text && <p className="ttdm-message-text">{message.text}{message.edited && <small className="ttdm-edited"> (edited)</small>}</p>}
-                  {safeUrl(message.attachment?.url) && <div className="ttdm-attachment">{message.type === "image" ? <a href={message.attachment.url} target="_blank" rel="noopener noreferrer"><img src={message.attachment.url} alt={message.attachment.name} loading="lazy" /></a> : message.type === "video" ? <video src={message.attachment.url} controls preload="metadata" /> : <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noopener noreferrer" download><span><Icon name="paperclip" size={18} /></span><div><b>{message.attachment.name}</b><small>{(message.attachment.size / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}</div>}
-                </>}
-                {message.reactions && <div className="ttdm-reactions">{Object.entries(message.reactions).filter(([, ids]) => ids?.length).map(([emoji, ids]) => <button type="button" key={emoji} className={ids.includes(user.uid) ? "selected" : ""} onClick={() => react(message, emoji)}>{emoji} <span>{ids.length}</span></button>)}</div>}
-                {mine && message.optimistic && <small className="ttdm-read-state is-sending">Sending…</small>}
-                {mine && !message.optimistic && message.id === lastMineId && <small className="ttdm-read-state">{(message.readBy || []).includes(activeUid) ? <><Icon name="check" size={12} stroke={2.6} /> Seen</> : "Sent"}</small>}
-              </div>
-              {!message.deleted && !message.optimistic && <div className="ttdm-hover-actions" role="toolbar" aria-label="Message actions">
-                {QUICK_REACTIONS.map(emoji => <button type="button" key={emoji} title={`React ${emoji}`} onClick={() => react(message, emoji)}>{emoji}</button>)}
-                <button type="button" title="Reply" aria-label="Reply" onClick={() => { chooseReply(message); composerRef.current?.focus(); }}><Icon name="reply" size={16} /></button>
-                {mine && <button type="button" title="Edit" aria-label="Edit" onClick={() => { setEditingId(message.id); setEditingText(message.text || ""); }}><Icon name="pen" size={15} /></button>}
-                {mine && <button type="button" className="danger" title="Delete" aria-label="Delete" onClick={() => removeMessage(message)}><Icon name="trash" size={15} /></button>}
-                <button type="button" title="More" aria-label="More actions" onClick={event => openMessageMenu(event, message)}><Icon name="more" size={18} stroke={3} /></button>
-              </div>}
-            </article>;
-          })}
-          {typingUsers.length > 0 && <div className="ttdm-typing" aria-live="polite"><span className="ttdm-typing-dots"><i /><i /><i /></span><b>{profileName(liveActive)}</b> is typing…</div>}
-          <div ref={bottomRef} />
+            {timeline.map(item => item.kind === "day"
+              ? <div className="ttdm-day" key={item.key} role="separator"><span>{item.label}</span></div>
+              : <MessageRow
+                key={item.key}
+                message={item.message}
+                mine={item.mine}
+                start={item.start}
+                end={item.end}
+                status={item.status}
+                showStatusLabel={item.showStatusLabel}
+                editing={editingId === item.message.id}
+                quotedUid={item.quotedUid}
+                peerUid={activeContact.uid}
+                meUid={user.uid}
+                peer={peer}
+                me={me}
+                actions={actions}
+              />)}
+            {typingUsers.length > 0 && <div className="ttdm-typing-row" aria-live="polite"><span className="ttdm-typing-bubble"><span className="ttdm-typing-dots"><i /><i /><i /></span></span><small><b>{profileName(liveActive)}</b> is typing…</small></div>}
+          </div>
         </div>
 
         {newBelow > 0 && <button type="button" className="ttdm-jump" onClick={jumpToLatest}><Icon name="down" size={15} stroke={2.4} /> {newBelow} new message{newBelow === 1 ? "" : "s"}</button>}
@@ -791,17 +1148,25 @@ export default function Messages({ user, profile, contacts = [], preferences = n
           <div className="ttdm-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} onClick={event => event.stopPropagation()} onContextMenu={event => event.preventDefault()}>
             <div className="ttdm-context-reactions">{EMOJIS.map(emoji => <button key={emoji} type="button" title={`React ${emoji}`} onClick={() => { react(contextMenu.message, emoji); setContextMenu(null); }}>{emoji}</button>)}</div>
             <button type="button" onClick={() => { chooseReply(contextMenu.message); composerRef.current?.focus(); }}><Icon name="reply" size={16} /> Reply</button>
-            {contextMenu.message.text && <button type="button" onClick={() => { navigator.clipboard?.writeText(contextMenu.message.text).catch(() => {}); setContextMenu(null); }}><Icon name="check" size={16} /> Copy text</button>}
+            {contextMenu.message.type === "image" && contextMenu.message.attachment?.url && <button type="button" onClick={() => { setViewer({ id: contextMenu.message.id, rect: null }); setContextMenu(null); }}><Icon name="image" size={16} /> View photo</button>}
+            {contextMenu.message.text && !contextMenu.message.deleted && <button type="button" onClick={() => { navigator.clipboard?.writeText(contextMenu.message.text).catch(() => {}); setContextMenu(null); }}><Icon name="check" size={16} /> Copy text</button>}
             {contextMenu.message.senderUid === user.uid && !contextMenu.message.deleted && <>
-              <button type="button" onClick={() => { setEditingId(contextMenu.message.id); setEditingText(contextMenu.message.text || ""); setContextMenu(null); }}><Icon name="pen" size={16} /> Edit message</button>
+              {contextMenu.message.type !== "image" && <button type="button" onClick={() => { setEditingId(contextMenu.message.id); setContextMenu(null); }}><Icon name="pen" size={16} /> Edit message</button>}
               <button type="button" className="danger" onClick={() => { removeMessage(contextMenu.message); setContextMenu(null); }}><Icon name="trash" size={16} /> Delete message</button>
             </>}
           </div>
         </div>}
 
         <div className="ttdm-composer-wrap">
-          {replyTo && <div className="ttdm-replying"><span><Icon name="reply" size={14} /> Replying to <b>{replyTo.senderName || "message"}</b><em>{replyTo.text || replyTo.attachment?.name || ""}</em></span><button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><Icon name="close" size={14} /></button></div>}
+          {replyTo && <div className="ttdm-replying"><span><Icon name="reply" size={14} /> Replying to <b>{replyTo.senderName || "message"}</b><em>{replyTo.text || (replyTo.type === "image" ? "📷 Photo" : replyTo.attachment?.name) || ""}</em></span><button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><Icon name="close" size={14} /></button></div>}
           {error && <div className="ttdm-error" role="alert"><span>{error}</span><button type="button" aria-label="Dismiss" onClick={() => setError("")}><Icon name="close" size={14} /></button></div>}
+          {photos.length > 0 && <div className="ttdm-tray" aria-label="Photos to send">
+            {photos.map(p => <div className="ttdm-tray-item" key={p.id}>
+              <img src={p.url} alt="" decoding="async" />
+              <button type="button" aria-label="Remove photo" onClick={() => removePhoto(p.id)}><Icon name="close" size={13} stroke={2.6} /></button>
+            </div>)}
+            {photos.length < MAX_PHOTOS && <button type="button" className="ttdm-tray-add" aria-label="Add more photos" onClick={() => shellRef.current?.querySelector('.ttdm-composer input[accept="image/*"]')?.click()}><Icon name="plus" size={18} stroke={2.4} /></button>}
+          </div>}
           <Composer
             ref={composerRef}
             placeholder={`Message ${profileName(liveActive)}`}
@@ -809,8 +1174,10 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             sending={sending}
             uploading={uploading}
             hasReply={Boolean(replyTo)}
+            hasPhotos={photos.length > 0}
             onSend={onComposerSend}
             onTyping={handleTyping}
+            onPickPhotos={onComposerPhotos}
             onAttach={onComposerAttach}
             onEscape={onComposerEscape}
           />
@@ -818,5 +1185,12 @@ export default function Messages({ user, profile, contacts = [], preferences = n
         </div>
       </> : <div className="ttdm-empty-chat"><div><Icon name="mail" size={34} /></div><h2>Your conversations, in one place.</h2><p>{contacts.length ? "Pick a conversation on the left to start chatting." : "Add friends from Explore — once they accept, you can message them here."}</p></div>}
     </main>
+    {viewer && viewerImages.length > 0 && <ImageViewer
+      key={viewer.id}
+      images={viewerImages}
+      startIndex={Math.max(0, viewerImages.findIndex(i => i.id === viewer.id))}
+      originRect={viewer.rect}
+      onClose={() => setViewer(null)}
+    />}
   </section>;
 }
