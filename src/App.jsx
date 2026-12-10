@@ -84,6 +84,7 @@ const navigation = [
   { id: "messages", icon: "mail", label: "Messages" },
   { id: "communities", icon: "users", label: "Communities" },
   { id: "bookmarks", icon: "bookmark", label: "Saved" },
+  { id: "wallet", icon: "wallet", label: "Wallet" }, // out28: Wallet moved here from the profile menus
 ];
 
 // Phone bottom tab bar (X / Discord style). Create sits in the middle.

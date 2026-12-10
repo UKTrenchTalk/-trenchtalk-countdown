@@ -271,10 +271,6 @@ export default function ProfileEditor({
           <span className="ttpe-nav-icon"><Icon name="settings" size={18} /></span>
           Settings
         </button>
-        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate?.("wallet")}>
-          <span className="ttpe-nav-icon"><Icon name="wallet" size={18} /></span>
-          Wallet
-        </button>
 
         <div className="ttpe-sidebar-divider" />
 

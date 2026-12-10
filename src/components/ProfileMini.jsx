@@ -82,6 +82,23 @@ export function TopBadge({ text, className = "" }) {
   );
 }
 
+/** out28: desktop sidebar profile card. The tag becomes a small rounded icon chip
+ * next to the name; the full tag title(s) show in a tooltip (title) and to
+ * screen readers (aria-label). Works for any tag text. */
+export function SideBadgeChip({ text }) {
+  const badges = splitBadges(text);
+  if (!badges.length) return null;
+  const label = badges.join(" · ");
+  return (
+    <span className="tt-sidebadge-chip" title={label} aria-label={`Badge: ${label}`} role="img">
+      <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3.2 14 5l2.7-.3.8 2.6 2.3 1.5-1 2.5 1 2.5-2.3 1.5-.8 2.6L14 17.6 12 19.4l-2-1.8-2.7.3-.8-2.6-2.3-1.5 1-2.5-1-2.5 2.3-1.5.8-2.6L10 5z" transform="translate(0 0.6)" />
+        <path d="m9.2 11.4 2 2 3.6-3.8" />
+      </svg>
+    </span>
+  );
+}
+
 /** Desktop bottom-left profile card (compact): banner behind the row, small
  * decorated avatar, name (with name style), @handle + top badge pill, cog. */
 export function RailProfile({ profile, name, username, active, onOpen, onSettings }) {
@@ -89,12 +106,14 @@ export function RailProfile({ profile, name, username, active, onOpen, onSetting
     <div className={miniClass(profile, `tt-sidecard ${active ? "active" : ""}`)} style={miniVars(profile)}>
       <div className="tt-sidecard-banner" aria-hidden="true" />
       <div className="tt-sidecard-row">
-        <button type="button" className="tt-sidecard-open" onClick={onOpen} aria-label={`Open my profile (${name})`} title="My profile">
+        <button type="button" className="tt-sidecard-open" onClick={onOpen} aria-label={`Open my profile (${name})`}>
           <MiniAvatar profile={profile} name={name} className="tt-sidecard-avatar" />
           <span className="tt-sidecard-identity tt-profile-details">
-            <h2 className="tt-mini-name">{name}</h2>
+            <span className="tt-sidecard-nameline">
+              <h2 className="tt-mini-name">{name}</h2>
+              {profile?.badgeText && <SideBadgeChip text={profile.badgeText} />}
+            </span>
             <small className="tt-sidecard-handle">@{username}</small>
-            {profile?.badgeText && <TopBadge text={profile.badgeText} className="tt-sidecard-badge" />}
           </span>
         </button>
         {onSettings && (

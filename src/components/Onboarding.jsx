@@ -23,7 +23,7 @@ export const TOUR_STEPS = [
   { id: "communities", tour: "communities", title: "Communities", body: "Rooms are split into channels and categories. Roles colour your name and unlock channels; some have slowmode or are 18+ only." },
   { id: "saved", tour: "saved", title: "Saved", body: "Posts you bookmark are kept here so you can find them later.", desktopOnly: true },
   { id: "create", tour: "create", title: "Create", body: "Share a thought, a chart or a call with your community. On your phone this is the + button." },
-  { id: "wallet", tour: "wallet", title: "Wallet", body: "Connect Phantom, Solflare or Backpack to see balances and send. TrenchTalk is non-custodial: we never hold your coins or see your keys.", drawer: true, revealPage: "profile-settings" },
+  { id: "wallet", tour: "wallet", title: "Wallet", body: "Connect Phantom, Solflare or Backpack to see balances and send. TrenchTalk is non-custodial: we never hold your coins or see your keys.", drawer: true }, // out28: Wallet is in the desktop sidebar now
   { id: "profile", tour: "profile", title: "Profile & Settings", body: "Your profile lives here, and the cog opens Settings. Replay this tour any time from Settings → Help & Legal.", drawer: true, revealPage: "home" },
   { id: "done", title: "You're all set", body: "That's the tour. Hop into a community, post something, or customise your profile whenever you're ready." }
 ];

@@ -175,3 +175,46 @@
   .tt-dashboard.tt-sidebar-collapsed .tt-post-button { border-radius: 50%; }
   .tt-dashboard.tt-sidebar-collapsed .tt-nav-item { padding: 0; justify-content: center; }
 }
+
+/* =====================================================================
+   out28 desktop sidebar tweaks (>=751px only): floating profile card,
+   compact badge chip next to the name, sidebar panel ends under Create.
+   ===================================================================== */
+@media (min-width: 751px) {
+  /* Sidebar panel hugs its content and ends neatly under Create. */
+  .tt-dashboard .tt-sidebar {
+    align-self: start;
+    height: auto;
+    max-height: 100%;
+    overflow: visible;
+  }
+  .tt-dashboard .tt-create-wrap { z-index: 60; }
+
+  /* Profile card: resting float + a slightly stronger lift on hover. */
+  .tt-dashboard .tt-sidecard.tt-mini {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px -10px rgb(0 0 0 / .55), 0 2px 4px -2px rgb(0 0 0 / .3);
+    transition: transform .22s var(--tt-ease, ease), box-shadow .22s ease, border-color .22s ease;
+  }
+  .tt-dashboard .tt-sidecard.tt-mini:hover,
+  .tt-dashboard .tt-sidecard.tt-mini:focus-within {
+    transform: translateY(-4px);
+    box-shadow: 0 16px 28px -12px rgb(0 0 0 / .65), 0 3px 6px -3px rgb(0 0 0 / .35), 0 0 0 1.5px color-mix(in srgb, var(--mini-accent, var(--tt-accent)) 55%, transparent);
+  }
+  .tt-dashboard .tt-sidecard.tt-mini:active { transform: translateY(-1px); }
+
+  /* Name + compact badge chip on one line. */
+  .tt-sidecard-nameline { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+  .tt-sidecard-nameline .tt-mini-name { flex: 0 1 auto; min-width: 0; }
+  .tt-sidebadge-chip {
+    flex: none; width: 17px; height: 17px; display: inline-grid; place-items: center;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--mini-accent, var(--tt-accent)) 30%, transparent);
+    color: var(--tt-text);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mini-accent, var(--tt-accent)) 55%, transparent);
+  }
+  .tt-sidebadge-chip svg { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-dashboard .tt-sidecard.tt-mini { transition: none; }
+}

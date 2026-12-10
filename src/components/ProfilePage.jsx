@@ -115,7 +115,6 @@ export default function ProfilePage({
         <button type="button" className="ttpe-nav-item active" onClick={() => onNavigate("profile")}><span className="ttpe-nav-icon"><Icon name="user" size={18} /></span>My Profile</button>
         <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile-customisation")}><span className="ttpe-nav-icon"><Icon name="sparkle" size={18} /></span>Profile Customisation</button>
         <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("profile-settings")}><span className="ttpe-nav-icon"><Icon name="settings" size={18} /></span>Settings</button>
-        <button type="button" className="ttpe-nav-item" onClick={() => onNavigate("wallet")}><span className="ttpe-nav-icon"><Icon name="wallet" size={18} /></span>Wallet</button>
         <div className="ttpe-sidebar-divider" />
         <div className="ttpe-sidebar-account"><div className="ttpe-sidebar-avatar">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : displayName[0]?.toUpperCase()}</div><div className="ttpe-sidebar-account-info"><strong>{displayName}</strong><span>@{username}</span></div></div>
         <div className="ttpe-saved-accounts">
