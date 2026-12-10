@@ -14,7 +14,7 @@
 //
 // Every return is a fresh page load of /?page=wallet&ttw=... :
 //   - phone browser: the wallet opens that https URL in the browser again;
-//   - Android app 1.2.0+: the wallet opens trenchtalk://wallet?... and MainActivity loads
+//   - Android app 1.1.3+: the wallet opens trenchtalk://wallet?... and MainActivity loads
 //     https://www.trenchtalk.live/?page=wallet&... in the app's WebView (needs the new APK).
 import "./polyfills.js";
 import nacl from "tweetnacl";
@@ -54,7 +54,7 @@ export function b58decode(text) {
 /* --------------------------------- platform -------------------------------- */
 const ua = () => (typeof navigator === "undefined" ? "" : navigator.userAgent || "");
 export const isPhoneUA = () => /Android|iPhone|iPad|iPod/i.test(ua());
-/** TrenchTalk Android app version from its user agent ("TrenchTalkApp/1.1.2 (Android)"), or "". */
+/** TrenchTalk Android app version from its user agent ("TrenchTalkApp/1.1.3 (Android)"), or "". */
 export function androidAppVersion() {
   const match = ua().match(/TrenchTalkApp\/(\d+(?:\.\d+)*) \(Android\)/);
   if (match) return match[1];
@@ -66,8 +66,8 @@ const versionAtLeast = (version, min) => {
   for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); }
   return true;
 };
-/** The Android app can receive wallet replies from 1.2.0 (trenchtalk://wallet intent filter). */
-export const WALLET_RETURN_MIN_ANDROID = "1.2.0";
+/** The Android app can receive wallet replies from 1.1.3 (trenchtalk://wallet intent filter). */
+export const WALLET_RETURN_MIN_ANDROID = "1.1.3";
 export function isWindowsApp() {
   try { return window.__TT_NATIVE__ === "windows" || !!(window.__TAURI__ || window.__TAURI_INTERNALS__); } catch { return false; }
 }
