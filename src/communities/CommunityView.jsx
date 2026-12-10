@@ -3,6 +3,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icon.jsx";
 import { UserAvatar, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { openReport } from "../admin/ReportDialog.jsx"; // out29
+import { adminDeletePost, isStaffProfile } from "../admin/adminService.js"; // out29
 import { CommunityIcon } from "./CommunityIcon.jsx";
 import {
   MAX_IMAGES, MAX_POST, MAX_REPLY, addReply, ageFromDob, cancelRequest, confirmAdult, createPost, deletePost, deleteReply,
@@ -176,6 +178,7 @@ const PostCard = memo(function PostCard({ post, perms, channel, onOpenProfile })
   }
   const mine = post.authorUid === user.uid;
   const canDelete = mine || perms.has("manageMessages");
+  const staff = isStaffProfile(user.uid, useLiveProfile(user.uid).verified); // out29: TrenchTalk admins
   const canPin = perms.has("pinMessages");
   const [authorDoc, setAuthorDoc] = useState(null);
   const canModerate = !mine && (ctx.base.has("kickMembers") || ctx.base.has("banMembers"));
@@ -194,12 +197,14 @@ const PostCard = memo(function PostCard({ post, perms, channel, onOpenProfile })
           <CommunityName uid={post.authorUid} badge onClick={() => onOpenProfile?.(post.authorUid)} />
           <time>{post.pending ? "sending…" : timeAgo(post.createdAt)}</time>
           {post.pinned && <span className="tt-cm-pin-label"><Icon name="bookmark" size={12} /> Pinned</span>}
-          {(canDelete || canPin || canModerate) && (
+          {(canDelete || canPin || canModerate || !mine || staff) && (
             <div className="tt-cm-post-menu">
               <button type="button" className="tt-cm-icon-button" aria-label="Post options" aria-expanded={menu} onClick={() => setMenu(value => !value)}><Icon name="more" size={18} stroke={3} /></button>
               {menu && <div className="tt-cm-menu" role="menu" onMouseLeave={() => setMenu(false)}>
                 {canPin && <button type="button" role="menuitem" onClick={() => { setMenu(false); setPinned(user, community.id, post.id, !post.pinned).catch(() => {}); }}>{post.pinned ? "Unpin post" : "Pin post"}</button>}
                 {canDelete && <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); if (window.confirm("Delete this post?")) deletePost(community.id, post.id, actor, post).catch(() => {}); }}>Delete post</button>}
+                {!canDelete && staff && <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); if (window.confirm("Delete this post for everyone? (TrenchTalk admin)")) adminDeletePost(user.uid, { targetType: "cpost", targetId: post.id, communityId: community.id, targetUid: post.authorUid, preview: String(post.text || "").slice(0, 200) }).catch(() => {}); }}>Delete post (admin)</button>}
+                {!mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); openReport({ targetType: "cpost", targetId: post.id, communityId: community.id, targetUid: post.authorUid, preview: String(post.text || "").slice(0, 200), label: String(post.text || "").slice(0, 120) || `Post in c/${community.id}` }); }}>Report post</button>}
                 {canModerate && above && ctx.base.has("kickMembers") && <button type="button" role="menuitem" className="danger" onClick={() => mod(false)}>Kick author</button>}
                 {canModerate && above && ctx.base.has("banMembers") && <button type="button" role="menuitem" className="danger" onClick={() => mod(true)}>Ban author</button>}
               </div>}
@@ -573,7 +578,8 @@ function CommunityMenu({ onPick, prefs }) {
     member && (base.has("changeNickname")) && ["nick", "Change nickname", "edit"],
     member && ["hideMuted", prefs?.hideMuted ? "Show muted channels" : "Hide muted channels", "eye"],
     member && !ownerCheck(community, user.uid, member) && "sep",
-    member && !ownerCheck(community, user.uid, member) && ["leave", "Leave community", "leave"]
+    member && !ownerCheck(community, user.uid, member) && ["leave", "Leave community", "leave"],
+    !ownerCheck(community, user.uid, member) && ["report", "Report community", "flag"]
   ].filter(Boolean);
   return (
     <div className="tt-cm-servermenu" ref={ref}>
@@ -582,8 +588,8 @@ function CommunityMenu({ onPick, prefs }) {
       </button>
       {open && <div className="tt-cm-menu tt-cm-servermenu-list" role="menu">
         {items.map((item, index) => item === "sep" ? <hr key={`sep${index}`} /> : (
-          <button key={item[0]} type="button" role="menuitem" className={item[0] === "leave" ? "danger" : item[0] === "invite" ? "is-accent" : ""}
-            onClick={() => (item[0] === "invite" ? invite() : pick(item[0]))}>{item[1]}</button>
+          <button key={item[0]} type="button" role="menuitem" className={item[0] === "leave" || item[0] === "report" ? "danger" : item[0] === "invite" ? "is-accent" : ""}
+            onClick={() => (item[0] === "invite" ? invite() : item[0] === "report" ? (setOpen(false), openReport({ targetType: "community", targetId: community.id, targetUid: community.ownerUid || "", label: `c/${community.id} · ${community.name || ""}` })) : pick(item[0]))}>{item[1]}</button>
         ))}
       </div>}
     </div>

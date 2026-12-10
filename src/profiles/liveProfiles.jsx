@@ -9,6 +9,26 @@ import { db } from "../firebase.js";
 import { DecoratedAvatar, nameStyleId } from "../components/profileCosmetics.jsx";
 import "./liveProfiles.css";
 
+// out29: admin-granted badges. "team" = green TrenchTalk Verified, "blue" = Verified.
+const VERIFIED_LABELS = { team: "TrenchTalk Verified", blue: "Verified" };
+/** Small check badge next to a name. Pass `kind` directly, or `uid` to read it live. */
+export function VerifiedBadge({ kind, size = 15, className = "" }) {
+  const label = VERIFIED_LABELS[kind];
+  if (!label) return null;
+  return (
+    <span className={`tt-verified is-${kind} ${className}`} title={label} aria-label={label} role="img" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+        <path className="tt-verified-seal" d="M12 1.6 14.6 3.5l3.2-.2 1 3.1 2.7 1.8-1 3.1 1 3.1-2.7 1.8-1 3.1-3.2-.2L12 22.4l-2.6-1.9-3.2.2-1-3.1-2.7-1.8 1-3.1-1-3.1 2.7-1.8 1-3.1 3.2.2z" />
+        <path className="tt-verified-tick" d="m7.8 12.2 2.9 2.9 5.6-6" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+export function LiveVerifiedBadge({ uid, size, className }) {
+  const p = useLiveProfile(uid);
+  return <VerifiedBadge kind={p.verified} size={size} className={className} />;
+}
+
 const KEEP_WARM_MS = 60_000;
 const entries = new Map(); // uid -> { data, subs:Set, unsub, timer, loaded }
 
@@ -114,6 +134,7 @@ export const UserName = memo(function UserName({ uid, fallback, handle = false, 
     <Clickable onClick={onClick} label={onClick ? `Open ${profileName(p)}'s profile` : undefined}
       className={`tt-uname ${fx !== "none" ? `name-fx-${fx}` : ""} ${p.nameColor ? "has-colour" : ""} ${className}`} style={style ? { ...profileVars(p), ...style } : profileVars(p)}>
       <span className="tt-un" title={nameOverride ? profileName(p) : undefined}>{nameOverride || profileName(p)}</span>
+      {p.verified && <VerifiedBadge kind={p.verified} size={15} />}
       {badge && p.badgeText && <span className="tt-ubadge" title={p.badgeText}>{p.badgeText}</span>}
       {handle && p.username && <span className="tt-uhandle">@{p.username}</span>}
     </Clickable>

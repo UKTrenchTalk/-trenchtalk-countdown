@@ -3,6 +3,7 @@
 // same fields as the full profile (cardColor, profileTheme, bannerUrl,
 // decoration, nameStyle, badgeText), so everyone's customisation shows up.
 import { DecoratedAvatar, decorationId, nameStyleId } from "./profileCosmetics.jsx";
+import { LiveVerifiedBadge, VerifiedBadge } from "../profiles/liveProfiles.jsx";
 
 export function miniVars(profile) {
   const vars = {};
@@ -55,7 +56,7 @@ export function PersonCard({ person, onOpen }) {
       <div className="tt-mini-body">
         <MiniAvatar profile={person} name={name} />
         <div className="tt-mini-identity">
-          <h2 className="tt-mini-name">{name}</h2>
+          <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2><VerifiedBadge kind={person.verified} size={16} /></span>
           <span className="tt-mini-handle">{handle ? `@${handle}` : "TrenchTalk member"}</span>
         </div>
         {person.badgeText && <TopBadge text={person.badgeText} />}
@@ -101,7 +102,7 @@ export function SideBadgeChip({ text }) {
 
 /** Desktop bottom-left profile card (compact): banner behind the row, small
  * decorated avatar, name (with name style), @handle + top badge pill, cog. */
-export function RailProfile({ profile, name, username, active, onOpen, onSettings }) {
+export function RailProfile({ uid, profile, name, username, active, onOpen, onSettings }) {
   return (
     <div className={miniClass(profile, `tt-sidecard ${active ? "active" : ""}`)} style={miniVars(profile)}>
       <div className="tt-sidecard-banner" aria-hidden="true" />
@@ -111,6 +112,7 @@ export function RailProfile({ profile, name, username, active, onOpen, onSetting
           <span className="tt-sidecard-identity tt-profile-details">
             <span className="tt-sidecard-nameline">
               <h2 className="tt-mini-name">{name}</h2>
+              {uid && <LiveVerifiedBadge uid={uid} size={15} />}
               {profile?.badgeText && <SideBadgeChip text={profile.badgeText} />}
             </span>
             <small className="tt-sidecard-handle">@{username}</small>
@@ -129,7 +131,7 @@ export function RailProfile({ profile, name, username, active, onOpen, onSetting
 const StatNumber = ({ value }) => (value == null ? <i className="tt-skel" aria-label="Loading" /> : <b>{value}</b>);
 
 /** Phone account drawer header: the profile card, shrunk. */
-export function DrawerProfile({ profile, name, username, stats, onOpen, onClose, closeTabIndex = 0 }) {
+export function DrawerProfile({ uid, profile, name, username, stats, onOpen, onClose, closeTabIndex = 0 }) {
   return (
     <div className={miniClass(profile, "tt-mini-drawer")} style={miniVars(profile)} data-tour="profile">
       <div className="tt-mini-banner" style={miniBannerStyle(profile)}>
@@ -143,7 +145,7 @@ export function DrawerProfile({ profile, name, username, stats, onOpen, onClose,
             <MiniAvatar profile={profile} name={name} />
           </button>
           <div className="tt-mini-identity">
-            <h2 className="tt-mini-name">{name}</h2>
+            <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2>{uid && <LiveVerifiedBadge uid={uid} size={16} />}</span>
             <span className="tt-mini-sub">
               <span className="tt-mini-handle">@{username}</span>
               {profile?.badgeText && <TopBadge text={profile.badgeText} />}

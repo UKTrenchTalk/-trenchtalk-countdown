@@ -1,11 +1,11 @@
 import { cloneElement, isValidElement, useState } from "react";
-import { UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { LiveVerifiedBadge, UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
 import Icon from "./Icon.jsx";
 import { DecoratedAvatar, ProfileEffect, nameStyleId } from "./profileCosmetics.jsx";
 import { safeUrl, EXTERNAL_LINK } from "../security/guard.js";
 import { bannerGradientCss } from "../profiles/bannerGradients.js";
 
-function ProfileCard({ profile, displayName, username, relationshipStats = {}, postsCount = null }) {
+function ProfileCard({ uid, profile, displayName, username, relationshipStats = {}, postsCount = null }) {
   const accent = profile?.accentColor || "#b9d85a";
   const stats = [
     { label: "Following", value: relationshipStats.following ?? 0 },
@@ -33,7 +33,7 @@ function ProfileCard({ profile, displayName, username, relationshipStats = {}, p
           </div>
         </DecoratedAvatar>
         <div className={`tt-public-profile-identity font-${profile?.fontFamily || "space"} name-${profile?.nameSize || "large"} name-fx-${nameStyleId(profile?.nameStyle)}`}>
-          <div><h2>{displayName}</h2><span>@{username}</span></div>
+          <div><h2>{displayName}{uid && <LiveVerifiedBadge uid={uid} size={22} className="tt-profile-verified" />}</h2><span>@{username}</span></div>
           <p>{profile?.bio || "No bio added yet."}</p>
           {links.length > 0 && <div className="tt-profile-links">{links.map(([label, url]) => <a key={label} href={url} {...EXTERNAL_LINK}>{label} ↗</a>)}</div>}
         </div>
@@ -69,7 +69,7 @@ export default function ProfilePage({
   currentUid, socialState = {}, onFollow, onFriendRequest,
   friendRequests = [], onFriendRequestDecision,
   relationshipStats = {}, friends = [], backLabel = "Back to Explore",
-  onOpenProfile, communitiesSlot = null,
+  onOpenProfile, communitiesSlot = null, onReport, onAdmin, // out29
   postsSlot = null, repostsSlot = null, postsCount = null // out20: live posts / reposts tabs
 }) {
   const [activeTab, setActiveTab] = useState("Posts");
@@ -85,7 +85,7 @@ export default function ProfilePage({
           <button type="button" className="tt-public-back" onClick={() => onNavigate("explore")}><Icon name="back" size={16} /> {backLabel}</button>
           <span className="tt-eyebrow">PUBLIC PROFILE</span>
         </div>
-        <ProfileCard profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={postsCount} />
+        <ProfileCard uid={uid} profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={postsCount} />
         {!isOwnProfile && (
           <div className="tt-social-actions">
             <div className="tt-social-action-buttons">
@@ -96,6 +96,12 @@ export default function ProfilePage({
                 {socialState.friendStatus === "friends" ? "Friends" : socialState.friendStatus === "sent" ? "Request sent" : socialState.friendStatus === "received" ? "Request received" : "Add friend"}
               </button>
             </div>
+            {(onReport || onAdmin) && (
+              <div className="tt-social-action-buttons tt-social-secondary">
+                {onAdmin && <button type="button" className="tt-social-button secondary" onClick={onAdmin}><Icon name="shield" size={15} /> Admin</button>}
+                {onReport && <button type="button" className="tt-social-button secondary is-report" onClick={onReport}><Icon name="flag" size={15} /> Report</button>}
+              </div>
+            )}
             {socialState.friendStatus === "received" && <span className="tt-social-hint">They've already sent you a request. You can respond in Notifications.</span>}
             {socialState.error && <p className="tt-social-error" role="alert">{socialState.error}</p>}
           </div>
@@ -136,7 +142,7 @@ export default function ProfilePage({
       <main className="ttpe-main">
         <section className="tt-profile-page">
           <div className="tt-profile-page-heading"><div><span className="tt-eyebrow">YOUR ACCOUNT</span><h1>My Profile</h1><p>Your activity and identity across TrenchTalk.</p></div><button type="button" className="ttpe-save-button" onClick={() => onNavigate("profile-customisation")}>Edit profile</button></div>
-          <ProfileCard profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={postsCount} />
+          <ProfileCard uid={uid} profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={postsCount} />
           <section className="tt-friend-requests">
             <div className="tt-friend-requests-heading"><div><span className="tt-eyebrow">CONNECTIONS</span><h2>Friend requests</h2></div><span>{friendRequests.length} pending</span></div>
             {friendRequests.length === 0 ? <p className="tt-friend-empty">No pending friend requests.</p> : friendRequests.map(request => (

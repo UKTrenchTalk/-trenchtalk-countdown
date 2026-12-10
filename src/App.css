@@ -1905,3 +1905,8 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
   .tt-account-drawer-foot button.is-danger, .tt-account-drawer-foot button.is-danger svg { color: color-mix(in srgb, var(--tt-danger) 70%, var(--tt-sidebar-text)); }
   :root[data-tt-theme="light"] .tt-account-drawer-foot button.is-danger { color: var(--tt-danger); }
 }
+
+/* out29: Report / Admin buttons on public profiles */
+.tt-social-secondary { margin-top: 2px; }
+.tt-social-secondary .tt-social-button { display: inline-flex; align-items: center; gap: 6px; }
+.tt-social-secondary .tt-social-button.is-report { color: var(--tt-danger); }

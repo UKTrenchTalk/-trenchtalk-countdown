@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// TrenchTalk: Cloud Firestore security rules (out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
+// TrenchTalk: Cloud Firestore security rules (out29: admins, badges, lock/ban, reports, audit log; out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
 // Paste the WHOLE file into Firebase console > Firestore Database > Rules > Publish.
 // Anything not matched below is denied by default.
 // users/{uid} may record acceptedTermsVersion/acceptedAt and onboardingCompleted/onboardingCompletedAt (owner only).
@@ -16,10 +16,31 @@ service cloud.firestore {
     // ----- out13: server-side cooldowns -----
     // Each throttled write must be batched with users/{uid}/rate/{kind} = { at: request.time },
     // and that doc can only move forward once the gap has passed. Bots that skip the app hit the same wall.
-    function rateGapMs() { return {'follow': 1000, 'friendRequest': 3000, 'cpost': 1500, 'dm': 300, 'post': 5000, 'preply': 2000}; }
+    function rateGapMs() { return {'follow': 1000, 'friendRequest': 3000, 'cpost': 1500, 'dm': 300, 'post': 5000, 'preply': 2000, 'report': 10000}; }
     function ratePath(uid, kind) { return /databases/$(database)/documents/users/$(uid)/rate/$(kind); }
     function stamped(uid, kind) { return getAfter(ratePath(uid, kind)).data.at == request.time; }
     function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+
+    // ----- out29: TrenchTalk admins + moderation -----
+    // @trenchtalk (bootstrapped by uid) is always an admin. Anyone holding the green
+    // "TrenchTalk Verified" team badge (publicProfiles/{uid}.verified == 'team') is an
+    // admin too, unless they are locked/banned. Only @trenchtalk can grant/revoke the
+    // team badge or lock/ban a team member, and nobody can lock/ban @trenchtalk.
+    function ownerUid() { return 'lnnNJFyoPZb6ON7oZ8VHFGsHEHf1'; }
+    function isOwner() { return signedIn() && request.auth.uid == ownerUid(); }
+    function profPath(uid) { return /databases/$(database)/documents/publicProfiles/$(uid); }
+    function modPath(uid) { return /databases/$(database)/documents/moderation/$(uid); }
+    function isTeam(uid) { return exists(profPath(uid)) && get(profPath(uid)).data.get('verified', '') == 'team'; }
+    function blockedMod(m) {
+      return m.get('status', '') == 'banned'
+        || (m.get('status', '') == 'locked' && m.get('until', null) is timestamp && m.until > request.time);
+    }
+    function isRestricted(uid) { return exists(modPath(uid)) && blockedMod(get(modPath(uid)).data); }
+    // Locked or banned members can't post, message, reply, like, join or create.
+    function notRestricted() { return signedIn() && !isRestricted(request.auth.uid); }
+    function isStaff() {
+      return signedIn() && (isOwner() || isAdmin() || (isTeam(request.auth.uid) && !isRestricted(request.auth.uid)));
+    }
     function incoming() { return request.resource.data; }
     function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function isStr(v, max) { return v is string && v.size() <= max; }
@@ -37,7 +58,7 @@ service cloud.firestore {
     }
     // Your marker doc (like / repost) for a feed post: created or deleted together with the post's counter.
     function markerFor(uid, list, pid, counter) {
-      return isUser(uid)
+      return isUser(uid) && notRestricted()
         && incoming().keys().hasOnly(['postId', 'createdAt'])
         && incoming().postId == pid && incoming().createdAt == request.time
         && exists(feedPost(pid))
@@ -130,7 +151,7 @@ service cloud.firestore {
     // ---------------- Usernames ----------------
     match /usernames/{username} {
       allow get: if true;
-      allow list: if false;
+      allow list: if isStaff(); // out29: sign-up stats (uid, username, createdAt only)
       allow create: if signedIn()
         && validUsername(username)
         && incoming().keys().hasOnly(['uid', 'username', 'createdAt'])
@@ -182,7 +203,8 @@ service cloud.firestore {
           && kind in rateGapMs()
           && incoming().keys().hasOnly(['at'])
           && incoming().at == request.time
-          && (resource == null || resource.data.at + duration.value(rateGapMs()[kind], 'ms') <= request.time);
+          && (resource == null || resource.data.at + duration.value(rateGapMs()[kind], 'ms') <= request.time)
+          && notRestricted(); // out29
         allow delete: if false;
       }
 
@@ -351,7 +373,7 @@ service cloud.firestore {
       match /notifications/{notificationId} {
         allow read, delete: if isUser(userId);
         allow update: if isUser(userId) && changedKeys().hasOnly(['read']) && incoming().read == true;
-        allow create: if signedIn() && !isUser(userId)
+        allow create: if signedIn() && !isUser(userId) && notRestricted()
           && incoming().keys().hasOnly(['type', 'fromUid', 'communityId', 'postId', 'text', 'read', 'createdAt'])
           && incoming().keys().hasAll(['type', 'fromUid', 'communityId', 'postId', 'read', 'createdAt'])
           && incoming().fromUid == request.auth.uid
@@ -364,7 +386,7 @@ service cloud.firestore {
           && exists(memberPath(incoming().communityId, request.auth.uid))
           && get(/databases/$(database)/documents/communities/$(incoming().communityId)/posts/$(incoming().postId)).data.authorUid == userId;
         // out20: likes / replies on your home-feed posts.
-        allow create: if signedIn() && !isUser(userId)
+        allow create: if signedIn() && !isUser(userId) && notRestricted()
           && incoming().keys().hasOnly(['type', 'fromUid', 'postId', 'text', 'read', 'createdAt'])
           && incoming().keys().hasAll(['type', 'fromUid', 'postId', 'read', 'createdAt'])
           && incoming().fromUid == request.auth.uid
@@ -391,7 +413,92 @@ service cloud.firestore {
         && incoming().uid == uid
         && validProfileFields(incoming(), changedKeys())
         && (!changedKeys().hasAny(['username']) || incoming().username == get(userDoc(uid)).data.username);
+      // out25: presence heartbeat. The owner may stamp ONLY lastActive, with the server time.
+      allow update: if isUser(uid)
+        && changedKeys().hasOnly(['lastActive'])
+        && incoming().lastActive == request.time;
+      // out29: admin badges. Only admins write verified/verifiedBy/verifiedAt; owners can never set their own.
+      // 'team' = green TrenchTalk Verified (makes the holder an admin), 'blue' = Verified, '' = none.
+      allow update: if isStaff()
+        && changedKeys().hasOnly(['verified', 'verifiedBy', 'verifiedAt'])
+        && incoming().verified in ['', 'team', 'blue']
+        && incoming().verifiedBy == request.auth.uid
+        && incoming().verifiedAt == request.time
+        && (isOwner()
+            || (uid != ownerUid()
+                && resource.data.get('verified', '') != 'team'
+                && incoming().verified != 'team'));
       allow delete: if false;
+    }
+
+    // ---------------- out29: moderation (lock / ban) ----------------
+    // One doc per member. Readable by that member (for the lock screen) and admins.
+    // status: 'locked' (until a time) | 'banned' (permanent) | 'clear' (unlocked/unbanned).
+    match /moderation/{uid} {
+      allow get: if isUser(uid) || isStaff();
+      allow list: if isStaff();
+      allow create, update: if isStaff()
+        && uid != request.auth.uid
+        && uid != ownerUid()
+        && (isOwner() || !isTeam(uid))
+        && incoming().keys().hasOnly(['uid', 'status', 'until', 'reason', 'by', 'at'])
+        && incoming().keys().hasAll(['uid', 'status', 'until', 'reason', 'by', 'at'])
+        && incoming().uid == uid
+        && incoming().status in ['locked', 'banned', 'clear']
+        && (incoming().status == 'locked'
+            ? (incoming().until is timestamp && incoming().until > request.time
+               && incoming().until < request.time + duration.value(3660, 'd'))
+            : incoming().until == null)
+        && isStr(incoming().reason, 500)
+        && incoming().by == request.auth.uid
+        && incoming().at == request.time;
+      allow delete: if false;
+    }
+
+    // ---------------- out29: user reports ----------------
+    // Anyone signed in can file one report per target (id = reporter_type_target).
+    // Only admins can read the queue or resolve/dismiss reports.
+    match /reports/{reportId} {
+      allow get, list: if isStaff();
+      allow create: if signedIn()
+        && reportId == request.auth.uid + '_' + incoming().targetType + '_' + incoming().targetId
+        && incoming().keys().hasOnly(['reporterUid', 'targetType', 'targetId', 'targetUid', 'communityId', 'reason', 'details', 'preview', 'status', 'createdAt'])
+        && incoming().keys().hasAll(['reporterUid', 'targetType', 'targetId', 'reason', 'status', 'createdAt'])
+        && incoming().reporterUid == request.auth.uid
+        && incoming().targetType in ['post', 'cpost', 'user', 'community']
+        && incoming().targetId is string && incoming().targetId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && (!('targetUid' in incoming()) || isStr(incoming().targetUid, 128))
+        && (!('communityId' in incoming()) || isStr(incoming().communityId, 40))
+        && incoming().reason in ['spam', 'scam', 'harassment', 'hate', 'nsfw', 'impersonation', 'other']
+        && (!('details' in incoming()) || isStr(incoming().details, 500))
+        && (!('preview' in incoming()) || isStr(incoming().preview, 200))
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && stamped(request.auth.uid, 'report');
+      allow update: if isStaff()
+        && changedKeys().hasOnly(['status', 'resolvedBy', 'resolvedAt', 'resolution'])
+        && incoming().status in ['open', 'resolved', 'dismissed']
+        && incoming().resolvedBy == request.auth.uid
+        && incoming().resolvedAt == request.time
+        && (!('resolution' in incoming()) || isStr(incoming().resolution, 300));
+      allow delete: if false;
+    }
+
+    // ---------------- out29: admin audit log ----------------
+    // Append-only. Admins write their own entries; nobody edits or deletes them.
+    match /adminAudit/{entryId} {
+      allow get, list: if isStaff();
+      allow create: if isStaff()
+        && incoming().keys().hasOnly(['actorUid', 'action', 'targetUid', 'targetType', 'targetId', 'details', 'at'])
+        && incoming().keys().hasAll(['actorUid', 'action', 'at'])
+        && incoming().actorUid == request.auth.uid
+        && incoming().action in ['badge_grant', 'badge_revoke', 'lock', 'ban', 'unlock', 'report_resolve', 'report_dismiss', 'report_reopen', 'delete_post']
+        && (!('targetUid' in incoming()) || isStr(incoming().targetUid, 128))
+        && (!('targetType' in incoming()) || isStr(incoming().targetType, 20))
+        && (!('targetId' in incoming()) || isStr(incoming().targetId, 200))
+        && (!('details' in incoming()) || isStr(incoming().details, 600))
+        && incoming().at == request.time;
+      allow update, delete: if false;
     }
 
     // ---------------- Direct-message conversations ----------------
@@ -403,7 +510,7 @@ service cloud.firestore {
       allow get: if signedIn() && (resource == null || request.auth.uid in resource.data.participants);
       allow list: if false;
 
-      allow create: if signedIn()
+      allow create: if signedIn() && notRestricted()
         && incoming().keys().hasOnly(['participants', 'createdAt', 'updatedAt', 'lastMessage'])
         && incoming().participants is list
         && incoming().participants.size() == 2
@@ -541,7 +648,7 @@ service cloud.firestore {
               && incoming().lastReplyAt == request.time)
             || (incoming().replyCount == resource.data.get('replyCount', 0) - 1
               && exists(replyDoc(incoming().lastReplyId)) && !existsAfter(replyDoc(incoming().lastReplyId))));
-      allow delete: if isUser(resource.data.authorUid) || isAdmin();
+      allow delete: if isUser(resource.data.authorUid) || isStaff();
 
       // out20: replies. The reply's author or the post's author can delete one.
       match /replies/{replyId} {
@@ -555,7 +662,7 @@ service cloud.firestore {
           && getAfter(feedPost(postId)).data.lastReplyId == replyId
           && stamped(request.auth.uid, 'preply');
         allow update: if false;
-        allow delete: if (isUser(resource.data.authorUid) || isUser(get(feedPost(postId)).data.authorUid))
+        allow delete: if (isUser(resource.data.authorUid) || isUser(get(feedPost(postId)).data.authorUid) || isStaff())
           && getAfter(feedPost(postId)).data.get('replyCount', 0) == get(feedPost(postId)).data.get('replyCount', 0) - 1;
       }
     }
@@ -730,7 +837,7 @@ service cloud.firestore {
       // posts are hidden by the channel permissions below.
       allow read: if signedIn();
 
-      allow create: if signedIn()
+      allow create: if signedIn() && notRestricted()
         && communityId.matches('^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$')
         && !(communityId in ['new', 'create', 'admin', 'trenchtalk', 'official', 'support', 'settings', 'explore', 'mod', 'mods'])
         && incoming().keys().hasOnly(settingsKeys().concat(structureKeys()).concat(['slug', 'ownerUid', 'memberCount', 'postCount', 'createdAt', 'lastActivityAt']))
@@ -819,6 +926,7 @@ service cloud.firestore {
 
         // Join a public community (not if banned). Always a plain member with no roles.
         allow create: if isUser(memberUid) && validNewMember('member')
+          && notRestricted()
           && !exists(banPath(communityId, memberUid))
           && get(communityPath(communityId)).data.visibility == 'public'
           && countAfter() == countBefore() + 1;
@@ -1014,7 +1122,7 @@ service cloud.firestore {
                 && exists(replyPath(incoming().lastReplyId)) && !existsAfter(replyPath(incoming().lastReplyId))));
 
         // Author, or Manage Messages in that channel.
-        allow delete: if isUser(resource.data.authorUid)
+        allow delete: if isUser(resource.data.authorUid) || isStaff()
           || chanIdX(meX(), resource.data.channel, 'manageMessages');
 
         match /likes/{likeUid} {
@@ -1024,6 +1132,7 @@ service cloud.firestore {
             && incoming().uid == likeUid
             && incoming().createdAt == request.time
             && notTimedOut(mdoc(request.auth.uid))
+            && notRestricted()
             && canInPostChannel('addReactions')
             && getAfter(postPath()).data.likeCount == get(postPath()).data.likeCount + 1;
           allow update: if false;
@@ -1039,11 +1148,12 @@ service cloud.firestore {
             && incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 1000
             && incoming().createdAt == request.time
             && notTimedOut(mdoc(request.auth.uid))
+            && notRestricted()
             && canInPostChannel('replyThreads')
             && getAfter(postPath()).data.replyCount == get(postPath()).data.replyCount + 1
             && getAfter(postPath()).data.lastReplyId == replyId;
           allow update: if false;
-          allow delete: if (isUser(resource.data.authorUid) || canInPostChannel('manageMessages'))
+          allow delete: if (isUser(resource.data.authorUid) || isStaff() || canInPostChannel('manageMessages'))
             && getAfter(postPath()).data.replyCount == get(postPath()).data.replyCount - 1;
         }
       }

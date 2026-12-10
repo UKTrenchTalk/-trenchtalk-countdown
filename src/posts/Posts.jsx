@@ -1,7 +1,9 @@
 // out20: home feed, post cards, post detail, saved posts and profile post tabs, all live from Firestore.
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icon.jsx";
-import { UserAvatar, UserName } from "../profiles/liveProfiles.jsx";
+import { UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { openReport } from "../admin/ReportDialog.jsx"; // out29
+import { adminDeletePost, isStaffProfile } from "../admin/adminService.js"; // out29
 import { safeUrl, EXTERNAL_LINK, limits, retryMessage } from "../security/guard.js";
 import { cooldownMessage } from "../security/rateStamp.js";
 import { uploadPostImage } from "../communities/communityService.js";
@@ -181,6 +183,7 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
   const [busy, setBusy] = useState("");
   const isLiked = liked.has(post.id), isReposted = reposted.has(post.id), isSaved = saved.has(post.id);
   const mine = user?.uid && post.authorUid === user.uid;
+  const staff = isStaffProfile(user?.uid, useLiveProfile(user?.uid).verified); // out29
   const open = detail ? undefined : () => onOpenPost?.(post.id);
   const author = { displayName: post.authorName, username: post.authorUsername, avatarUrl: post.authorAvatarUrl };
   const run = (key, fn) => async () => {
@@ -218,6 +221,9 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
                     {mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); run("pin", () => setProfilePin(user.uid, isPinned ? "" : post.id).then((id) => { onProfilePatch?.({ pinnedPostId: id }); say(id ? "Pinned to your profile" : "Unpinned from your profile"); }))(); }}><PinIcon /> {isPinned ? "Unpin from profile" : "Pin to profile"}</button>}
                     {mine && !confirm && <button type="button" role="menuitem" className="is-danger" onClick={() => setConfirm(true)}><Icon name="trash" size={18} /> Delete post</button>}
                     {mine && confirm && <button type="button" role="menuitem" className="is-danger is-confirm" onClick={() => { setMenu(false); run("delete", () => deletePost(post.id).then(() => say("Post deleted")))(); }}><Icon name="trash" size={18} /> Tap again to delete</button>}
+                    {!mine && user && <button type="button" role="menuitem" onClick={() => { setMenu(false); openReport({ targetType: "post", targetId: post.id, targetUid: post.authorUid, preview: String(post.text || "").slice(0, 200), label: String(post.text || "").slice(0, 120) || "Post" }); }}><Icon name="flag" size={18} /> Report post</button>}
+                    {!mine && staff && !confirm && <button type="button" role="menuitem" className="is-danger" onClick={() => setConfirm(true)}><Icon name="shield" size={18} /> Delete post (admin)</button>}
+                    {!mine && staff && confirm && <button type="button" role="menuitem" className="is-danger is-confirm" onClick={() => { setMenu(false); run("delete", () => adminDeletePost(user.uid, { targetType: "post", targetId: post.id, targetUid: post.authorUid, preview: String(post.text || "").slice(0, 200) }).then(() => say("Post deleted")))(); }}><Icon name="shield" size={18} /> Tap again to delete</button>}
                   </div>
                 </>
               )}

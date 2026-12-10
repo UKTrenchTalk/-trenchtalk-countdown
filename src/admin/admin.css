@@ -1,0 +1,141 @@
+/* out29: Admin area, report sheet and lock screen. Theme tokens only, so every theme works. */
+.tt-admin { width: 100%; max-width: 1080px; margin: 0 auto; padding: 22px 22px 90px; color: var(--tt-text); }
+.tt-admin-head h1 { margin: 2px 0 4px; font-family: var(--tt-display); font-size: 28px; }
+.tt-admin-head p { margin: 0; color: var(--tt-text-muted); }
+.tt-admin-tabs { display: flex; gap: 6px; margin: 18px 0 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--tt-border); }
+.tt-admin-tabs button { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border: 0; background: none; color: var(--tt-text-muted); font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.tt-admin-tabs button.is-on { color: var(--tt-text); }
+.tt-admin-tabs button.is-on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--tt-primary); }
+.tt-admin-count { min-width: 18px; padding: 1px 6px; border-radius: 999px; background: var(--tt-badge); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+.tt-admin-section { display: grid; gap: 14px; }
+.tt-admin-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tt-admin-section-head h2 { margin: 0; font-size: 18px; }
+.tt-admin-muted { color: var(--tt-text-muted); margin: 0; }
+.tt-admin-muted.small, .tt-admin-ok, .tt-admin-error { font-size: 12.5px; }
+.tt-admin-error { color: var(--tt-danger); margin: 0; }
+.tt-admin-ok { color: var(--tt-success); margin: 0; font-weight: 700; }
+.tt-admin-notice { margin: 0; padding: 10px 12px; border-radius: var(--tt-radius-sm); background: var(--tt-accent-soft); font-size: 13px; }
+
+.tt-admin-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--tt-border-strong); border-radius: 999px; background: var(--tt-surface); color: var(--tt-text); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; transition: filter .15s, background .15s; }
+.tt-admin-btn:hover:not(:disabled) { filter: brightness(.97); }
+.tt-admin-btn:disabled { opacity: .5; cursor: not-allowed; }
+.tt-admin-btn.is-primary { background: var(--tt-primary); border-color: var(--tt-primary); color: var(--tt-primary-ink); }
+.tt-admin-btn.is-danger { background: var(--tt-danger); border-color: var(--tt-danger); color: #fff; }
+.tt-admin-btn.is-warn { background: #d98a1c; border-color: #d98a1c; color: #fff; }
+.tt-admin-btn.is-confirm { box-shadow: 0 0 0 3px var(--tt-danger-soft); }
+.tt-admin-x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--tt-sunken); color: var(--tt-text); font-size: 20px; line-height: 1; cursor: pointer; }
+
+/* Overview */
+.tt-admin-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.tt-admin-stat { display: grid; gap: 2px; padding: 14px 16px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius); background: var(--tt-surface); }
+.tt-admin-stat strong { font-family: var(--tt-display); font-size: 26px; line-height: 1.1; }
+.tt-admin-stat span { color: var(--tt-text-muted); font-size: 12.5px; font-weight: 700; }
+.tt-admin-chart { padding: 14px 16px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius); background: var(--tt-surface); }
+.tt-admin-chart-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.tt-admin-chart-head h3 { margin: 0; font-size: 14px; }
+.tt-admin-chart-head span, .tt-admin-chart-axis { color: var(--tt-text-muted); font-size: 12px; }
+.tt-admin-bars { display: grid; grid-template-columns: repeat(30, 1fr); align-items: end; gap: 3px; height: 120px; }
+.tt-admin-bar { display: flex; align-items: flex-end; height: 100%; }
+.tt-admin-bar i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--tt-primary); }
+.tt-admin-bar:hover i { background: var(--tt-accent); }
+.tt-admin-chart-axis { display: flex; justify-content: space-between; margin-top: 6px; }
+
+/* Users */
+.tt-admin-users { grid-template-columns: minmax(240px, 340px) 1fr; align-items: start; }
+.tt-admin-userlist { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius); background: var(--tt-surface); }
+.tt-admin-userlist ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; max-height: 60vh; overflow-y: auto; }
+.tt-admin-search input { width: 100%; box-sizing: border-box; padding: 10px 14px; border: 1px solid var(--tt-border-strong); border-radius: 999px; background: var(--tt-bg); color: var(--tt-text); font: inherit; }
+.tt-admin-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-admin-filter button, .tt-admin-chips button { padding: 6px 12px; border: 1px solid var(--tt-border-strong); border-radius: 999px; background: transparent; color: var(--tt-text); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.tt-admin-filter button.is-on, .tt-admin-chips button.is-on { background: var(--tt-primary); border-color: var(--tt-primary); color: var(--tt-primary-ink); }
+.tt-admin-userrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: var(--tt-radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tt-admin-userrow:hover, .tt-admin-userrow.is-on { background: var(--tt-sunken); }
+.tt-admin-userrow-copy { flex: 1; min-width: 0; display: flex; }
+.tt-admin-pill { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--tt-sunken); color: var(--tt-text-muted); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+.tt-admin-pill.is-ban { background: var(--tt-danger); color: #fff; }
+.tt-admin-pill.is-lock { background: #d98a1c; color: #fff; }
+.tt-admin-panel { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius); background: var(--tt-surface); }
+.tt-admin-panel-empty { min-height: 160px; place-items: center; text-align: center; }
+.tt-admin-panel-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tt-admin-panel-id { flex: 1; min-width: 140px; display: grid; gap: 2px; font-size: 17px; }
+.tt-admin-block { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--tt-border); }
+.tt-admin-block h3 { margin: 0; font-size: 14px; }
+.tt-admin-badges { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.tt-admin-badgeopt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--tt-border-strong); border-radius: var(--tt-radius-sm); background: var(--tt-bg); color: var(--tt-text); font: inherit; text-align: left; cursor: pointer; }
+.tt-admin-badgeopt span { display: grid; gap: 1px; }
+.tt-admin-badgeopt small { color: var(--tt-text-muted); font-size: 11.5px; }
+.tt-admin-badgeopt.is-on { border-color: var(--tt-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tt-primary) 30%, transparent); }
+.tt-admin-badgeopt:disabled:not(.is-on) { opacity: .45; cursor: not-allowed; }
+.tt-admin-nobadge { width: 18px; text-align: center; color: var(--tt-text-muted); font-weight: 800; }
+.tt-admin-status { display: grid; gap: 2px; margin: 0; padding: 10px 12px; border-radius: var(--tt-radius-sm); font-weight: 700; font-size: 13.5px; }
+.tt-admin-status span { font-weight: 500; color: var(--tt-text-muted); }
+.tt-admin-status.is-ok { background: color-mix(in srgb, var(--tt-success) 12%, transparent); }
+.tt-admin-status.is-locked { background: color-mix(in srgb, #d98a1c 16%, transparent); }
+.tt-admin-status.is-banned { background: var(--tt-danger-soft); color: var(--tt-danger); }
+.tt-admin-field { display: grid; gap: 4px; font-size: 12.5px; font-weight: 700; color: var(--tt-text-muted); }
+.tt-admin-field textarea, .tt-report-details textarea { box-sizing: border-box; width: 100%; padding: 9px 12px; border: 1px solid var(--tt-border-strong); border-radius: var(--tt-radius-sm); background: var(--tt-bg); color: var(--tt-text); font: inherit; font-weight: 500; resize: vertical; }
+.tt-admin-lockrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tt-admin-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-admin-custom { display: inline-flex; gap: 6px; }
+.tt-admin-custom input, .tt-admin-custom select { padding: 6px 8px; border: 1px solid var(--tt-border-strong); border-radius: 8px; background: var(--tt-bg); color: var(--tt-text); font: inherit; }
+.tt-admin-custom input { width: 70px; }
+.tt-admin-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Reports + audit */
+.tt-admin-reports, .tt-admin-audit { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.tt-admin-report { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius); background: var(--tt-surface); }
+.tt-admin-report-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tt-admin-report-top time { margin-left: auto; color: var(--tt-text-muted); font-size: 12px; }
+.tt-admin-report-who { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--tt-text-muted); }
+.tt-admin-report-who > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.tt-admin-report blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--tt-border-strong); background: var(--tt-bg); border-radius: 0 8px 8px 0; font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tt-admin-report-details { margin: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.tt-admin-audit li { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius-sm); background: var(--tt-surface); }
+.tt-admin-audit li > div { flex: 1; min-width: 0; }
+.tt-admin-audit p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13.5px; }
+.tt-admin-audit time { flex: none; color: var(--tt-text-muted); font-size: 12px; }
+
+@media (max-width: 750px) {
+  .tt-admin { padding: 14px 12px 110px; }
+  .tt-admin-head h1 { font-size: 24px; }
+  .tt-admin-users { grid-template-columns: 1fr; }
+  .tt-admin-users.has-selection .tt-admin-userlist { display: none; }
+  .tt-admin-users:not(.has-selection) .tt-admin-panel-empty { display: none; }
+  .tt-admin-stats { grid-template-columns: repeat(2, 1fr); }
+  .tt-admin-stat strong { font-size: 22px; }
+  .tt-admin-bars { gap: 2px; }
+}
+
+/* Report sheet */
+.tt-report-backdrop { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / .45); }
+.tt-report-dialog { width: min(440px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; box-sizing: border-box; display: grid; gap: 12px; padding: 18px; border-radius: var(--tt-radius-lg); background: var(--tt-surface); color: var(--tt-text); box-shadow: 0 20px 60px rgb(0 0 0 / .3); }
+.tt-report-dialog header { display: flex; align-items: center; justify-content: space-between; }
+.tt-report-dialog h2 { margin: 0; font-size: 18px; }
+.tt-report-x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--tt-sunken); color: var(--tt-text); font-size: 20px; cursor: pointer; }
+.tt-report-target { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--tt-bg); color: var(--tt-text-muted); font-size: 13px; overflow-wrap: anywhere; }
+.tt-report-reasons { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.tt-report-reasons legend { margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--tt-text-muted); }
+.tt-report-reasons label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius-sm); cursor: pointer; font-weight: 600; font-size: 14px; }
+.tt-report-reasons label.is-on { border-color: var(--tt-primary); background: var(--tt-accent-soft); }
+.tt-report-reasons input { accent-color: var(--tt-primary); }
+.tt-report-details { display: grid; gap: 4px; font-size: 13px; font-weight: 700; color: var(--tt-text-muted); }
+.tt-report-error { margin: 0; color: var(--tt-danger); font-size: 13px; }
+.tt-report-dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
+.tt-report-done { display: grid; justify-items: center; gap: 8px; padding: 10px 4px; text-align: center; }
+.tt-report-done p { margin: 0 0 6px; color: var(--tt-text-muted); }
+.tt-report-done-mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--tt-success); color: #fff; font-size: 24px; font-weight: 800; }
+
+/* Lock screen */
+.tt-lockscreen { min-height: 100dvh; display: grid; place-items: center; padding: 20px; box-sizing: border-box; background: var(--tt-bg, #e9eddf); color: var(--tt-text, #1b3022); font-family: var(--tt-font); }
+.tt-lockscreen-card { width: min(460px, 100%); display: grid; justify-items: center; gap: 10px; padding: 28px 24px; box-sizing: border-box; border: 1px solid var(--tt-border); border-radius: var(--tt-radius-lg); background: var(--tt-surface); text-align: center; box-shadow: 0 16px 50px rgb(var(--tt-shadow-color, 32 52 30) / .14); }
+.tt-lockscreen-card h1 { margin: 4px 0 0; font-family: var(--tt-display); font-size: 24px; }
+.tt-lockscreen-card p { margin: 0; line-height: 1.5; }
+.tt-lockscreen-handle { color: var(--tt-text-muted); font-weight: 700; }
+.tt-lockscreen-left { color: var(--tt-text-muted); }
+.tt-lockscreen-icon { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: color-mix(in srgb, #d98a1c 18%, transparent); color: #b86f0e; }
+.tt-lockscreen-icon.is-ban { background: var(--tt-danger-soft); color: var(--tt-danger); }
+.tt-lockscreen-reason { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: var(--tt-radius-sm); background: var(--tt-bg); text-align: left; }
+.tt-lockscreen-reason span { font-size: 11.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--tt-text-muted); }
+.tt-lockscreen-reason p { overflow-wrap: anywhere; }
+.tt-lockscreen-help { color: var(--tt-text-muted); font-size: 13px; }
+

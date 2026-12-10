@@ -26,6 +26,8 @@ const ICON_PATHS = {
   check: "M5 12.5 10 17l9-10",
   image: "M4 5h16v14H4V5Zm0 11 4.5-4.5 3.5 3.5 2.5-2.5L20 16.5M15.5 9.5h.01",
   wallet: "M4 7h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7Zm0 0 12-3v3M16 13h.01",
+  shield: "M12 3 5 6v5c0 4.5 3 8.3 7 9.5 4-1.2 7-5 7-9.5V6l-7-3Zm-3 9 2 2 4-4",
+  flag: "M5 21V4m0 0h11l-2 4 2 4H5",
 };
 
 export default function Icon({ name, size = 22, stroke = 1.9 }) {

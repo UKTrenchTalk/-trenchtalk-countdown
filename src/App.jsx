@@ -52,9 +52,13 @@ function LegalLinks({ onOpen }) {
   );
 }
 import { PersonCard, RailProfile, DrawerProfile } from "./components/ProfileMini.jsx";
-import { getCachedProfile, primeProfile } from "./profiles/liveProfiles.jsx";
+import { getCachedProfile, primeProfile, useLiveProfile } from "./profiles/liveProfiles.jsx";
+import { ReportHost, openReport } from "./admin/ReportDialog.jsx"; // out29
+import LockScreen from "./admin/LockScreen.jsx"; // out29
+import { isStaffProfile, restrictionOf, watchModeration } from "./admin/adminService.js"; // out29
 // Wallet (Solana libraries) loads only when the Wallet page is opened.
 const WalletPage = lazy(() => import("./wallet/WalletPage.jsx"));
+const AdminPage = lazy(() => import("./admin/AdminPage.jsx")); // out29
 import { setFocusPost } from "./communities/focusPost.js";
 const CommunitiesPage = lazy(() => import("./communities/CommunitiesPage.jsx"));
 import JoinedCommunities from "./communities/JoinedCommunities.jsx";
@@ -1884,6 +1888,22 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
   // Remember where you came from so closing Settings returns you there (like Discord).
   const returnPageRef = useRef("home");
+  // out29: admins (@trenchtalk + green team badge) and lock/ban state. The rules enforce
+  // both; this only decides what to show.
+  const myLiveProfile = useLiveProfile(user?.uid);
+  const isStaff = isStaffProfile(user?.uid, myLiveProfile.verified);
+  const [moderation, setModeration] = useState(null);
+  const [moderationTick, setModerationTick] = useState(0);
+  const [adminFocusUid, setAdminFocusUid] = useState("");
+  useEffect(() => watchModeration(user?.uid, setModeration), [user?.uid]);
+  const restriction = restrictionOf(moderation);
+  useEffect(() => {
+    if (restriction?.kind !== "locked") return undefined;
+    const t = setTimeout(() => setModerationTick((n) => n + 1), Math.min(2_147_000_000, Math.max(1000, restriction.until - Date.now() + 500)));
+    return () => clearTimeout(t);
+  }, [restriction?.kind, restriction?.until, moderationTick]);
+  useEffect(() => { if (activePage === "admin" && !isStaff && myLiveProfile.uid && getCachedProfile(user?.uid)) setActivePage("home"); }, [activePage, isStaff]); // eslint-disable-line react-hooks/exhaustive-deps
+  function openAdminFor(uid) { setAdminFocusUid(uid); navigate("admin"); }
   // Dev-only hook for the box screenshot tests (stripped from production builds).
   if (import.meta.env.DEV && typeof window !== "undefined") window.__ttNavigate = (page) => navigate(page);
   function navigate(page) {
@@ -2157,6 +2177,9 @@ useEffect(() => {
 
   }
 
+  // out29: locked or banned accounts only see the lock screen.
+  if (restriction) return <LockScreen restriction={restriction} username={profile?.username} onLogout={handleLogout} />;
+
 
 
   const unreadMessageCount = messageContacts.reduce((total, contact) => total + Math.max(0, Number(contact.unreadCount) || 0), 0);
@@ -2179,6 +2202,7 @@ useEffect(() => {
 
     profile: "Your profile",
     "profile-customisation": "Profile customisation",
+    admin: "Admin",
     legal: "Legal & safety",
 
   };
@@ -2209,7 +2233,7 @@ useEffect(() => {
         </button>
 
         <nav className="tt-navigation">
-          {navigation.map((item) => (
+          {(isStaff ? [...navigation, { id: "admin", icon: "shield", label: "Admin" }] : navigation).map((item) => (
             <button
               key={item.id}
               type="button"
@@ -2239,6 +2263,7 @@ useEffect(() => {
 
         <div className="tt-profile-area" data-tour="profile">
           <RailProfile
+            uid={user?.uid}
             profile={profile}
             name={displayName}
             username={username}
@@ -2321,6 +2346,7 @@ useEffect(() => {
         }}
       >
         <DrawerProfile
+          uid={user?.uid}
           profile={profile}
           name={displayName}
           username={username}
@@ -2335,6 +2361,7 @@ useEffect(() => {
             ["profile-customisation", "sparkle", "Customise Profile"],
             ["profile-settings", "settings", "Settings"],
             ["wallet", "wallet", "Wallet"],
+            ...(isStaff ? [["admin", "shield", "Admin"]] : []), // out29: admins only
           ].map(([id, icon, label]) => (
             <button key={id} type="button" className={activePage === id ? "active" : ""} data-tour={id === "profile-settings" ? "settings" : id} tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); navigate(id); }}>
               <Icon name={icon} size={22} /><span>{label}</span>
@@ -2736,9 +2763,18 @@ useEffect(() => {
               socialState={socialState}
               onFollow={(follow) => handleFollow(viewingPublicProfile, follow)}
               onFriendRequest={() => handleFriendRequest(viewingPublicProfile)}
+              onReport={() => openReport({ targetType: "user", targetId: viewingPublicProfile.uid || viewingPublicProfile.id, targetUid: viewingPublicProfile.uid || viewingPublicProfile.id, label: `@${viewingPublicProfile.username || "member"}` })}
+              onAdmin={isStaff ? () => openAdminFor(viewingPublicProfile.uid || viewingPublicProfile.id) : undefined}
               relationshipStats={relationshipStats}
               friends={profileFriends}
             />
+          )}
+
+          {activePage === "admin" && isStaff && (
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading admin…</div>}>
+              <AdminPage user={user} focusUid={adminFocusUid} onFocusDone={() => setAdminFocusUid("")}
+                onOpenProfile={openPublicProfile} onOpenPost={openPostDetail} onOpenCommunity={openCommunity} />
+            </Suspense>
           )}
 
           {activePage === "wallet" && (
@@ -2830,6 +2866,7 @@ useEffect(() => {
       )}
 
       {/* out16: notifications pop-up + live toasts (replaces the old tt-push-prompt) */}
+      <ReportHost user={user} />
       {user && <NotificationCenter user={user} ready={!needsTerms && !showOnboarding} drawerOpen={mobileSidebarOpen} activePage={activePage} onNavigate={navigate} onOpenCommunity={openCommunity} onOpenPost={openPostDetail} />}
 
       {accountModalOpen && (

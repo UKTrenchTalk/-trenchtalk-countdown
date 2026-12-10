@@ -32,3 +32,17 @@
 /* Clickable avatar/name buttons must not inherit row button styles (Accept/Decline etc.). */
 button.tt-uavatar-wrap.is-clickable { background: none !important; border: 0 !important; padding: 0 !important; min-height: 0 !important; min-width: 0 !important; width: auto !important; height: auto !important; box-shadow: none !important; border-radius: 50% !important; }
 button.tt-uname.is-clickable { background: none !important; border: 0 !important; padding: 0 !important; min-height: 0 !important; min-width: 0 !important; width: auto !important; height: auto !important; box-shadow: none !important; border-radius: 4px !important; color: inherit !important; font-size: inherit !important; }
+
+/* out29: admin-granted verified badges (green team check / blue check). */
+.tt-verified { display: inline-flex; flex: none; align-items: center; justify-content: center; vertical-align: -2px; line-height: 0; }
+.tt-verified svg { display: block; overflow: visible; }
+.tt-verified .tt-verified-seal { fill: var(--tt-verified-fill); }
+.tt-verified .tt-verified-tick { stroke: #fff; }
+.tt-verified.is-team { --tt-verified-fill: #17b26a; }
+.tt-verified.is-blue { --tt-verified-fill: #1d9bf0; }
+.tt-uname .tt-verified { margin-left: 1px; }
+
+/* Name lines on cards: name + verified check. */
+.tt-mini-nameline { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+.tt-mini-nameline .tt-mini-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-profile-verified { margin-left: 8px; vertical-align: -1px; }
