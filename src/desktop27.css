@@ -1,0 +1,177 @@
+/* =====================================================================
+   out27 FULL PC REDESIGN (>=751px). Loaded after every other app stylesheet.
+   Mobile (<=750px) is never touched: every rule lives inside the min-width query.
+   Only theme variables are used, so built-in and custom themes carry through.
+   Idea: a floating glass nav panel + one big rounded "stage" for the content,
+   sitting on a tinted canvas (same glass / rounded / accent language as the
+   phone glow-up dock and bars).
+   ===================================================================== */
+@media (min-width: 751px) {
+  /* ---------- canvas + floating frame ---------- */
+  .tt-dashboard, .tt-dashboard.tt-sidebar-collapsed {
+    --tt27-gap: 12px;
+    --tt27-r: 26px;
+    --tt27-card-line: color-mix(in srgb, var(--tt-border) 80%, transparent);
+    --tt27-card-shadow: 0 1px 0 rgb(255 255 255 / .05) inset, 0 10px 28px -20px rgb(var(--tt-shadow-color, 0 0 0) / .5);
+    padding: var(--tt27-gap);
+    column-gap: var(--tt27-gap);
+    background:
+      radial-gradient(70% 55% at 0% 0%, color-mix(in srgb, var(--tt-accent) 14%, transparent), transparent 65%),
+      radial-gradient(60% 50% at 100% 100%, color-mix(in srgb, var(--tt-primary) 12%, transparent), transparent 70%),
+      color-mix(in srgb, var(--tt-bg) 86%, var(--tt-sidebar) 14%);
+  }
+
+  /* ---------- left nav: floating glass panel ---------- */
+  .tt-dashboard .tt-sidebar {
+    border-radius: var(--tt27-r);
+    border: 1px solid color-mix(in srgb, var(--tt-sidebar-text) 10%, transparent);
+    background:
+      radial-gradient(120% 40% at 50% 0%, color-mix(in srgb, var(--tt-accent) 16%, transparent), transparent 70%),
+      linear-gradient(180deg, color-mix(in srgb, var(--tt-sidebar-2) 70%, var(--tt-sidebar)), var(--tt-sidebar) 60%);
+    -webkit-backdrop-filter: saturate(1.5) blur(18px); backdrop-filter: saturate(1.5) blur(18px);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--tt-sidebar-text) 10%, transparent) inset,
+      0 24px 50px -26px rgb(0 0 0 / .55);
+    padding: 18px 12px 14px;
+  }
+  .tt-dashboard .tt-brand { margin-bottom: 10px; border-radius: 16px; }
+  .tt-dashboard .tt-navigation { gap: 4px; padding: 2px 0; }
+  .tt-dashboard .tt-nav-item {
+    min-height: 46px; margin: 0; padding: 0 10px 0 8px; gap: 12px;
+    border-radius: 14px; font-weight: 650;
+    transition: background-color .18s ease, color .18s ease, transform .18s var(--tt-ease, ease), box-shadow .18s ease;
+  }
+  .tt-dashboard .tt-nav-item:hover { transform: none; background: color-mix(in srgb, var(--tt-sidebar-text) 8%, transparent); }
+  .tt-dashboard .tt-nav-item .tt-nav-icon {
+    width: 34px; height: 34px; border-radius: 11px;
+    transition: background-color .18s ease, color .18s ease, transform .22s cubic-bezier(.3, 1.5, .5, 1);
+  }
+  .tt-dashboard .tt-nav-item:hover .tt-nav-icon { background: color-mix(in srgb, var(--tt-sidebar-text) 8%, transparent); }
+  .tt-dashboard .tt-nav-item.active,
+  .tt-dashboard .tt-nav-item.active:hover {
+    color: var(--tt-sidebar-text); font-weight: 800;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tt-accent) 26%, transparent), color-mix(in srgb, var(--tt-accent) 8%, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt-accent) 34%, transparent);
+  }
+  .tt-dashboard .tt-nav-item.active::before { display: none; }
+  .tt-dashboard .tt-nav-item.active .tt-nav-icon {
+    background: var(--tt-accent); color: var(--tt-accent-ink);
+    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--tt-accent) 80%, transparent);
+  }
+  .tt-dashboard .tt-nav-item.active .tt-nav-icon .tt-icon { stroke-width: 2.3; }
+  .tt-dashboard .tt-nav-item .tt-nav-badge { box-shadow: 0 0 0 2px var(--tt-sidebar); }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-nav-item.active .tt-nav-icon { background: var(--tt-primary); color: var(--tt-primary-ink); }
+
+  /* profile card + Create */
+  .tt-dashboard .tt-sidecard.tt-mini { border-radius: 18px; }
+  .tt-dashboard .tt-post-button {
+    min-height: 48px; border-radius: 16px;
+    background: linear-gradient(135deg, var(--tt-accent), color-mix(in srgb, var(--tt-accent) 78%, #fff 22%));
+    box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--tt-accent) 75%, transparent), 0 1px 0 rgb(255 255 255 / .35) inset;
+  }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-post-button { background: var(--tt-primary); }
+  .tt-create-menu { border-radius: 18px; }
+
+  /* ---------- main stage: one rounded panel ---------- */
+  .tt-dashboard .tt-main {
+    border-radius: var(--tt27-r);
+    border: 1px solid var(--tt27-card-line);
+    background:
+      radial-gradient(80% 40% at 50% 0%, color-mix(in srgb, var(--tt-accent) 7%, transparent), transparent 70%),
+      var(--tt-bg);
+    box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 24px 50px -30px rgb(var(--tt-shadow-color, 0 0 0) / .45);
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--tt-text) 22%, transparent) transparent;
+  }
+  .tt-dashboard .tt-page { padding: 24px clamp(16px, 2.4vw, 36px) 40px; }
+
+  /* page headings */
+  .tt-page-heading h1, .tt-profile-page-heading h1 { letter-spacing: -.6px; }
+
+  /* ---------- home feed: separate floating post cards ---------- */
+  .tt-dashboard .tt-feed-layout { gap: 22px; }
+  .tt-dashboard .tt-feed { gap: 14px; }
+  .tt-dashboard .tt-feed > .tt-feed-tabs {
+    top: 10px; padding: 5px; border-radius: 999px;
+    border: 1px solid var(--tt27-card-line);
+    background: color-mix(in srgb, var(--tt-surface) 82%, transparent);
+    -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+    box-shadow: var(--tt27-card-shadow);
+  }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button { min-height: 40px; }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button.selected {
+    background: var(--tt-surface); color: var(--tt-text);
+    box-shadow: 0 2px 8px -2px rgb(var(--tt-shadow-color, 0 0 0) / .2), inset 0 0 0 1px var(--tt-border);
+  }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button { position: relative; }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button::after {
+    content: ""; position: absolute; left: 50%; bottom: 4px; width: 0; height: 3px; border-radius: 3px;
+    background: var(--tt-accent); transform: translateX(-50%); transition: width .26s cubic-bezier(.3, 1.3, .5, 1);
+  }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-feed > .tt-feed-tabs button::after { background: var(--tt-primary); }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button.selected::after, .tt-dashboard .tt-feed > .tt-feed-tabs button[aria-selected="true"]::after { width: 36px; }
+
+  .tt-composer {
+    border-radius: 24px; border-color: var(--tt27-card-line);
+    box-shadow: var(--tt27-card-shadow);
+  }
+  .tt-dashboard .tt-feed > .ttp-list,
+  .tt-dashboard .tt-feed > .ttp-skeletons,
+  .tt-dashboard .tt-feed > .ttp-state,
+  .ttp-explore-list {
+    border: 0; background: transparent; box-shadow: none; overflow: visible; border-radius: 0;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .ttp-list > .ttp-card, .ttp-skeletons > .ttp-card, .ttp-explore-list > .ttp-card {
+    border: 1px solid var(--tt27-card-line); border-radius: 24px;
+    box-shadow: var(--tt27-card-shadow);
+  }
+  .ttp-card + .ttp-card { margin-top: 0; }
+  .ttp-card { transition: box-shadow .2s ease, transform .2s var(--tt-ease, ease), border-color .2s ease; }
+  .ttp-list > .ttp-card:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--tt-accent) 40%, var(--tt-border));
+    box-shadow: 0 18px 36px -22px color-mix(in srgb, var(--tt-accent) 40%, rgb(var(--tt-shadow-color, 0 0 0) / .5));
+  }
+
+  /* ---------- right rail ---------- */
+  .tt-feed-rail { top: 24px; gap: 14px; }
+  .tt-rail-card {
+    border-radius: 24px; border-color: var(--tt27-card-line);
+    background: color-mix(in srgb, var(--tt-surface) 94%, var(--tt-accent) 6%);
+    box-shadow: var(--tt27-card-shadow);
+  }
+  .tt-rail-card h3 { letter-spacing: -.2px; }
+
+  /* ---------- messages ---------- */
+  /* Messages: the stage itself is the chat frame, so drop the inner box's border and padding. */
+  .tt-dashboard.tt-on-messages .tt-page { padding: 0; }
+  .tt-dashboard.tt-on-messages .ttdm-shell {
+    border: 0; border-radius: 0; box-shadow: none; max-width: none; width: 100%; margin: 0; background: transparent;
+  }
+  .ttdm-sidebar { background: color-mix(in srgb, var(--tt-surface-2) 88%, var(--tt-accent) 4%); }
+  .ttdm-contact { border-radius: 14px; }
+  .ttdm-contact.active {
+    background: var(--tt-surface);
+    box-shadow: var(--tt-shadow-sm), inset 0 0 0 1px color-mix(in srgb, var(--tt-accent) 45%, var(--tt-border));
+  }
+
+  /* ---------- shared cards, fields and buttons across pages ---------- */
+  .tt-notification-card, .tt-cm-card, .tt-cm-header, .tt-cm-channels, .tt-settings-panel, .tt-profile-card,
+  .tt-discovery-card, .tt-token-card, .tt-empty-feed, .tt-profile-empty, .ttp-detail {
+    border-radius: 22px;
+  }
+  .tt-notification-card, .tt-cm-card, .tt-cm-channels, .tt-discovery-card, .tt-token-card {
+    border-color: var(--tt27-card-line);
+    box-shadow: var(--tt27-card-shadow);
+  }
+  .tt-search { border-radius: 999px; }
+  .tt-page-heading h1, .tt-profile-page-heading h1, .tt-cm-page h1 { font-size: clamp(26px, 2.2vw, 32px); }
+
+  /* narrow / collapsed rail: keep the round Create button and icon-only nav */
+  @media (max-width: 1100px) {
+    .tt-dashboard .tt-post-button { border-radius: 50%; }
+    .tt-dashboard .tt-nav-item { padding: 0; justify-content: center; }
+  }
+  .tt-dashboard.tt-sidebar-collapsed .tt-post-button { border-radius: 50%; }
+  .tt-dashboard.tt-sidebar-collapsed .tt-nav-item { padding: 0; justify-content: center; }
+}
