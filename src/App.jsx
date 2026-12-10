@@ -693,7 +693,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     if (link.page === "communities" && link.community && params.get("p")) setFocusPost(link.community, params.get("p"));
     return link;
   }, []);
-  const [activePage, setActivePage] = useState(() => (["communities", "messages", "notifications"].includes(initialLink.page) ? initialLink.page : initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? "post" : "home"));
+  const [activePage, setActivePage] = useState(() => (["communities", "messages", "notifications", "wallet"].includes(initialLink.page) ? initialLink.page : initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? "post" : "home"));
   const [activePost, setActivePost] = useState(() => (initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? { id: initialLink.post, reply: false } : null));
   const postReturnRef = useRef("home");
   const [activeCommunityId, setActiveCommunityId] = useState(() => (initialLink.page === "communities" && /^[a-z0-9-]{3,32}$/.test(initialLink.community) ? initialLink.community : null));

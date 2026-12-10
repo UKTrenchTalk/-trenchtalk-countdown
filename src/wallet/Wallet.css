@@ -213,3 +213,16 @@
   .tt-wallet-eye:hover::after, .tt-wallet-eye:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
 }
 @media (prefers-reduced-motion: reduce) { .tt-wallet-secret, .tt-wallet-eye svg { transition: none; } }
+
+/* out31: grouped connect sheet, watch-only form, Windows-app callout */
+.tt-wallet-section { margin: 18px 0 0; color: var(--tt-text-muted); font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.tt-wallet-section + .tt-wallet-picker { margin-top: 8px; }
+.tt-wallet-callout { margin-top: 16px; padding: 14px; border-radius: 16px; background: var(--tt-surface-2); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.tt-wallet-callout strong { font-size: 14px; }
+.tt-wallet-callout p { margin: 0; color: var(--tt-text-muted); font-size: 13px; line-height: 1.5; }
+.tt-wallet-callout .tt-wallet-secondary { text-decoration: none; }
+.tt-wallet-watch { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--tt-border, rgba(0,0,0,.08)); display: flex; flex-direction: column; gap: 6px; }
+.tt-wallet-watch-row { display: flex; gap: 8px; }
+.tt-wallet-watch-row input { flex: 1 1 auto; min-width: 0; }
+.tt-wallet-watch-row .tt-wallet-secondary { flex: none; min-width: 72px; }
+.tt-wallet-watch .tt-wallet-error { margin: 0; }

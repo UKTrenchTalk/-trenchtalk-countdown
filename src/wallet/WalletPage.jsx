@@ -1,4 +1,6 @@
-// TrenchTalk wallet: connect Phantom / Solflare / Backpack, see balances, send.
+// TrenchTalk wallet: connect a Solana wallet (extension, wallet app or watch-only address), see balances, send.
+// out31: wallet apps connect by universal link on phones and the Android app (deeplinkWallets.js),
+// more wallets are listed, and any address can be added read-only (works in the Windows app too).
 // Non-custodial: the user's own wallet signs everything. We never ask for or
 // store private keys or seed phrases, and nothing is written to Firestore.
 import "./polyfills.js";
@@ -11,21 +13,53 @@ import {
   loadPortfolio, loadActivity, buildTransfer, estimateSolFee, clearPriceCache,
   solscanTx, solscanAccount, solscanToken
 } from "./solanaService.js";
+import {
+  DeeplinkWalletAdapter, WatchOnlyAdapter, DEEPLINK_PROVIDERS, WATCH_WALLET_NAME, deeplinkWalletName,
+  walletReturnTarget, androidAppVersion, isWindowsApp, isPhoneUA, saveWatchAddress, takeReturnResult, WALLET_RETURN_MIN_ANDROID
+} from "./deeplinkWallets.js";
 import "./Wallet.css";
 
+// Solana wallets we list by name. `match` = prefixes of the wallet-standard name the wallet
+// registers when installed (desktop extension or the wallet's own in-app browser).
+// `browse` opens TrenchTalk inside that wallet app's browser on phones (it then connects in one tap).
+// `app` = wallet supports the encrypted connect universal link (connects and returns to TrenchTalk).
 const KNOWN_WALLETS = [
   {
-    name: "Phantom", colour: "#ab9ff2", install: "https://phantom.app/download",
-    deepLink: (url) => `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(window.location.origin)}`
+    name: "Phantom", colour: "#ab9ff2", match: ["phantom"], app: "phantom", install: "https://phantom.com/download",
+    browse: (url) => `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(window.location.origin)}`
   },
   {
-    name: "Solflare", colour: "#fc7227", install: "https://solflare.com/download",
-    deepLink: (url) => `https://solflare.com/ul/v1/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(window.location.origin)}`
+    name: "Solflare", colour: "#fc7227", match: ["solflare"], app: "solflare", install: "https://solflare.com/download",
+    browse: (url) => `https://solflare.com/ul/v1/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(window.location.origin)}`
   },
-  { name: "Backpack", colour: "#e33e3f", install: "https://backpack.app/download", deepLink: null }
+  {
+    name: "Backpack", colour: "#e33e3f", match: ["backpack"], app: "backpack", install: "https://backpack.app/download",
+    browse: (url) => `https://backpack.app/ul/v1/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(window.location.origin)}`
+  },
+  {
+    name: "MetaMask", colour: "#f6851b", match: ["metamask"], install: "https://metamask.io/download",
+    browse: (url) => `https://metamask.app.link/dapp/${url.replace(/^https?:\/\//, "")}`
+  },
+  {
+    name: "Coinbase Wallet", colour: "#0052ff", match: ["coinbase"], install: "https://www.coinbase.com/wallet/downloads",
+    browse: (url) => `https://go.cb-w.com/dapp?cb_url=${encodeURIComponent(url)}`
+  },
+  {
+    name: "Trust Wallet", colour: "#0500ff", match: ["trust"], install: "https://trustwallet.com/download",
+    browse: (url) => `https://link.trustwallet.com/open_url?coin_id=501&url=${encodeURIComponent(url)}`
+  },
+  {
+    name: "OKX Wallet", colour: "#111111", match: ["okx"], install: "https://web3.okx.com/download",
+    browse: (url) => `https://www.okx.com/download?deeplink=${encodeURIComponent(`okx://wallet/dapp/url?dappUrl=${encodeURIComponent(url)}`)}`
+  }
 ];
-
-const isPhone = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const knownFor = (adapterName = "") => {
+  const name = adapterName.toLowerCase();
+  return KNOWN_WALLETS.find(item => item.match.some(prefix => name.startsWith(prefix)));
+};
+const OUR_ADAPTERS = new Set([WATCH_WALLET_NAME, ...Object.keys(DEEPLINK_PROVIDERS).map(deeplinkWalletName)]);
+const MWA_NAME = "Mobile Wallet Adapter";
+const isPhone = () => isPhoneUA();
 const usd = (value) => {
   const number = Number(value) || 0;
   if (number > 0 && number < 0.01) return "<$0.01";
@@ -51,6 +85,7 @@ const friendlyError = (error) => {
   if (/429|Too many requests/i.test(text)) return "The Solana network is busy (rate limited). Try again in a moment.";
   if (/403|forbidden/i.test(text)) return "The Solana RPC refused the request. Add your own RPC URL (see setup).";
   if (/insufficient|0x1\b/i.test(text)) return "Not enough balance to cover this and the network fee.";
+  if (/simulation failed/i.test(text)) return "The network rejected it before sending (often not enough SOL for the amount and fee). Nothing was sent.";
   if (/blockhash|expired/i.test(text)) return "The transaction expired before it was confirmed. Nothing was sent; try again.";
   return text.slice(0, 180) || "Something went wrong.";
 };
@@ -121,50 +156,163 @@ function Sheet({ title, onClose, children, labelledBy }) {
 
 /* ---------------------------------- Connect --------------------------------- */
 
+function WatchForm({ onDone }) {
+  const { select, wallet, connect } = useWallet();
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  const submit = (event) => {
+    event.preventDefault();
+    const address = parseAddress(value.trim());
+    if (!address) { setError("That isn't a valid Solana address."); return; }
+    saveWatchAddress(address.toBase58());
+    if (wallet?.adapter.name === WATCH_WALLET_NAME) connect().catch(() => {});
+    else select(WATCH_WALLET_NAME);
+    onDone();
+  };
+  return (
+    <form className="tt-wallet-watch" onSubmit={submit}>
+      <label className="tt-wallet-field">
+        <span>Watch an address (view only)</span>
+        <div className="tt-wallet-watch-row">
+          <input value={value} onChange={(event) => { setValue(event.target.value); setError(""); }} placeholder="Paste a Solana address" autoComplete="off" autoCapitalize="off" spellCheck="false" />
+          <button type="submit" className="tt-wallet-secondary" disabled={!value.trim()}>Add</button>
+        </div>
+      </label>
+      {error && <p className="tt-wallet-error" role="alert">{error}</p>}
+      <small className="tt-wallet-hint">Shows balances and activity for any public address. Sending needs a connected wallet. Only paste a public address, never a seed phrase or private key.</small>
+    </form>
+  );
+}
+
+function PickRow({ known, wallet, label, sub, onClick, href, self }) {
+  const content = (
+    <>
+      <WalletBadge wallet={wallet} known={known} />
+      <span className="tt-wallet-pick-text"><strong>{label}</strong><small>{sub}</small></span>
+      <Icon name="chevron" size={18} />
+    </>
+  );
+  if (href) return <a className={`tt-wallet-pick ${wallet ? "" : "is-missing"}`} href={href} target={self ? "_self" : "_blank"} rel="noreferrer">{content}</a>;
+  return <button type="button" className="tt-wallet-pick" onClick={onClick}>{content}</button>;
+}
+
 function ConnectSheet({ onClose }) {
-  const { wallets, select } = useWallet();
+  const { wallets, select, wallet: current, connect } = useWallet();
   const phone = isPhone();
-  const detected = wallets.filter(item => item.readyState === WalletReadyState.Installed || item.readyState === WalletReadyState.Loadable);
-  const rows = [
-    ...KNOWN_WALLETS.map(known => ({ known, wallet: detected.find(item => item.adapter.name.toLowerCase().startsWith(known.name.toLowerCase())) })),
-    ...detected
-      .filter(item => !KNOWN_WALLETS.some(known => item.adapter.name.toLowerCase().startsWith(known.name.toLowerCase())))
-      .map(wallet => ({ known: null, wallet }))
-  ];
-  const pageUrl = typeof window !== "undefined" ? window.location.href : "";
+  const appVersion = androidAppVersion();
+  const inAndroidApp = !!appVersion;
+  const inWindowsApp = isWindowsApp();
+  const returnTarget = walletReturnTarget();
+  const pageUrl = typeof window !== "undefined" ? `${window.location.origin}/?page=wallet` : "";
+  const ready = (item) => item.readyState === WalletReadyState.Installed || item.readyState === WalletReadyState.Loadable;
+  // Injected wallets (extensions / in-wallet browsers). Mobile Wallet Adapter only on phone browsers:
+  // inside the Android app's WebView it can't keep its local connection open.
+  const detected = wallets.filter(item => ready(item) && !OUR_ADAPTERS.has(item.adapter.name) && !(item.adapter.name === MWA_NAME && inAndroidApp));
+  const detectedKnown = new Set(detected.map(item => knownFor(item.adapter.name)?.name).filter(Boolean));
+  const deeplinkRows = returnTarget
+    ? KNOWN_WALLETS.filter(known => known.app && !detectedKnown.has(known.name)).map(known => ({ known, wallet: wallets.find(item => item.adapter.name === deeplinkWalletName(known.app)) })).filter(row => row.wallet)
+    : [];
+  const otherRows = KNOWN_WALLETS.filter(known => !detectedKnown.has(known.name) && !deeplinkRows.some(row => row.known === known));
+
+  const choose = (name) => {
+    if (current?.adapter.name === name) connect().catch(() => {});
+    else select(name);
+    onClose();
+  };
 
   return (
     <Sheet title="Connect a wallet" onClose={onClose} labelledBy="tt-wallet-connect-title">
       <p className="tt-wallet-muted">Pick your Solana wallet. You'll approve the connection in the wallet itself.</p>
-      <div className="tt-wallet-picker">
-        {rows.map(({ known, wallet }) => {
-          const name = known?.name || wallet.adapter.name;
-          if (wallet) {
-            return (
-              <button key={name} type="button" className="tt-wallet-pick" onClick={() => { select(wallet.adapter.name); onClose(); }}>
-                <WalletBadge wallet={wallet} known={known} />
-                <span className="tt-wallet-pick-text"><strong>{name}</strong><small>Detected</small></span>
-                <Icon name="chevron" size={18} />
-              </button>
-            );
-          }
-          const link = phone && known?.deepLink ? known.deepLink(pageUrl) : known?.install;
-          return (
-            <a key={name} className="tt-wallet-pick is-missing" href={link} target={phone && known?.deepLink ? "_self" : "_blank"} rel="noreferrer">
-              <WalletBadge known={known} />
-              <span className="tt-wallet-pick-text">
-                <strong>{name}</strong>
-                <small>{phone && known?.deepLink ? `Open TrenchTalk in the ${name} app` : phone ? "Get the app" : "Not installed. Get the extension"}</small>
-              </span>
-              <Icon name="chevron" size={18} />
-            </a>
-          );
-        })}
-      </div>
-      {phone && !detected.length && (
-        <p className="tt-wallet-note">On a phone browser, wallets can't connect directly. Opening in Phantom or Solflare loads TrenchTalk inside the wallet's own browser, where it connects in one tap.</p>
+
+      {detected.length > 0 && (
+        <>
+          <h3 className="tt-wallet-section">On this device</h3>
+          <div className="tt-wallet-picker">
+            {detected.map(wallet => {
+              const known = knownFor(wallet.adapter.name);
+              const mwa = wallet.adapter.name === MWA_NAME;
+              return <PickRow key={wallet.adapter.name} wallet={wallet} known={known} label={mwa ? "Other Android wallet" : wallet.adapter.name} sub={mwa ? "Any wallet app that supports Mobile Wallet Adapter" : "Detected"} onClick={() => choose(wallet.adapter.name)} />;
+            })}
+          </div>
+        </>
       )}
+
+      {deeplinkRows.length > 0 && (
+        <>
+          <h3 className="tt-wallet-section">Connect with your wallet app</h3>
+          <div className="tt-wallet-picker">
+            {deeplinkRows.map(({ known, wallet }) => (
+              <PickRow key={known.name} known={known} label={known.name} sub="Approve in the app, then you're sent straight back" onClick={() => choose(wallet.adapter.name)} />
+            ))}
+          </div>
+        </>
+      )}
+
+      {inWindowsApp && (
+        <div className="tt-wallet-callout">
+          <strong>Using a browser extension?</strong>
+          <p>Wallet extensions only run in a web browser. Open the wallet page in your browser to connect Phantom, Solflare, Backpack, MetaMask and more, or watch your address below.</p>
+          <a className="tt-wallet-secondary" href={pageUrl} target="_blank" rel="noreferrer">Open in browser ↗</a>
+        </div>
+      )}
+      {inAndroidApp && !returnTarget && (
+        <p className="tt-wallet-note">Update the TrenchTalk app ({WALLET_RETURN_MIN_ANDROID} or newer) to connect Phantom, Solflare or Backpack in one tap. Until then, open TrenchTalk inside your wallet app below, or watch your address.</p>
+      )}
+
+      {otherRows.length > 0 && !inWindowsApp && (
+        <>
+          <h3 className="tt-wallet-section">{phone ? "Open TrenchTalk in a wallet app" : "More wallets"}</h3>
+          <div className="tt-wallet-picker">
+            {otherRows.map(known => phone && known.browse
+              ? <PickRow key={known.name} known={known} label={known.name} sub={`Opens TrenchTalk inside the ${known.name} app`} href={known.browse(pageUrl)} self />
+              : <PickRow key={known.name} known={known} label={known.name} sub={phone ? "Get the app" : "Not installed. Get the extension"} href={known.install} />)}
+          </div>
+        </>
+      )}
+
+      <WatchForm onDone={onClose} />
+      <p className="tt-wallet-note">Solana wallets only. Ethereum-only wallets such as Rabby can't hold Solana tokens.</p>
       <p className="tt-wallet-note"><Icon name="check" size={14} /> TrenchTalk never sees your private key or seed phrase and will never ask for it.</p>
+    </Sheet>
+  );
+}
+
+/* ---------------------------- Resume after wallet --------------------------- */
+
+// The wallet app signed a transfer and sent the user back here (fresh page load). Broadcast it.
+function ResumeSheet({ result, onClose, onSent }) {
+  const { connection } = useConnection();
+  const [step, setStep] = useState(result.ok ? "pending" : "failed");
+  const [error, setError] = useState(result.ok ? "" : result.error);
+  const [signature, setSignature] = useState("");
+  const started = useRef(false);
+  useEffect(() => {
+    if (!result.ok || started.current) return;
+    started.current = true;
+    (async () => {
+      try {
+        const sig = await connection.sendRawTransaction(result.signed, { skipPreflight: false, maxRetries: 3 });
+        setSignature(sig);
+        for (let i = 0; i < 40; i++) {
+          const { value } = await connection.getSignatureStatuses([sig]);
+          const status = value?.[0];
+          if (status?.err) throw new Error("The network rejected the transaction.");
+          if (status && (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized")) { setStep("done"); onSent?.(); return; }
+          await new Promise(resolve => setTimeout(resolve, 1500));
+        }
+        throw new Error("The transaction expired before it was confirmed. Nothing was sent; try again.");
+      } catch (err) { setError(friendlyError(err)); setStep("failed"); }
+    })();
+  }, [connection, result, onSent]);
+  return (
+    <Sheet title="Transaction" onClose={step === "pending" ? () => {} : onClose} labelledBy="tt-wallet-resume-title">
+      <div className={`tt-wallet-status is-${step}`}>
+        <div className="tt-wallet-status-mark">{step === "pending" ? <span className="tt-wallet-spinner" /> : step === "done" ? <Icon name="check" size={30} /> : <Icon name="close" size={30} />}</div>
+        <h3>{step === "pending" ? "Sending…" : step === "done" ? "Sent" : "Not sent"}</h3>
+        <p>{step === "pending" ? "Your wallet signed it. Waiting for the Solana network to confirm." : step === "done" ? (result.meta?.summary || "Your transfer went through.") : error || "The transaction didn't go through."}</p>
+        {signature && <a className="tt-wallet-link" href={solscanTx(signature)} target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>}
+        {step !== "pending" && <button type="button" className="tt-wallet-primary" onClick={onClose}>Done</button>}
+      </div>
     </Sheet>
   );
 }
@@ -174,7 +322,7 @@ function ConnectSheet({ onClose }) {
 function SendSheet({ assets, initialMint, onClose, onSent }) {
   const [hidden] = useHideBalances();
   const { connection } = useConnection();
-  const { publicKey, sendTransaction } = useWallet();
+  const { publicKey, sendTransaction, wallet } = useWallet();
   const [mint, setMint] = useState(initialMint || assets[0]?.mint);
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
@@ -236,6 +384,7 @@ function SendSheet({ assets, initialMint, onClose, onSent }) {
     try {
       // Rebuild with a fresh blockhash right before signing.
       const built = await buildTransfer(connection, { from: publicKey, to, asset, amountRaw });
+      wallet?.adapter?.setSendMeta?.({ summary: `${amountText(fromBaseUnits(amountRaw, asset.decimals))} ${asset.symbol} sent to ${shortAddress(to.toBase58())}.` });
       const sig = await sendTransaction(built.transaction, connection, { skipPreflight: false, maxRetries: 3 });
       sentSig = sig;
       setSignature(sig); setStep("pending"); setBusy(false);
@@ -355,8 +504,12 @@ function WalletHome() {
   const [error, setError] = useState("");
   const [showSmall, setShowSmall] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [returnResult] = useState(() => takeReturnResult());
+  const [resume, setResume] = useState(() => (returnResult?.kind === "sign" ? returnResult : null));
+  const [returnNote, setReturnNote] = useState(() => (returnResult && !returnResult.ok && returnResult.kind === "connect" && !/cancelled/.test(returnResult.error) ? returnResult.error : ""));
   const address = publicKey?.toBase58() || "";
   const requestRef = useRef(0);
+  const watchOnly = !!wallet?.adapter?.watchOnly;
 
   const refresh = useCallback(async ({ prices = false } = {}) => {
     if (!publicKey) return;
@@ -392,7 +545,7 @@ function WalletHome() {
   const assets = useMemo(() => portfolio ? [portfolio.sol, ...portfolio.tokens] : [], [portfolio]);
   const visibleTokens = useMemo(() => (portfolio?.tokens || []).filter(token => showSmall || token.usd >= 0.01), [portfolio, showSmall]);
   const hiddenCount = (portfolio?.tokens.length || 0) - visibleTokens.length;
-  const known = KNOWN_WALLETS.find(item => wallet?.adapter.name.toLowerCase().startsWith(item.name.toLowerCase()));
+  const known = knownFor(wallet?.adapter.name);
 
   const copyAddress = async () => {
     try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
@@ -411,13 +564,14 @@ function WalletHome() {
       {!connected && (
         <div className="tt-wallet-hero">
           <div className="tt-wallet-hero-art" aria-hidden="true">
-            {KNOWN_WALLETS.map(item => {
-              const found = wallets.find(w => w.adapter.name.toLowerCase().startsWith(item.name.toLowerCase()));
+            {KNOWN_WALLETS.slice(0, 5).map(item => {
+              const found = wallets.find(w => knownFor(w.adapter.name) === item && !OUR_ADAPTERS.has(w.adapter.name));
               return <WalletBadge key={item.name} wallet={found} known={item} size={46} />;
             })}
           </div>
           <h2>{connecting ? "Connecting…" : "Connect a Solana wallet"}</h2>
-          <p>Phantom, Solflare and Backpack are supported. TrenchTalk only reads your public address; your keys never leave your wallet.</p>
+          <p>Phantom, Solflare, Backpack, MetaMask, Coinbase Wallet, Trust Wallet, OKX and other Solana wallets work, or watch any address read-only. TrenchTalk only reads your public address; your keys never leave your wallet.</p>
+          {returnNote && <p className="tt-wallet-error" role="alert">{returnNote}</p>}
           <button type="button" className="tt-wallet-primary" disabled={connecting} onClick={() => setSheet({ type: "connect" })}>
             <Icon name="wallet" size={18} /> {connecting ? "Check your wallet" : "Connect wallet"}
           </button>
@@ -430,7 +584,7 @@ function WalletHome() {
             <div className="tt-wallet-account-row">
               <WalletBadge wallet={wallet} known={known} size={34} />
               <div className="tt-wallet-account-text">
-                <strong>{wallet?.adapter.name}</strong>
+                <strong>{watchOnly ? "Watch-only" : wallet?.adapter.name.replace(/ app$/, "")}</strong>
                 <button type="button" className="tt-wallet-address" onClick={copyAddress} title="Copy address">{copied ? "Copied" : shortAddress(address, 5)}</button>
               </div>
               <button type="button" className={`tt-wallet-icon-button tt-wallet-eye ${hidden ? "is-on" : ""}`} onClick={toggleHidden}
@@ -440,7 +594,7 @@ function WalletHome() {
               <button type="button" className={`tt-wallet-icon-button ${loading ? "is-spinning" : ""}`} onClick={() => refresh({ prices: true })} aria-label="Refresh" title="Refresh">
                 <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
               </button>
-              <button type="button" className="tt-wallet-icon-button" onClick={() => disconnect()} aria-label="Disconnect" title="Disconnect"><Icon name="logout" size={19} /></button>
+              <button type="button" className="tt-wallet-icon-button" onClick={() => disconnect()} aria-label={watchOnly ? "Remove address" : "Disconnect"} title={watchOnly ? "Remove address" : "Disconnect"}><Icon name="logout" size={19} /></button>
             </div>
             <div className="tt-wallet-total">
               <span>Total balance</span>
@@ -448,12 +602,13 @@ function WalletHome() {
               {portfolio && <small><Secret hidden={hidden}>{amountText(portfolio.sol.uiAmount, 4)} SOL</Secret>{portfolio.tokens.length ? ` · ${portfolio.tokens.length} token${portfolio.tokens.length === 1 ? "" : "s"}` : ""}</small>}
             </div>
             <div className="tt-wallet-quick">
-              <button type="button" onClick={() => setSheet({ type: "send" })} disabled={!portfolio}><span><Icon name="send" size={19} /></span>Send</button>
+              <button type="button" onClick={() => setSheet({ type: "send" })} disabled={!portfolio || watchOnly} title={watchOnly ? "Connect a wallet to send" : undefined}><span><Icon name="send" size={19} /></span>Send</button>
               <button type="button" onClick={() => setSheet({ type: "receive" })}><span><Icon name="down" size={19} /></span>Receive</button>
               <a href={solscanAccount(address)} target="_blank" rel="noopener noreferrer"><span><Icon name="search" size={19} /></span>Solscan</a>
             </div>
           </div>
 
+          {watchOnly && <p className="tt-wallet-note tt-wallet-banner">Watching this address read-only. To send, remove it and connect your wallet app.</p>}
           {error && <p className="tt-wallet-error tt-wallet-banner" role="alert">{error} <button type="button" onClick={() => refresh()}>Retry</button></p>}
           {USING_PUBLIC_RPC && <p className="tt-wallet-note tt-wallet-banner">Using Solana's free public connection, which can be slow or rate limited.</p>}
 
@@ -462,7 +617,7 @@ function WalletHome() {
               <header><h2>Assets</h2>{hiddenCount > 0 && <button type="button" className="tt-wallet-text-button" onClick={() => setShowSmall(true)}>Show {hiddenCount} small</button>}{showSmall && <button type="button" className="tt-wallet-text-button" onClick={() => setShowSmall(false)}>Hide small</button>}</header>
               {!portfolio && loading && <div className="tt-wallet-skeleton"><span /><span /><span /></div>}
               {portfolio && [portfolio.sol, ...visibleTokens].map(asset => (
-                <button key={asset.mint} type="button" className="tt-wallet-asset" onClick={() => setSheet({ type: "send", mint: asset.mint })} title={`Send ${asset.symbol}`}>
+                <button key={asset.mint} type="button" className="tt-wallet-asset" onClick={() => { if (!watchOnly) setSheet({ type: "send", mint: asset.mint }); }} title={watchOnly ? asset.symbol : `Send ${asset.symbol}`}>
                   <TokenLogo asset={asset} />
                   <span className="tt-wallet-asset-name"><strong>{asset.symbol}</strong><small>{asset.name}{asset.price ? ` · ${usd(asset.price)}` : ""}</small></span>
                   <span className="tt-wallet-asset-value"><strong><Secret hidden={hidden}>{asset.price ? usd(asset.usd) : "—"}</Secret></strong><small><Secret hidden={hidden}>{amountText(asset.uiAmount)}</Secret></small></span>
@@ -498,6 +653,7 @@ function WalletHome() {
       {sheet?.type === "connect" && <ConnectSheet onClose={() => setSheet(null)} />}
       {sheet?.type === "send" && assets.length > 0 && <SendSheet assets={assets} initialMint={sheet.mint} onClose={() => setSheet(null)} onSent={() => setTimeout(() => refresh(), 1500)} />}
       {sheet?.type === "receive" && <ReceiveSheet address={address} onClose={() => setSheet(null)} />}
+      {resume && <ResumeSheet result={resume} onClose={() => setResume(null)} onSent={() => setTimeout(() => refresh(), 1500)} />}
     </section>
   );
 }
@@ -508,9 +664,14 @@ export default function WalletPage() {
     const text = friendlyError(error);
     if (!/cancelled/.test(text)) setWalletError(text);
   }, []);
+  // Wallet-standard wallets (extensions, in-wallet browsers) are found automatically; these are extra.
+  const adapters = useMemo(() => [
+    ...(walletReturnTarget() ? Object.keys(DEEPLINK_PROVIDERS).map(id => new DeeplinkWalletAdapter(id)) : []),
+    new WatchOnlyAdapter()
+  ], []);
   return (
     <ConnectionProvider endpoint={RPC_URL} config={{ commitment: "confirmed" }}>
-      <WalletProvider wallets={[]} autoConnect onError={onError} localStorageKey="tt-wallet-name">
+      <WalletProvider wallets={adapters} autoConnect onError={onError} localStorageKey="tt-wallet-name">
         {walletError && <p className="tt-wallet-error tt-wallet-banner" role="alert">{walletError} <button type="button" onClick={() => setWalletError("")}>Dismiss</button></p>}
         <WalletHome />
       </WalletProvider>
