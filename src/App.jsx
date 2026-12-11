@@ -83,7 +83,7 @@ import { DecoratedAvatar, decorationId } from "./components/profileCosmetics.jsx
 import { isNativeApp } from "./native/nativeBridge.js"; // out14
 import GetAppCard from "./native/GetAppCard.jsx"; // out14
 import CreateMenu from "./create/CreateMenu.jsx";
-import CreateMemecoinModal from "./create/CreateMemecoinModal.jsx";
+const CreateMemecoinModal = lazy(() => import("./create/CreateMemecoinModal.jsx"));
 
 
 
@@ -2661,7 +2661,7 @@ useEffect(() => {
         </button>
       )}
       <CreateMenu open={fabMenuOpen} onClose={() => setFabMenuOpen(false)} onPick={handleCreatePick} />
-      {memecoinOpen && <CreateMemecoinModal onClose={() => setMemecoinOpen(false)} />}
+      {memecoinOpen && <Suspense fallback={null}><CreateMemecoinModal onClose={() => setMemecoinOpen(false)} /></Suspense>}
 
       {/* Phone bottom tab bar */}
       <nav className="tt-tabbar" aria-label="Primary">
