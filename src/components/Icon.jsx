@@ -28,7 +28,7 @@ const ICON_PATHS = {
   wallet: "M4 7h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7Zm0 0 12-3v3M16 13h.01",
   shield: "M12 3 5 6v5c0 4.5 3 8.3 7 9.5 4-1.2 7-5 7-9.5V6l-7-3Zm-3 9 2 2 4-4",
   flag: "M5 21V4m0 0h11l-2 4 2 4H5",
-  crown: "M3 8.2 7.4 12 12 4.6 16.6 12 21 8.2l-1.8 9.8H4.8L3 8.2ZM5 20.6h14", // TC-46: Premium
+  spark: "M12 3c.45 4.6 4.4 8.55 9 9-4.6.45-8.55 4.4-9 9-.45-4.6-4.4-8.55-9-9 4.6-.45 8.55-4.4 9-9Z", // TC-47: Premium spark
 };
 
 export default function Icon({ name, size = 22, stroke = 1.9 }) {

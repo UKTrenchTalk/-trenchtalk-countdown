@@ -32,7 +32,7 @@ export function extractCashtags(text) {
 }
 
 export const MAX_POST_PREMIUM = 2000; // TC-46
-export async function createPost(user, profile, { text, media = [], premium = false }) {
+export async function createPost(user, profile, { text, media = [], premium = false, callData = null }) {
   const clean = String(text || "").trim().slice(0, premium ? MAX_POST_PREMIUM : MAX_POST);
   if (!clean) throw new Error("Write something first.");
   const batch = writeBatch(db);
@@ -47,6 +47,8 @@ export async function createPost(user, profile, { text, media = [], premium = fa
     coinTags: extractCashtags(clean),
     createdAt: serverTimestamp(),
   };
+  // TC-47: Premium call stamp (entry price + market cap at publish). The rules make it immutable.
+  if (premium && callData?.address) data.callData = { ...callData, calledAt: serverTimestamp() };
   batch.set(ref, data);
   addRateStamp(batch, db, user.uid, "post");
   await batch.commit();

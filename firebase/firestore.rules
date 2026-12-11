@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// TrenchTalk: Cloud Firestore security rules (TC-46: Premium, premium codes, watchlist, post views; out29: admins, badges, lock/ban, reports, audit log; out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
+// TrenchTalk: Cloud Firestore security rules (TC-47: Premium call stamps on posts; TC-46: Premium, premium codes, watchlist, post views; out29: admins, badges, lock/ban, reports, audit log; out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
 // Paste the WHOLE file into Firebase console > Firestore Database > Rules > Publish.
 // Anything not matched below is denied by default.
 // users/{uid} may record acceptedTermsVersion/acceptedAt and onboardingCompleted/onboardingCompletedAt (owner only).
@@ -748,6 +748,22 @@ service cloud.firestore {
           && (!k.hasAny(['coinTags']) || (m.coinTags is list && m.coinTags.size() <= 5))
           && (!k.hasAny(['communityId']) || isStr(m.communityId, 64));
       }
+      // TC-47: Premium call stamp. Set once at publish (entry market data + server time), never editable.
+      function validCallData(c) {
+        return c is map
+          && c.keys().hasOnly(['address', 'chain', 'source', 'symbol', 'name', 'logoUrl', 'entryPriceUsd', 'entryMcap', 'calledAt'])
+          && c.keys().hasAll(['address', 'chain', 'source', 'symbol', 'entryPriceUsd', 'entryMcap', 'calledAt'])
+          && c.address is string && c.address.matches('^[A-Za-z0-9_.-]{2,100}$')
+          && c.chain is string && c.chain.matches('^[a-z0-9-]{1,32}$')
+          && c.source in ['dexscreener', 'coingecko']
+          && isStr(c.symbol, 20) && c.symbol.size() > 0
+          && isStr(c.get('name', ''), 60)
+          && isHttpsOrEmpty(c.get('logoUrl', ''), 600)
+          && c.entryPriceUsd is number && c.entryPriceUsd >= 0
+          && c.entryMcap is number && c.entryMcap >= 0
+          && (c.entryMcap > 0 || c.entryPriceUsd > 0)
+          && c.calledAt == request.time;
+      }
       function myMarker(list) { return /databases/$(database)/documents/users/$(request.auth.uid)/$(list)/$(postId); }
       function replyDoc(id) { return /databases/$(database)/documents/posts/$(postId)/replies/$(id); }
       function counterStep(counter, list) {
@@ -758,7 +774,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn()
         && incoming().keys().hasOnly(['authorUid', 'authorName', 'authorUsername', 'authorAvatarUrl',
-                                      'text', 'media', 'coinTags', 'communityId', 'createdAt'])
+                                      'text', 'media', 'coinTags', 'communityId', 'createdAt', 'callData'])
         && incoming().authorUid == request.auth.uid
         && incoming().keys().hasAll(['text', 'createdAt'])
         && validPostBody(incoming(), incoming().keys())
@@ -766,6 +782,7 @@ service cloud.firestore {
         && (!('authorUsername' in incoming()) || isStr(incoming().authorUsername, 20))
         && (!('authorAvatarUrl' in incoming()) || isStr(incoming().authorAvatarUrl, 600))
         && incoming().createdAt == request.time
+        && (!('callData' in incoming()) || (validCallData(incoming().callData) && isPremium(request.auth.uid)))
         && stamped(request.auth.uid, 'post');
       allow update: if isUser(resource.data.authorUid)
         && changedKeys().hasOnly(['text', 'media', 'coinTags', 'edited', 'editedAt'])

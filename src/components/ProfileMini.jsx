@@ -3,7 +3,17 @@
 // same fields as the full profile (cardColor, profileTheme, bannerUrl,
 // decoration, nameStyle, badgeText), so everyone's customisation shows up.
 import { DecoratedAvatar, decorationId, nameStyleId } from "./profileCosmetics.jsx";
-import { LiveVerifiedBadge, VerifiedBadge } from "../profiles/liveProfiles.jsx";
+import { LivePremiumBadge, LiveVerifiedBadge, VerifiedBadge, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { gateCosmetics } from "../premium/premium.js"; // TC-47
+
+// TC-47: Premium-only looks only show while the member's Premium is active (status read live).
+const PREMIUM_LIVE = ["premiumUntil", "premiumLifetime"];
+function useGated(uid, profile) {
+  const live = useLiveProfile(uid);
+  const merged = { ...(profile || {}) };
+  for (const k of PREMIUM_LIVE) if (live?.[k] !== undefined) merged[k] = live[k];
+  return gateCosmetics(merged);
+}
 
 export function miniVars(profile) {
   const vars = {};
@@ -39,7 +49,8 @@ function MiniAvatar({ profile, name, className = "" }) {
 }
 
 /** Explore → People card. */
-export function PersonCard({ person, onOpen }) {
+export function PersonCard({ person: rawPerson, onOpen }) {
+  const person = useGated(rawPerson?.uid, rawPerson);
   const name = person.displayName || person.name || person.username || "TrenchTalk member";
   const handle = person.username || person.handle || "";
   const open = (event) => {
@@ -101,7 +112,8 @@ export function SideBadgeChip({ text }) {
 
 /** Desktop bottom-left profile card (compact): banner behind the row, small
  * decorated avatar, name (with name style), @handle + top badge pill, cog. */
-export function RailProfile({ uid, profile, name, username, active, onOpen, onSettings }) {
+export function RailProfile({ uid, profile: rawProfile, name, username, active, onOpen, onSettings }) {
+  const profile = useGated(uid, rawProfile);
   return (
     <div className={miniClass(profile, `tt-sidecard ${active ? "active" : ""}`)} style={miniVars(profile)}>
       <div className="tt-sidecard-banner" aria-hidden="true" />
@@ -112,6 +124,7 @@ export function RailProfile({ uid, profile, name, username, active, onOpen, onSe
             <span className="tt-sidecard-nameline">
               <h2 className="tt-mini-name">{name}</h2>
               {uid && <LiveVerifiedBadge uid={uid} size={15} />}
+              {uid && <LivePremiumBadge uid={uid} size={14} />}
             </span>
             <small className="tt-sidecard-handle">@{username}</small>
           </span>
@@ -129,7 +142,8 @@ export function RailProfile({ uid, profile, name, username, active, onOpen, onSe
 const StatNumber = ({ value }) => (value == null ? <i className="tt-skel" aria-label="Loading" /> : <b>{value}</b>);
 
 /** Phone account drawer header: the profile card, shrunk. */
-export function DrawerProfile({ uid, profile, name, username, stats, onOpen, onClose, closeTabIndex = 0 }) {
+export function DrawerProfile({ uid, profile: rawProfile, name, username, stats, onOpen, onClose, closeTabIndex = 0 }) {
+  const profile = useGated(uid, rawProfile);
   return (
     <div className={miniClass(profile, "tt-mini-drawer")} style={miniVars(profile)} data-tour="profile">
       <div className="tt-mini-banner" style={miniBannerStyle(profile)}>
@@ -143,7 +157,7 @@ export function DrawerProfile({ uid, profile, name, username, stats, onOpen, onC
             <MiniAvatar profile={profile} name={name} />
           </button>
           <div className="tt-mini-identity">
-            <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2>{uid && <LiveVerifiedBadge uid={uid} size={16} />}</span>
+            <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2>{uid && <LiveVerifiedBadge uid={uid} size={16} />}{uid && <LivePremiumBadge uid={uid} size={15} />}</span>
             <span className="tt-mini-sub">
               <span className="tt-mini-handle">@{username}</span>
             </span>

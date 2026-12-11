@@ -65,6 +65,7 @@ const WalletPage = lazy(() => import("./wallet/WalletPage.jsx"));
 const CoinDetail = lazy(() => import("./coins/CoinDetail.jsx")); // out32: chart + stats sheet
 const AdminPage = lazy(() => import("./admin/AdminPage.jsx")); // out29
 const PremiumPage = lazy(() => import("./premium/PremiumPage.jsx")); // TC-46
+const SplitView = lazy(() => import("./premium/SplitView.jsx")); // TC-47
 import { setFocusPost } from "./communities/focusPost.js";
 const CommunitiesPage = lazy(() => import("./communities/CommunitiesPage.jsx"));
 import JoinedCommunities from "./communities/JoinedCommunities.jsx";
@@ -95,7 +96,7 @@ const navigation = [
   { id: "communities", icon: "users", label: "Communities" },
   { id: "bookmarks", icon: "bookmark", label: "Saved" },
   { id: "wallet", icon: "wallet", label: "Wallet" }, // out28: Wallet moved here from the profile menus
-  { id: "premium", icon: "crown", label: "Premium" }, // TC-46
+  { id: "premium", icon: "spark", label: "Premium" }, // TC-46
 ];
 
 // Phone bottom tab bar (X / Discord style). Create sits in the middle.
@@ -1684,11 +1685,16 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   function openAdminFor(uid) { setAdminFocusUid(uid); navigate("admin"); }
   // TC-46: TrenchTalk Premium. Any locked perk fires "tt:open-premium" to open the Premium page.
   const watchlist = useWatchlist();
+  const [splitView, setSplitView] = useState(() => { try { return localStorage.getItem("tt-split-view") === "1"; } catch { return false; } }); // TC-47
+  useEffect(() => { try { localStorage.setItem("tt-split-view", splitView ? "1" : "0"); } catch { /* ignore */ } }, [splitView]);
   const [premiumFocus, setPremiumFocus] = useState("");
   useEffect(() => {
     const open = (e) => { setPremiumFocus(e?.detail?.focus || ""); setMobileSidebarOpen(false); navigate("premium"); };
     window.addEventListener("tt:open-premium", open);
-    return () => window.removeEventListener("tt:open-premium", open);
+    // TC-47: call cards (feed, profiles) open the coin sheet from anywhere.
+    const coin = (e) => { if (e?.detail?.mint) setOpenCoin(e.detail); };
+    window.addEventListener("tt:open-coin", coin);
+    return () => { window.removeEventListener("tt:open-premium", open); window.removeEventListener("tt:open-coin", coin); };
   }); // re-bound each render so navigate() sees the current page
   // Dev-only hook for the box screenshot tests (stripped from production builds).
   if (import.meta.env.DEV && typeof window !== "undefined") window.__ttNavigate = (page) => navigate(page);
@@ -2150,7 +2156,7 @@ useEffect(() => {
             ["profile-customisation", "sparkle", "Customise Profile"],
             ["profile-settings", "settings", "Settings"],
             ["wallet", "wallet", "Wallet"],
-            ["premium", "crown", "Premium"], // TC-46
+            ["premium", "spark", "Premium"], // TC-46
             ...(isStaff ? [["admin", "shield", "Admin"]] : []), // out29: admins only
           ].map(([id, icon, label]) => (
             <button key={id} type="button" className={activePage === id ? "active" : ""} data-tour={id === "profile-settings" ? "settings" : id} tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); navigate(id); }}>
@@ -2337,6 +2343,20 @@ useEffect(() => {
                     <div><span className={`tt-live-indicator ${tokenConnected ? "" : "tt-live-offline"}`} />{tokenConnected ? "LIVE SOLANA DATA" : "CONNECTING TO SOLANA DATA"}</div>
                     <span>{search.trim() ? `${searchResults.length} coin results` : `${trendingTokens.length} trending coins`}</span>
                   </div>
+                  {user && !search.trim() && (
+                    <div className="ttpm-split-toggle">
+                      <button type="button" className={`ttpm-chip ${splitView && watchlist.premium ? "is-on" : ""}`} aria-pressed={Boolean(splitView && watchlist.premium)}
+                        onClick={() => { if (!watchlist.premium) { window.dispatchEvent(new CustomEvent("tt:open-premium")); return; } setSplitView((v) => !v); }}>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
+                        Split view{!watchlist.premium && <span className="ttpm-lock is-small"><svg viewBox="0 0 24 24" width="9" height="9" aria-hidden="true"><path fill="currentColor" d="M12 1.6c.5 5.3 5.1 9.9 10.4 10.4-5.3.5-9.9 5.1-10.4 10.4C11.5 17.1 6.9 12.5 1.6 12 6.9 11.5 11.5 6.9 12 1.6Z" /></svg>Premium</span>}
+                      </button>
+                    </div>
+                  )}
+                  {user && !search.trim() && splitView && watchlist.premium && (
+                    <Suspense fallback={<div className="ttpm-split-loading" aria-busy="true" />}>
+                      <SplitView watchlist={watchlist.items} trending={trendingTokens} onOpen={setOpenCoin} />
+                    </Suspense>
+                  )}
                   {user && !search.trim() && <WatchlistStrip onOpen={setOpenCoin} />}
                   {filteredTrendingTokens.length ? (
                     <div className="tt-token-grid" aria-busy={searchLoading || undefined}>
@@ -2577,9 +2597,15 @@ useEffect(() => {
             </Suspense>
           )}
 
+          {openCoin && !(activePage === "explore" && exploreTab === "coins") && (
+            <Suspense fallback={null}>
+              <CoinDetail coin={openCoin} onClose={() => setOpenCoin(null)} />
+            </Suspense>
+          )}
+
           {activePage === "premium" && (
             <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading Premium…</div>}>
-              <PremiumPage user={user} profile={profile} focus={premiumFocus} onFocusDone={() => setPremiumFocus("")} onNavigate={navigate} onOpenCoins={() => { setExploreTab("coins"); navigate("explore"); }} />
+              <PremiumPage user={user} profile={profile} focus={premiumFocus} onFocusDone={() => setPremiumFocus("")} onNavigate={navigate} onOpenCoins={() => { try { setSplitView(localStorage.getItem("tt-split-view") === "1"); } catch { /* ignore */ } setExploreTab("coins"); navigate("explore"); }} />
             </Suspense>
           )}
 

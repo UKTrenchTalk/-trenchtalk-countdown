@@ -6,6 +6,7 @@ import Icon from "./Icon.jsx";
 import { isNativeApp } from "../native/nativeBridge.js"; // out14
 import NotificationSettings from "../notifications/NotificationSettings.jsx"; // out16
 import { RedeemBox } from "../premium/RedeemBox.jsx"; // TC-46
+import { Spark } from "../premium/PremiumLock.jsx"; // TC-47
 import { PLANS, premiumStatus } from "../premium/premium.js"; // TC-46
 import { useLiveProfile } from "../profiles/liveProfiles.jsx"; // TC-46
 import { THEMES, APPEARANCE_KEYS, broadcastAppearance, readDeviceAppearance, writeDeviceAppearance } from "../theme.js";
@@ -24,7 +25,7 @@ const GROUPS = [
     ["messaging", "Messaging Permissions", "✉", "messages dm friend requests"],
     ["notifications", "Notifications", "bell", "notifications push email alerts bell turn on test"]
   ]},
-  { title: "Billing", items: [["billing", "Premium & Billing", "♛", "billing plan payment subscription premium code redeem"]] },
+  { title: "Billing", items: [["billing", "Premium & Billing", "✦", "billing plan payment subscription premium code redeem"]] },
   { title: "App Settings", items: [
     ["appearance", "Appearance", "◐", "appearance theme colour color dark light sidebar"],
     ["accessibility", "Accessibility", "◎", "accessibility motion contrast text size compact"],
@@ -219,7 +220,7 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
       </>;
       case "billing": return <>
         <SectionHeading title="Premium & Billing" description="Your TrenchTalk plan, Premium codes and payments." />
-        <Panel title="Your plan"><div className="tt-settings-plan-card"><div><span className="tt-settings-pill">CURRENT PLAN</span><h3>{premium.active ? (premium.lifetime ? "TrenchTalk Premium · Lifetime" : "TrenchTalk Premium") : "TrenchTalk Free"}</h3><p>{premium.active ? (premium.lifetime ? "Lifetime Premium. Never expires." : `Premium is active until ${new Date(premium.until).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}.`) : `Upgrade to Premium from ${PLANS.monthly.gbp}/month or ${PLANS.annual.gbp}/year.`}</p></div><button className="tt-settings-action" onClick={() => onNavigate("premium")}>{premium.active ? "Your perks" : "View Premium"}</button></div></Panel>
+        <Panel title="Your plan"><div className="tt-settings-plan-card"><div><span className="tt-settings-pill">CURRENT PLAN</span><h3 className="ttpm-plan-h3">{premium.active && <Spark size={15} className="ttpm-spark-inline" />}{premium.active ? (premium.lifetime ? "TrenchTalk Premium · Lifetime" : "TrenchTalk Premium") : "TrenchTalk Free"}</h3><p>{premium.active ? (premium.lifetime ? "Lifetime Premium. Never expires." : `Premium is active until ${new Date(premium.until).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}.`) : `Upgrade to Premium from ${PLANS.monthly.gbp}/month or ${PLANS.annual.gbp}/year.`}</p></div><button className="tt-settings-action" onClick={() => onNavigate("premium")}>{premium.active ? "Your perks" : "View Premium"}</button></div></Panel>
         <Panel title="Redeem a Premium code" description="Codes look like TT-7K4M-9P2X. Time is added on top of any Premium you already have."><RedeemBox user={user} profile={profile} compact /></Panel>
         <Panel title="Payment methods"><div className="tt-settings-empty"><span>▤</span><strong>No payment methods</strong><p>When billing is available, your saved payment methods will appear here.</p><button className="tt-settings-action" onClick={() => actionMessage("Payment processing will be added when subscriptions launch.")}>Add payment method</button></div></Panel>
         <Panel title="Billing history"><p className="tt-settings-panel-empty">You don't have any billing activity yet.</p></Panel>

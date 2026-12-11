@@ -13,24 +13,21 @@ import "./liveProfiles.css";
 
 // out29: admin-granted badges. "team" = green TrenchTalk team, "blue" = Verified.
 // out31: the badge explains itself on hover (mouse) and on click/tap (small popover, for mobile).
-export const VERIFIED_LABELS = { team: "A member of the TrenchTalk team", blue: "Verified account", premium: "TrenchTalk Premium member" };
+export const VERIFIED_LABELS = { team: "A member of the TrenchTalk team", blue: "Verified account", premium: "TrenchTalk Premium" };
 
-// TC-46: the Premium badge is a gold crown with an emerald jewel (deliberately NOT a check seal), so it reads
-// differently from the green team / blue verified ticks even at 14px.
+// TC-47: the Premium mark is a crisp four-point spark in the theme's own colours (deliberately NOT a check seal),
+// so it reads differently from the green team / blue verified ticks even at 14px.
 function BadgeArt({ kind, size }) {
   const gid = `ttpg${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   if (kind === "premium") {
     return (
       <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="tt-premium-art">
         <defs>
-          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#fff1a8" /><stop offset=".45" stopColor="#f7c531" /><stop offset="1" stopColor="#c27a07" />
+          <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" className="tt-premium-stop-a" /><stop offset="1" className="tt-premium-stop-b" />
           </linearGradient>
         </defs>
-        <path className="tt-premium-crown" fill={`url(#${gid})`} d="M2.6 8.2 7.4 12 12 4.4 16.6 12l4.8-3.8-1.9 10.2H4.5L2.6 8.2Z" />
-        <rect className="tt-premium-band" fill={`url(#${gid})`} x="4.4" y="19.3" width="15.2" height="2.3" rx="1.1" />
-        <circle fill={`url(#${gid})`} cx="2.7" cy="7.6" r="1.75" /><circle fill={`url(#${gid})`} cx="12" cy="3.4" r="1.75" /><circle fill={`url(#${gid})`} cx="21.3" cy="7.6" r="1.75" />
-        <path className="tt-premium-gem" d="M12 11.2 14.1 13.9 12 16.6 9.9 13.9Z" />
+        <path className="tt-premium-spark" fill={`url(#${gid})`} d="M12 1.6c.5 5.3 5.1 9.9 10.4 10.4-5.3.5-9.9 5.1-10.4 10.4C11.5 17.1 6.9 12.5 1.6 12 6.9 11.5 11.5 6.9 12 1.6Z" />
       </svg>
     );
   }
@@ -114,7 +111,7 @@ export function LiveVerifiedBadge({ uid, size, className }) {
   const p = useLiveProfile(uid);
   return <VerifiedBadge kind={p.verified} size={size} className={className} />;
 }
-/** TC-46: crown badge for active Premium members. Pass `profile` (or `uid` to read it live). */
+/** TC-46/47: spark badge for active Premium members. Pass `profile` (or `uid` to read it live). */
 export function PremiumBadge({ profile, size = 15, className = "" }) {
   if (!isPremiumActive(profile)) return null;
   return <VerifiedBadge kind="premium" size={size} className={className} />;

@@ -63,10 +63,15 @@ button.tt-uname.is-clickable { background: none !important; border: 0 !important
 .tt-public-profile-identity > .tt-profile-namestack .tt-profile-handle { color: var(--tt-text-muted); font-size: 15px; font-weight: 600; }
 .tt-public-profile-identity .tt-profile-verified { margin-left: 10px; }
 
-/* TC-46: Premium crown badge (gold crown + emerald gem, never a check). */
-.tt-verified.is-premium { --tt-verified-fill: #e9b416; border-radius: 4px; }
-.tt-verified.is-premium svg { filter: drop-shadow(0 0 .5px rgba(90, 55, 0, .85)) drop-shadow(0 1px 1px rgba(150, 95, 0, .25)); }
-.tt-premium-art .tt-premium-gem { fill: #10b981; stroke: #e8fff5; stroke-width: .6; }
-.tt-verified-tip.is-premium { --tt-verified-fill: #e9b416; background: linear-gradient(135deg, #1b1606, #241c05); border-color: rgba(247, 197, 49, .35); }
+/* TC-47: Premium spark (theme-aware: primary -> accent sheen; never a cartoon crown). */
+.tt-verified.is-premium { border-radius: 4px; }
+.tt-premium-art .tt-premium-stop-a { stop-color: var(--tt-primary); }
+.tt-premium-art .tt-premium-stop-b { stop-color: color-mix(in srgb, var(--tt-primary) 55%, var(--tt-accent)); }
+:root[data-tt-theme="midnight"] .tt-premium-art .tt-premium-stop-a { stop-color: var(--tt-accent); }
+:root[data-tt-theme="midnight"] .tt-premium-art .tt-premium-stop-b { stop-color: color-mix(in srgb, var(--tt-accent) 70%, #ffffff); }
+.tt-verified-tip.is-premium .tt-premium-stop-a { stop-color: var(--tt-accent); }
+.tt-verified-tip.is-premium .tt-premium-stop-b { stop-color: color-mix(in srgb, var(--tt-accent) 70%, #ffffff); }
 .tt-uname .tt-verified.is-premium { margin-left: 2px; }
 .tt-verified + .tt-verified.is-premium { margin-left: 3px; }
+.tt-sidebar .tt-premium-art .tt-premium-stop-a, .tt-sidecard .tt-premium-art .tt-premium-stop-a { stop-color: var(--tt-accent); }
+.tt-sidebar .tt-premium-art .tt-premium-stop-b, .tt-sidecard .tt-premium-art .tt-premium-stop-b { stop-color: color-mix(in srgb, var(--tt-accent) 70%, #ffffff); }

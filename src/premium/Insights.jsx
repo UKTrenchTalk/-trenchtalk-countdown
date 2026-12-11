@@ -6,7 +6,7 @@ import { db } from "../firebase.js";
 import { watchAuthor } from "../posts/postService.js";
 import { isPremiumActive, millis, openPremium } from "./premium.js";
 import { useLiveProfile } from "../profiles/liveProfiles.jsx";
-import { Crown } from "./PremiumLock.jsx";
+import { Spark } from "./PremiumLock.jsx";
 import "./premium.css";
 
 const n = (v) => Number(v) || 0;
@@ -23,7 +23,7 @@ function Sheet({ title, onClose, children }) {
   return createPortal(
     <div className="ttpm-sheet-layer" onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }} role="presentation">
       <section className="ttpm-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <header className="ttpm-sheet-head"><h2><Crown size={16} /> {title}</h2><button type="button" className="ttpm-x" aria-label="Close" onClick={onClose}>×</button></header>
+        <header className="ttpm-sheet-head"><h2><Spark size={16} /> {title}</h2><button type="button" className="ttpm-x" aria-label="Close" onClick={onClose}>×</button></header>
         {children}
       </section>
     </div>,
@@ -40,7 +40,7 @@ function Locked({ what }) {
       <div className="ttpm-locked-copy">
         <strong>{what} are a Premium perk</strong>
         <p>See views, engagement rate, top posts and follower growth.</p>
-        <button type="button" className="ttpm-cta" onClick={() => openPremium()}><Crown size={14} /> Unlock with Premium</button>
+        <button type="button" className="ttpm-cta" onClick={() => openPremium()}><Spark size={14} /> Unlock with Premium</button>
       </div>
     </div>
   );
@@ -132,7 +132,7 @@ export function ProfileInsightsButton({ uid }) {
     <>
       <button type="button" className="ttpm-insights-btn" onClick={() => (premium ? setOpen(true) : openPremium())}>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
-        Insights{!premium && <span className="ttpm-lock is-small"><Crown size={10} />Premium</span>}
+        Insights{!premium && <span className="ttpm-lock is-small"><Spark size={10} />Premium</span>}
       </button>
       {open && <ProfileInsights uid={uid} onClose={() => setOpen(false)} />}
     </>

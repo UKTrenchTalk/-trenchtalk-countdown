@@ -1,18 +1,19 @@
-// TC-46: small "Premium" pill shown on locked perks. Opens the Premium page unless it's purely decorative.
+// TC-46/47: the Premium emblem (a crisp four-point spark, themed from the app's own tokens) and the small
+// "Premium" pill shown on locked perks. The pill opens the Premium page unless it's purely decorative.
 import { openPremium } from "./premium.js";
 
-export function Crown({ size = 12 }) {
+export const SPARK_PATH = "M12 1.6c.5 5.3 5.1 9.9 10.4 10.4-5.3.5-9.9 5.1-10.4 10.4C11.5 17.1 6.9 12.5 1.6 12 6.9 11.5 11.5 6.9 12 1.6Z";
+export function Spark({ size = 12, className = "" }) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="ttpm-crown">
-      <path fill="currentColor" d="M2.6 8.2 7.4 12 12 4.4 16.6 12l4.8-3.8-1.9 10.2H4.5L2.6 8.2Z" />
-      <rect fill="currentColor" x="4.4" y="19.3" width="15.2" height="2.3" rx="1.1" />
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={`ttpm-spark ${className}`}>
+      <path fill="currentColor" d={SPARK_PATH} />
     </svg>
   );
 }
 
 export default function PremiumLock({ small = false, isNew = false, unlocked = false, label = "Premium", onClick, interactive = false }) {
   const cls = `ttpm-lock ${small ? "is-small" : ""} ${unlocked ? "is-unlocked" : ""}`;
-  const content = <><Crown size={small ? 10 : 12} />{label}{isNew && <b className="ttpm-new">NEW</b>}</>;
+  const content = <><Spark size={small ? 9 : 11} />{label}{isNew && <b className="ttpm-new">New</b>}</>;
   if (!interactive) return <span className={cls} title={unlocked ? "Unlocked with Premium" : "TrenchTalk Premium"}>{content}</span>;
   return (
     <button type="button" className={cls} title="See TrenchTalk Premium"

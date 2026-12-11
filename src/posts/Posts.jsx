@@ -6,6 +6,9 @@ import { isPremiumActive, limitsFor, openPremium } from "../premium/premium.js";
 import { uploadTieredImage } from "../premium/uploads.js"; // TC-46
 import PremiumLock from "../premium/PremiumLock.jsx"; // TC-46
 import { PostInsights } from "../premium/Insights.jsx"; // TC-46
+import { CallCard, CallChip, CallPicker, TargetIcon } from "../premium/CallCard.jsx"; // TC-47
+import { callFromCoin, detectAddress, resolveAddress } from "../premium/calls.js"; // TC-47
+import { refreshCoin } from "../coins/coinData.js"; // TC-47
 import { openReport } from "../admin/ReportDialog.jsx"; // out29
 import { adminDeletePost, isStaffProfile } from "../admin/adminService.js"; // out29
 import { safeUrl, EXTERNAL_LINK, limits, retryMessage } from "../security/guard.js";
@@ -109,6 +112,22 @@ export function PostComposer({ user, profile, autoFocus = false, placeholder = "
   const premium = isPremiumActive(useLiveProfile(user?.uid)); // TC-46
   const lim = limitsFor(premium);
   const MAX_POST = lim.postChars, MAX_MEDIA = lim.postMedia;
+  // TC-47: call tracking. A pasted contract address is picked up automatically; or tag one from search.
+  const [call, setCall] = useState(null); // { coin, address, auto }
+  const [callBusy, setCallBusy] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const dismissedRef = useRef("");
+  const detected = premium ? detectAddress(text) : "";
+  useEffect(() => {
+    if (!detected || detected === dismissedRef.current || (call && (!call.auto || call.address === detected))) return undefined;
+    let live = true;
+    setCallBusy(true);
+    const t = setTimeout(() => {
+      resolveAddress(detected).then((coin) => { if (live && coin) setCall({ coin, address: detected, auto: true }); }).finally(() => { if (live) setCallBusy(false); });
+    }, 450);
+    return () => { live = false; clearTimeout(t); setCallBusy(false); };
+  }, [detected]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (call?.auto && !detected) setCall(null); }, [detected]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const el = areaRef.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 320)}px`; }, [text]);
   async function addFiles(files) {
     setError("");
@@ -132,7 +151,12 @@ export function PostComposer({ user, profile, autoFocus = false, placeholder = "
     const gate = limits.post.hit(user.uid);
     if (!gate.ok) { setError(retryMessage(gate.retryIn, "posting")); return; }
     setBusy(true); setError("");
-    try { const id = await createPost(user, profile, { text: clean, media, premium }); setText(""); setMedia([]); say("Posted"); onPosted?.(id); }
+    try {
+      let callData = null;
+      if (premium && call?.coin) { const fresh = await refreshCoin(call.coin).catch(() => call.coin); callData = callFromCoin(fresh || call.coin); }
+      const id = await createPost(user, profile, { text: clean, media, premium, callData });
+      setText(""); setMedia([]); setCall(null); dismissedRef.current = ""; say(callData ? `Posted · tracking $${callData.symbol}` : "Posted"); onPosted?.(id);
+    }
     catch (err) { setError(denied(err) ? cooldownMessage("posting") : "Couldn't post that. Check your connection and try again."); }
     finally { setBusy(false); }
   }
@@ -152,12 +176,16 @@ export function PostComposer({ user, profile, autoFocus = false, placeholder = "
           {Array.from({ length: uploading }).map((_, i) => <div key={`u${i}`} className="ttp-composer-thumb is-loading" aria-label="Uploading image"><span className="ttp-spinner" /></div>)}
         </div>
       )}
+      {picker && <CallPicker onClose={() => setPicker(false)} onPick={(coin) => { setPicker(false); setCall({ coin, address: coin.mint, auto: false }); }} />}
+      {(call || (callBusy && detected)) && !picker && <CallChip coin={call?.coin} loading={!call} onRemove={call ? () => { dismissedRef.current = detected; setCall(null); } : undefined} />}
       {error && <p className="ttp-error" role="alert">{error}</p>}
       <div className="tt-composer-footer">
         <div className="tt-composer-tools">
           <button type="button" className="tt-composer-tool" title="Add images" aria-label="Add images" disabled={media.length + uploading >= MAX_MEDIA} onClick={() => fileRef.current?.click()}><Icon name="image" size={19} /></button>
           <button type="button" className="tt-composer-tool" title="Add emoji" aria-label="Add emoji" onClick={() => setText((t) => (t + " 🚀").slice(0, MAX_POST))}><Icon name="smile" size={19} /></button>
           <button type="button" className="tt-composer-tool" title="Tag a coin" aria-label="Tag a coin" onClick={() => { setText((t) => (t && !/\s$/.test(t) ? `${t} $` : `${t}$`)); setTimeout(() => areaRef.current?.focus(), 0); }}><span className="ttp-tool-dollar">$</span></button>
+          <button type="button" className={`tt-composer-tool ttpm-calltool ${call ? "is-on" : ""}`} title={premium ? "Track a coin call" : "Call tracking (Premium)"} aria-label="Track a coin call"
+            onClick={() => { if (!premium) { openPremium(); return; } setPicker((v) => !v); }}><TargetIcon size={18} />{!premium && <span className="ttpm-tool-lock" aria-hidden="true" />}</button>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={(e) => { addFiles(e.target.files || []); e.target.value = ""; }} />
         </div>
         {!premium && text.length > MAX_POST - 150 && <PremiumLock small interactive label="2,000 chars" />}
@@ -269,6 +297,7 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
             </div>
           ) : <div className="ttp-body tt-post-body"><RichText text={post.text} />{post.edited && <span className="ttp-edited"> (edited)</span>}</div>}
           <Media urls={post.media} />
+          {post.callData?.address && <CallCard call={post.callData} />}
           {detail && <div className="ttp-detail-time">{fullDate(post.createdAt)}</div>}
           <footer className="ttp-actions">
             <Action tone="reply" label="Reply" n={post.replyCount} icon={<ReplyBubbleIcon />} onClick={() => (detail ? document.querySelector(".ttp-reply-box textarea")?.focus() : onOpenPost?.(post.id, { reply: true }))} />

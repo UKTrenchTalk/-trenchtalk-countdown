@@ -9,7 +9,7 @@ import { useLiveProfile } from "../profiles/liveProfiles.jsx";
 import { isPremiumActive, LIMITS, openPremium } from "./premium.js";
 import { addToWatchlist, alertHit, clearAlert, coinFromItem, markTriggered, removeFromWatchlist, setAlert, watchItemId, watchWatchlist } from "./watchlist.js";
 import { setFeaturedCoin } from "./FeaturedCoinCard.jsx";
-import PremiumLock, { Crown } from "./PremiumLock.jsx";
+import PremiumLock, { Spark } from "./PremiumLock.jsx";
 import "./premium.css";
 
 function useUid() {
@@ -100,7 +100,7 @@ export function CoinPremiumBar({ coin }) {
       <div className="ttpm-coinbar-row">
         <button type="button" className={`ttpm-chip ${item ? "is-on" : ""}`} onClick={() => run("watch", () => toggleWatch(wl, coin))}><StarIcon on={Boolean(item)} /> {item ? "Watching" : "Watch"}</button>
         <button type="button" className={`ttpm-chip ${item?.alertActive ? "is-on" : ""}`} onClick={onAlert}><BellIcon /> {item?.alertActive ? "Alert on" : "Price alert"}{!wl.premium && <PremiumLock small />}</button>
-        <button type="button" className="ttpm-chip" onClick={feature}><Crown size={13} /> Feature on profile{!wl.premium && <PremiumLock small />}</button>
+        <button type="button" className="ttpm-chip" onClick={feature}><Spark size={13} /> Feature on profile{!wl.premium && <PremiumLock small />}</button>
       </div>
       {item?.alertActive && !open && (
         <p className="ttpm-alertline">Alerting when {item.alertKind === "mc" ? "market cap" : "price"} goes {item.alertDir} <b>{item.alertKind === "mc" ? fmtMoney(item.alertTarget) : fmtPrice(item.alertTarget)}</b>
