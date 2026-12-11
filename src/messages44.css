@@ -9,6 +9,7 @@
   --dm-theirs-bg: color-mix(in srgb, var(--tt-surface-2) 55%, var(--tt-sunken)); --dm-theirs-ink: var(--tt-text);
 }
 .ttdm-shell.tt44 .ttdm-message-scroll { overflow-anchor: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 6px 0 10px; contain: content; }
+.ttdm-shell.tt44 .ttdm-row { -webkit-touch-callout: none; }
 .ttdm-shell.tt44 .ttdm-content { display: flex; flex-direction: column; min-height: 100%; justify-content: flex-end; }
 .ttdm-shell.tt44 .ttdm-top-sentinel { height: 1px; flex: none; }
 .ttdm-shell.tt44 .ttdm-older { display: grid; place-items: center; min-height: 52px; padding: 8px; }
@@ -164,3 +165,45 @@ html.tt-tauri .ttiv-bar { padding-top: calc(8px + var(--tt-titlebar-h, 0px)); }
 .ttiv-nav.is-next svg { transform: scaleX(-1); }
 @media (hover: none), (max-width: 750px) { .ttiv-nav { display: none; } }
 @media (prefers-reduced-motion: reduce) { .ttiv *, .ttdm-shell.tt44 .ttdm-row.is-new .ttdm-bubble { transition-duration: .01s !important; animation-duration: .01s !important; } }
+
+/* =====================================================================
+   TC-45 · message reaction / action popup, anchored to its message
+   ===================================================================== */
+.tt45-menu-layer { position: fixed; inset: 0; z-index: 8500; -webkit-tap-highlight-color: transparent; }
+.tt45-menu-backdrop { position: absolute; inset: 0; opacity: 0; transition: opacity .18s ease; }
+.tt45-menu-layer.is-placed .tt45-menu-backdrop { opacity: 1; }
+.tt45-menu-layer.is-touch .tt45-menu-backdrop { background: rgb(8 14 9 / .38); -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); }
+.tt45-menu-layer.is-desktop .tt45-menu-backdrop { background: transparent; }
+
+/* the lifted copy of the tapped bubble */
+.tt45-menu-clone.ttdm-shell { position: fixed; pointer-events: none; z-index: 1; display: block; height: auto; min-height: 0; max-height: none; max-width: none; margin: 0; }
+.tt45-menu-clone .ttdm-row:hover { background: transparent; }
+.tt45-menu-clone .ttdm-row.is-new { animation: none; }
+.tt45-menu-clone .ttdm-bubble { width: 100%; height: 100%; box-sizing: border-box; box-shadow: 0 10px 30px -8px rgb(0 0 0 / .35), 0 0 0 1px rgb(255 255 255 / .06); animation: tt45-lift .2s cubic-bezier(.2, .9, .3, 1.2) both; }
+@keyframes tt45-lift { from { transform: scale(.97); } to { transform: scale(1.02); } }
+
+/* floating emoji pill (mobile) */
+.tt45-react-pill { position: fixed; z-index: 2; display: flex; gap: 2px; padding: 5px 6px; border-radius: 999px; background: var(--tt-surface); border: 1px solid var(--tt-border); box-shadow: 0 2px 6px rgb(0 0 0 / .08), 0 16px 36px -12px rgb(0 0 0 / .38); transform-origin: 50% 100%; opacity: 0; }
+.tt45-menu-layer.is-placed .tt45-react-pill { animation: tt45-pop .2s cubic-bezier(.2, .9, .3, 1.25) both; }
+.tt45-react-pill button { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: 26px; line-height: 1; cursor: pointer; transition: transform .12s ease, background-color .12s ease; }
+.tt45-react-pill button:active { transform: scale(1.25); background: var(--tt-hover-strong); }
+@media (max-width: 350px) { .tt45-react-pill button { width: 38px; height: 40px; font-size: 22px; } }
+
+/* action card */
+.tt45-menu-card { position: fixed; z-index: 2; width: 230px; max-width: calc(100vw - 16px); padding: 6px; border-radius: 16px; background: var(--tt-surface); color: var(--tt-text); border: 1px solid var(--tt-border); box-shadow: 0 2px 6px rgb(0 0 0 / .08), 0 18px 40px -14px rgb(0 0 0 / .38); opacity: 0; outline: none; }
+.tt45-menu-layer.is-touch .tt45-menu-card { width: 250px; border-radius: 18px; padding: 4px 6px; }
+.tt45-menu-layer.is-placed .tt45-menu-card { animation: tt45-pop .18s cubic-bezier(.2, .9, .3, 1.15) both; }
+@keyframes tt45-pop { from { opacity: 0; transform: scale(.86) translate3d(0, 4px, 0); } to { opacity: 1; transform: none; } }
+.tt45-card-reactions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--tt-border); }
+.tt45-card-reactions button { height: 34px; border: 0; border-radius: 10px; background: transparent; font-size: 19px; cursor: pointer; transition: transform .12s ease, background-color .12s ease; }
+.tt45-card-reactions button:hover { background: var(--tt-hover-strong); transform: scale(1.15); }
+.tt45-menu-item { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 0 10px 0 12px; border: 0; border-radius: 11px; background: transparent; color: inherit; font: inherit; font-size: 14.5px; font-weight: 600; text-align: left; cursor: pointer; }
+.tt45-menu-layer.is-touch .tt45-menu-item { min-height: 46px; font-size: 15.5px; }
+.tt45-menu-layer.is-touch .tt45-menu-item + .tt45-menu-item { box-shadow: inset 0 1px 0 var(--tt-border); border-radius: 0; }
+.tt45-menu-item:hover, .tt45-menu-item:focus-visible { background: var(--tt-hover); }
+.tt45-menu-item:active { background: var(--tt-hover-strong); }
+.tt45-menu-icon { display: grid; place-items: center; color: var(--tt-text-muted); }
+.tt45-menu-item.danger { color: var(--tt-danger); }
+.tt45-menu-item.danger .tt45-menu-icon { color: var(--tt-danger); }
+.tt45-menu-item.danger:hover { background: var(--tt-danger-soft); }
+@media (prefers-reduced-motion: reduce) { .tt45-menu-layer * { animation-duration: .01s !important; transition-duration: .01s !important; } }

@@ -14,6 +14,7 @@ import { db } from "../firebase.js";
 import { pushFor } from "../notifications/notifyServer.js"; // out16
 import Icon from "./Icon.jsx";
 import ImageViewer from "./ImageViewer.jsx";
+import MessageMenu from "./MessageMenu.jsx";
 import { cloudinaryVariant, imageDims, prepareImage, withDims } from "./imageTools.js";
 import { UserAvatar, UserName, getCachedProfile, useLiveProfile, profileName } from "../profiles/liveProfiles.jsx";
 import { presenceLabel, isOnline } from "../presence25.js";
@@ -659,14 +660,14 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   useEffect(() => {
     if (!contextMenu) return undefined;
     const close = () => setContextMenu(null);
-    const onKey = event => { if (event.key === "Escape") close(); };
-    window.addEventListener("click", close);
+    const onKey = event => { if (event.key === "Escape") { event.stopPropagation(); close(); } };
+    document.addEventListener("keydown", onKey, true);
     window.addEventListener("scroll", close, true);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", close);
     return () => {
-      window.removeEventListener("click", close);
+      document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("scroll", close, true);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", close);
     };
   }, [contextMenu]);
 
@@ -960,25 +961,42 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     const target = event.currentTarget;
     touchHoldTimer.current = setTimeout(() => {
       navigator.vibrate?.(10);
-      openMessageMenu({ preventDefault() {}, stopPropagation() {}, clientX: x, clientY: y, currentTarget: target.querySelector(".ttdm-bubble") || target }, message);
+      openMessageMenu({ preventDefault() {}, stopPropagation() {}, clientX: x, clientY: y, currentTarget: target.querySelector(".ttdm-bubble") || target }, message, true);
     }, 480);
   }
   function cancelMessagePress() { clearTimeout(touchHoldTimer.current); }
 
-  function openMessageMenu(event, message) {
+  function openMessageMenu(event, message, touch = false) {
     event.preventDefault();
     event.stopPropagation();
-    const menuWidth = 238;
-    const menuHeight = message.senderUid === user.uid ? 190 : 150;
-    const bubble = event.currentTarget?.querySelector?.(".ttdm-bubble") || event.currentTarget;
-    const target = bubble?.getBoundingClientRect?.();
-    const anchorX = target ? target.left + target.width / 2 : event.clientX;
-    const anchorY = target ? target.top : event.clientY;
-    const placeAbove = anchorY > menuHeight + 28;
+    const host = event.currentTarget;
+    const bubble = host?.classList?.contains("ttdm-bubble") ? host : (host?.querySelector?.(".ttdm-bubble") || host);
+    const row = host?.closest?.(".ttdm-row") || bubble?.closest?.(".ttdm-row");
+    const rect = bubble?.getBoundingClientRect?.();
+    // Touch layout when opened by long-press, on a touch-first device, or on a phone-sized screen.
+    const coarse = touch || Boolean(window.matchMedia?.("(pointer: coarse)").matches && !window.matchMedia?.("(hover: hover)").matches) || window.innerWidth <= 750;
+    let cloneHtml = "";
+    if (coarse && bubble?.classList?.contains("ttdm-bubble")) {
+      const copy = bubble.cloneNode(true);
+      copy.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
+      copy.querySelectorAll("video").forEach(v => { v.removeAttribute("controls"); v.pause?.(); });
+      // Bubble colours depend on the row (mine/theirs, grouped corners), so wrap the copy in a stand-in row.
+      const holder = document.createElement("div");
+      const stand = document.createElement("div");
+      stand.className = row ? row.className : "ttdm-row";
+      stand.style.cssText = "display:block;padding:0;margin:0;background:transparent";
+      copy.style.width = "100%";
+      stand.appendChild(copy);
+      holder.appendChild(stand);
+      cloneHtml = holder.innerHTML;
+    }
     setContextMenu({
       message,
-      x: Math.max(8, Math.min(anchorX - menuWidth / 2, window.innerWidth - menuWidth - 8)),
-      y: Math.max(8, Math.min(placeAbove ? anchorY - menuHeight - 10 : (target ? target.bottom + 10 : anchorY), window.innerHeight - menuHeight - 8))
+      touch: coarse,
+      mine: message.senderUid === user.uid,
+      x: event.clientX, y: event.clientY,
+      rect: rect ? { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height } : null,
+      cloneHtml
     });
   }
 
@@ -1144,18 +1162,21 @@ export default function Messages({ user, profile, contacts = [], preferences = n
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
         </button>
 
-        {contextMenu && <div className="ttdm-context-backdrop" onClick={() => setContextMenu(null)}>
-          <div className="ttdm-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} onClick={event => event.stopPropagation()} onContextMenu={event => event.preventDefault()}>
-            <div className="ttdm-context-reactions">{EMOJIS.map(emoji => <button key={emoji} type="button" title={`React ${emoji}`} onClick={() => { react(contextMenu.message, emoji); setContextMenu(null); }}>{emoji}</button>)}</div>
-            <button type="button" onClick={() => { chooseReply(contextMenu.message); composerRef.current?.focus(); }}><Icon name="reply" size={16} /> Reply</button>
-            {contextMenu.message.type === "image" && contextMenu.message.attachment?.url && <button type="button" onClick={() => { setViewer({ id: contextMenu.message.id, rect: null }); setContextMenu(null); }}><Icon name="image" size={16} /> View photo</button>}
-            {contextMenu.message.text && !contextMenu.message.deleted && <button type="button" onClick={() => { navigator.clipboard?.writeText(contextMenu.message.text).catch(() => {}); setContextMenu(null); }}><Icon name="check" size={16} /> Copy text</button>}
-            {contextMenu.message.senderUid === user.uid && !contextMenu.message.deleted && <>
-              {contextMenu.message.type !== "image" && <button type="button" onClick={() => { setEditingId(contextMenu.message.id); setContextMenu(null); }}><Icon name="pen" size={16} /> Edit message</button>}
-              <button type="button" className="danger" onClick={() => { removeMessage(contextMenu.message); setContextMenu(null); }}><Icon name="trash" size={16} /> Delete message</button>
-            </>}
-          </div>
-        </div>}
+        {contextMenu && <MessageMenu
+          menu={contextMenu}
+          mine={contextMenu.mine}
+          touch={contextMenu.touch}
+          reactions={EMOJIS}
+          onReact={(emoji) => { react(contextMenu.message, emoji); setContextMenu(null); }}
+          onClose={() => setContextMenu(null)}
+          actions={[
+            { key: "reply", label: "Reply", icon: <Icon name="reply" size={18} />, run: () => { chooseReply(contextMenu.message); if (!contextMenu.touch) composerRef.current?.focus(); } },
+            ...(contextMenu.message.type === "image" && contextMenu.message.attachment?.url && !contextMenu.message.deleted ? [{ key: "view", label: "View photo", icon: <Icon name="image" size={18} />, run: () => { setViewer({ id: contextMenu.message.id, rect: null }); setContextMenu(null); } }] : []),
+            ...(contextMenu.message.text && !contextMenu.message.deleted ? [{ key: "copy", label: "Copy text", icon: <Icon name="check" size={18} />, run: () => { navigator.clipboard?.writeText(contextMenu.message.text).catch(() => {}); setContextMenu(null); } }] : []),
+            ...(contextMenu.message.senderUid === user.uid && !contextMenu.message.deleted && contextMenu.message.type !== "image" ? [{ key: "edit", label: "Edit message", icon: <Icon name="pen" size={18} />, run: () => { setEditingId(contextMenu.message.id); setContextMenu(null); } }] : []),
+            ...(contextMenu.message.senderUid === user.uid && !contextMenu.message.deleted ? [{ key: "delete", label: "Delete message", icon: <Icon name="trash" size={18} />, danger: true, run: () => { setContextMenu(null); removeMessage(contextMenu.message); } }] : [])
+          ]}
+        />}
 
         <div className="ttdm-composer-wrap">
           {replyTo && <div className="ttdm-replying"><span><Icon name="reply" size={14} /> Replying to <b>{replyTo.senderName || "message"}</b><em>{replyTo.text || (replyTo.type === "image" ? "📷 Photo" : replyTo.attachment?.name) || ""}</em></span><button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><Icon name="close" size={14} /></button></div>}
