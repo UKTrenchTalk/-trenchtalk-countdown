@@ -24,6 +24,7 @@ import { formatWait, loginStatus, recordLoginFailure, recordLoginSuccess, resetA
 import { TTIcon } from "../components/TTLogo.jsx";
 import { splashPhase } from "../components/Splash.jsx";
 import { humanCheckAvailable, recentlyVerified, requestHumanCheck } from "../security/turnstile.js";
+import { saveCredential } from "../accounts/accountVault.js";
 
 // USERNAMES THAT CANNOT BE REGISTERED
 const RESERVED_USERNAMES = [
@@ -273,6 +274,7 @@ export default function Login() {
         createdUser = result.user;
 
         await reserveUsername(createdUser, validation.username);
+        saveCredential(createdUser.uid, createdUser.email || email, password); // TC-49: 1-click account switching
 
         setNotice(
           `Account created successfully. Welcome to TrenchTalk, ${validation.username}.`
@@ -306,6 +308,7 @@ export default function Login() {
           throw signInError;
         }
         recordLoginSuccess(email);
+        saveCredential(result.user.uid, result.user.email || email, password); // TC-49: 1-click account switching
 
         const profileRef = doc(db, "users", result.user.uid);
         const profile = await getDoc(profileRef);

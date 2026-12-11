@@ -115,6 +115,8 @@ function coinFromPairs(pairs) {
       priceChange6h: chg(best.priceChange?.h6),
       priceChange24h: chg(best.priceChange?.h24),
       txns24h: pairs.reduce((sum, p) => sum + (p.txns?.h24 ? (p.txns.h24.buys || 0) + (p.txns.h24.sells || 0) : 0), 0) || null,
+      buys24h: pairs.reduce((sum, p) => sum + (p.txns?.h24?.buys || 0), 0) || null, // TC-49: buys / sells bar
+      sells24h: pairs.reduce((sum, p) => sum + (p.txns?.h24?.sells || 0), 0) || null,
       pairCreatedAt: created.length ? Math.min(...created) : null,
       pairUrl: best.url || null,
       dexId: best.dexId || null,
@@ -345,6 +347,7 @@ export async function refreshCoin(coin) {
 }
 
 export const DEX_TIMEFRAMES = [
+  { id: "1m", label: "1m", path: "minute", aggregate: 1 }, // TC-49
   { id: "5m", label: "5m", path: "minute", aggregate: 5 },
   { id: "15m", label: "15m", path: "minute", aggregate: 15 },
   { id: "1h", label: "1H", path: "hour", aggregate: 1 },
@@ -368,7 +371,7 @@ export async function loadCandles(coin, timeframeId, { signal } = {}) {
   }
   const network = coin.market?.network || GT_NETWORK[coin.chainId];
   if (!network || !coin.pool) throw new Error("No chart for this coin yet.");
-  const tf = DEX_TIMEFRAMES.find(t => t.id === timeframeId) || DEX_TIMEFRAMES[2];
+  const tf = DEX_TIMEFRAMES.find(t => t.id === timeframeId) || DEX_TIMEFRAMES[3];
   const ttl = tf.path === "minute" ? 60_000 : 5 * 60_000;
   const json = await getJson(`${GT}/networks/${network}/pools/${coin.pool}/ohlcv/${tf.path}?aggregate=${tf.aggregate}&limit=300&currency=usd&token=${encodeURIComponent(coin.mint)}`, { signal, ttl });
   const list = json?.data?.attributes?.ohlcv_list || [];
@@ -377,4 +380,32 @@ export async function loadCandles(coin, timeframeId, { signal } = {}) {
     .map(([t, o, h, l, c, v]) => ({ time: Number(t), open: +o, high: +h, low: +l, close: +c, volume: +v || 0 }))
     .filter(row => row.time && Number.isFinite(row.close) && !seen.has(row.time) && seen.add(row.time))
     .sort((a, b) => a.time - b.time);
+}
+
+/* ------------------------------ TC-49: holders + chat key ------------------------------ */
+/** Normalised id for a coin's chat room / viewer presence: `{chain}_{address}` (EVM lower-cased) or `cg_{id}`. */
+export function coinKey(coin) {
+  if (!coin) return "";
+  const raw = coin.source === "coingecko" ? `cg_${coin.coinId || coin.mint || ""}` : `${coin.chainId || "x"}_${isEvmAddress(coin.mint) ? String(coin.mint).toLowerCase() : coin.mint || ""}`;
+  return raw.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 120);
+}
+
+/**
+ * Holder count + top-10 concentration from GeckoTerminal's keyless token info endpoint (CORS *).
+ * Resolves null when the network/token isn't covered (big listed coins, unsupported chains): show "—", never a guess.
+ */
+export async function loadHolders(coin, { signal } = {}) {
+  if (!coin || coin.source === "coingecko" || !coin.mint) return null;
+  const network = coin.market?.network || GT_NETWORK[coin.chainId];
+  if (!network) return null;
+  try {
+    const json = await getJson(`${GT}/networks/${network}/tokens/${encodeURIComponent(coin.mint)}/info`, { signal, ttl: 5 * 60_000 });
+    const holders = json?.data?.attributes?.holders;
+    const count = Number(holders?.count);
+    if (!Number.isFinite(count) || count <= 0) return null;
+    const top10 = Number(holders?.distribution_percentage?.top_10);
+    return { count, top10: Number.isFinite(top10) ? top10 : null };
+  } catch {
+    return null;
+  }
 }

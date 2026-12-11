@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// TrenchTalk: Cloud Firestore security rules (TC-47: Premium call stamps on posts; TC-46: Premium, premium codes, watchlist, post views; out29: admins, badges, lock/ban, reports, audit log; out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
+// TrenchTalk: Cloud Firestore security rules (TC-49: per-coin global chat + live viewer presence; TC-47: Premium call stamps on posts; TC-46: Premium, premium codes, watchlist, post views; out29: admins, badges, lock/ban, reports, audit log; out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
 // Paste the WHOLE file into Firebase console > Firestore Database > Rules > Publish.
 // Anything not matched below is denied by default.
 // users/{uid} may record acceptedTermsVersion/acceptedAt and onboardingCompleted/onboardingCompletedAt (owner only).
@@ -16,7 +16,7 @@ service cloud.firestore {
     // ----- out13: server-side cooldowns -----
     // Each throttled write must be batched with users/{uid}/rate/{kind} = { at: request.time },
     // and that doc can only move forward once the gap has passed. Bots that skip the app hit the same wall.
-    function rateGapMs() { return {'follow': 1000, 'friendRequest': 3000, 'cpost': 1500, 'dm': 300, 'post': 5000, 'preply': 2000, 'report': 10000}; }
+    function rateGapMs() { return {'follow': 1000, 'friendRequest': 3000, 'cpost': 1500, 'dm': 300, 'post': 5000, 'preply': 2000, 'report': 10000, 'coinchat': 1500}; }
     function ratePath(uid, kind) { return /databases/$(database)/documents/users/$(uid)/rate/$(kind); }
     function stamped(uid, kind) { return getAfter(ratePath(uid, kind)).data.at == request.time; }
     function isAdmin() { return signedIn() && request.auth.token.admin == true; }
@@ -1313,6 +1313,36 @@ service cloud.firestore {
           allow delete: if (isUser(resource.data.authorUid) || isStaff() || canInPostChannel('manageMessages'))
             && getAfter(postPath()).data.replyCount == get(postPath()).data.replyCount - 1;
         }
+      }
+    }
+
+    // ---------------- TC-49: per-coin Global Chat + live viewers ----------------
+    // coinKey = {chain}_{address} (EVM lower-cased) or cg_{coingeckoId}. Anyone can read; signed-in, unrestricted
+    // members can post (500 chars, 1.5s server cooldown via users/{uid}/rate/coinchat). Authors + staff delete.
+    match /coinChats/{coinKey} {
+      function validCoinKey() { return coinKey.matches('^[A-Za-z0-9_-]{3,120}$'); }
+      match /messages/{msgId} {
+        allow get, list: if validCoinKey();
+        allow create: if validCoinKey() && notRestricted()
+          && incoming().keys().hasOnly(['uid', 'text', 'sentiment', 'createdAt', 'name', 'username', 'avatarUrl'])
+          && incoming().keys().hasAll(['uid', 'text', 'createdAt'])
+          && incoming().uid == request.auth.uid
+          && incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 500
+          && (!('sentiment' in incoming()) || incoming().sentiment in ['bull', 'bear'])
+          && incoming().createdAt == request.time
+          && isStr(incoming().get('name', ''), 60)
+          && isStr(incoming().get('username', ''), 32)
+          && isHttpsOrEmpty(incoming().get('avatarUrl', ''), 600)
+          && stamped(request.auth.uid, 'coinchat');
+        allow update: if false;
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isStaff());
+      }
+      // Presence heartbeat: { at: serverTime } every ~30s while the coin is open; counted if seen in the last 90s.
+      match /viewers/{uid} {
+        allow get, list: if validCoinKey();
+        allow create, update: if validCoinKey() && isUser(uid)
+          && incoming().keys().hasOnly(['at']) && incoming().at == request.time;
+        allow delete: if isUser(uid);
       }
     }
 

@@ -94,8 +94,13 @@ button.ttpm-lock:hover { background: color-mix(in srgb, var(--ttpm-ink) 14%, tra
 .ttpm-locked-blur { filter: blur(6px); opacity: .55; pointer-events: none; user-select: none; }
 .ttpm-locked-copy { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; }
 .ttpm-locked-copy p { margin: 0; color: var(--tt-text-muted); font-size: 13px; }
-.ttpm-insights-btn { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 0; padding: 7px 14px; border: 1px solid var(--tt-border-strong); border-radius: 999px; background: var(--tt-surface); color: var(--tt-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.ttpm-insights-btn:hover { background: var(--tt-surface-2); }
+/* TC-49: the profile card re-maps --tt-text to the member's name colour (often white on dark headers) while
+   --tt-surface stays light, so the old solid pill went white-on-white. Tint from currentColor instead, like the
+   other header pills (X ↗ / website), so it's crisp on dark, gradient and light profile cards in every theme. */
+.ttpm-insights-btn { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 0; padding: 7px 14px; border: 1px solid color-mix(in srgb, var(--tt-text) 30%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--tt-text) 10%, transparent); color: var(--tt-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: background-color .12s ease, transform .12s ease; }
+.ttpm-insights-btn:hover { background: color-mix(in srgb, var(--tt-text) 18%, transparent); transform: translateY(-1px); }
+.ttpm-insights-btn svg { color: inherit; stroke: currentColor; }
+.ttpm-insights-btn .ttpm-lock { color: inherit; background: color-mix(in srgb, var(--tt-text) 14%, transparent); border-color: color-mix(in srgb, var(--tt-text) 32%, transparent); }
 
 /* ---------- posts ---------- */
 .ttp-edit { display: grid; gap: 8px; margin: 6px 0; }

@@ -1,11 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { onAuthStateChanged, signOut, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider } from "firebase/auth";
+import { onAuthStateChanged, signOut } from "firebase/auth";
 
 import { collection, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch, onSnapshot } from "firebase/firestore";
 import Messages from "./components/Messages.jsx";
 
-import { auth, db, googleProvider } from "./firebase.js";
+import { auth, db } from "./firebase.js";
 import { pushFor } from "./notifications/notifyServer.js"; // out16
 import { registerNativeBack } from "./native/nativeBridge.js"; // out20: Android back button
 import NotificationCenter from "./notifications/NotificationCenter.jsx"; // out16
@@ -36,6 +36,8 @@ import { applyAppearance, resolvePreferences, APPEARANCE_EVENT } from "./theme.j
 import Icon from "./components/Icon.jsx";
 import Onboarding, { onboardingStorageKey } from "./components/Onboarding.jsx";
 import { holdSplash, releaseSplash } from "./components/Splash.jsx";
+import AccountSwitcher from "./accounts/AccountSwitcher.jsx"; // TC-49: 1-click account switching
+import { forgetCredential } from "./accounts/accountVault.js";
 import LegalPage from "./legal/LegalPage.jsx";
 import TermsGate from "./legal/TermsGate.jsx";
 import NotAdvice from "./legal/NotAdvice.jsx";
@@ -576,10 +578,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
       return [...unique.values()];
     } catch { return []; }
   });
-  const [accountEmail, setAccountEmail] = useState("");
-  const [accountPassword, setAccountPassword] = useState("");
-  const [accountBusy, setAccountBusy] = useState(false);
-  const [accountError, setAccountError] = useState("");
+  const [accountSheet, setAccountSheet] = useState({ view: "list", autoUid: "" }); // TC-49
   const [socialState, setSocialState] = useState({ following: false, friendStatus: "none", busy: false, error: "" });
   const [friendRequests, setFriendRequests] = useState([]);
   const [messageContacts, setMessageContacts] = useState([]);
@@ -665,90 +664,66 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   }, [createMenuOpen]);
 
   useEffect(() => {
-    const open = () => openAccountManager();
+    const open = () => openAccountManager("add");
     window.addEventListener("tt-open-add-account", open);
     return () => window.removeEventListener("tt-open-add-account", open);
   }, []);
 
-  // Account manager actions are passed directly to profile sidebars.
-  function openAccountManager(selectedAccount = null) {
-    setAccountError("");
-    setAccountPassword("");
-    setAccountEmail(selectedAccount?.email || "");
+  // TC-49: account switcher sheet. "list" = 1-click switching, "add" = sign in to another account.
+  function openAccountManager(view = "list", autoUid = "") {
+    setAccountSheet({ view: view === "add" ? "add" : "list", autoUid });
     setAccountModalOpen(true);
   }
 
+  // Tapping a saved account anywhere (profile sidebars, drawer) switches straight away; the sheet shows progress
+  // and only asks for a password when this device has no working saved sign-in for it.
   function selectRememberedAccount(item) {
-    if (!item || item.uid === user?.uid) return;
-    // Firebase uses one active Auth user per app. Re-authentication is required;
-    // never store passwords or refresh tokens in localStorage.
-    openAccountManager(item);
-    setAccountError(`Sign in as ${item.email} to switch to this account.`);
+    if (!item?.uid || item.uid === user?.uid) return;
+    openAccountManager("list", item.uid);
   }
 
   function rememberAccount(accountUser) {
     if (!accountUser?.uid || !accountUser?.email) return;
     setSavedAccounts((previous) => {
+      const current = previous.find((item) => item.uid === accountUser.uid) || {};
+      const providers = (accountUser.providerData || []).map((entry) => entry?.providerId).filter(Boolean);
       const next = [{
-        ...(previous.find((item) => item.uid === accountUser.uid) || {}),
+        ...current,
         uid: accountUser.uid,
         email: accountUser.email,
-        displayName: accountUser.displayName || accountUser.email.split("@")[0],
-        avatarUrl: accountUser.photoURL || previous.find((item) => item.uid === accountUser.uid)?.avatarUrl || ""
+        displayName: current.displayName || accountUser.displayName || accountUser.email.split("@")[0],
+        avatarUrl: current.avatarUrl || accountUser.photoURL || "",
+        ...(providers.length ? { providers } : {})
       }, ...previous.filter((item) => item.uid !== accountUser.uid)].slice(0, 8);
       try { localStorage.setItem("tt-saved-accounts", JSON.stringify(next)); } catch (error) { console.warn("Could not save account list:", error); }
       return next;
     });
   }
 
-  async function authenticateAnotherAccount(method = "password") {
-    setAccountError("");
-    setAccountBusy(true);
-    try {
-      if (user) rememberAccount(user);
-      let credential;
-      if (method === "google") {
-        googleProvider.setCustomParameters({ prompt: "select_account" });
-        credential = await signInWithPopup(auth, googleProvider);
-      } else {
-        if (!accountEmail.trim() || !accountPassword) {
-          setAccountError("Enter the account email and password.");
-          return;
-        }
-        credential = await signInWithEmailAndPassword(auth, accountEmail.trim(), accountPassword);
-      }
-      if (credential.user.uid === user?.uid) {
-        setAccountError("That is already the active account.");
-        return;
-      }
-      rememberAccount(credential.user);
-      setAccountPassword("");
-      setAccountModalOpen(false);
-      setActivePage("home");
-      setViewingPublicProfile(null);
-    } catch (error) {
-      const messages = {
-        "auth/invalid-credential": "The email or password is incorrect.",
-        "auth/user-not-found": "No account was found with that email.",
-        "auth/wrong-password": "The password is incorrect.",
-        "auth/too-many-requests": "Too many attempts. Try again later.",
-        "auth/popup-closed-by-user": "Google sign-in was cancelled.",
-        "auth/popup-blocked": "Your browser blocked the Google sign-in window.",
-        "auth/network-request-failed": "Network error. Check your connection."
-      };
-      setAccountError(messages[error.code] || error.message || "Could not sign in to that account.");
-    } finally {
-      setAccountBusy(false);
-    }
+  function handleAccountSwitched() {
+    setAccountModalOpen(false);
+    setViewingPublicProfile(null);
+    setActivePage("home");
+  }
+
+  function forgetSavedAccount(uid) {
+    if (!uid || uid === user?.uid) return;
+    forgetCredential(uid);
+    setSavedAccounts((previous) => {
+      const next = previous.filter((item) => item.uid !== uid);
+      try { localStorage.setItem("tt-saved-accounts", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
   }
 
   useEffect(() => {
     const removeSaved = (event) => {
       const uid = event.detail;
       if (!uid || uid === user?.uid) return;
+      forgetCredential(uid);
       setSavedAccounts((previous) => {
         const next = previous.filter((item) => item.uid !== uid);
-        try { localStorage.setItem("tt-saved-accounts", JSON.stringify(next)); } catch {}
+        try { localStorage.setItem("tt-saved-accounts", JSON.stringify(next)); } catch { /* ignore */ }
         return next;
       });
     };
@@ -994,6 +969,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   useEffect(() => {
 
     let firstAuthEvent = true;
+    let lastAuthUid = "";
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       // Splash: shown on first load (held from boot) and again after a sign-in
       // while the profile loads. Released at the end of this callback.
@@ -1001,6 +977,21 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
       firstAuthEvent = false;
       if (currentUser && splashKey === "login") holdSplash("login");
 
+      // TC-49: switching accounts drops every per-user value at once, so nothing from the previous account flashes.
+      const nextUid = currentUser?.uid || "";
+      if (nextUid !== lastAuthUid) {
+        if (lastAuthUid) {
+          setProfile(null);
+          setFriendRequests([]);
+          setMessageContacts([]);
+          setOwnStats({ followers: null, following: null, friends: null });
+          setOwnFriends([]);
+          setViewingPublicProfile(null);
+          setSocialState({ following: false, friendStatus: "none", busy: false, error: "" });
+          try { window.dispatchEvent(new CustomEvent("tt-account-changed", { detail: { from: lastAuthUid, to: nextUid } })); } catch { /* ignore */ }
+        }
+        lastAuthUid = nextUid;
+      }
       setUser(currentUser);
       if (currentUser) rememberAccount(currentUser);
 
@@ -2172,8 +2163,8 @@ useEffect(() => {
           )}
         </nav>
         <div className="tt-account-drawer-foot">
-          <button type="button" tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); openAccountManager(); }}>
-            <Icon name="plus" size={20} /><span>Add another account</span>
+          <button type="button" tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); openAccountManager("list"); }}>
+            <Icon name="users" size={20} /><span>Switch account</span>
           </button>
           <button type="button" className="is-danger" tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); handleLogout(); }}>
             <Icon name="logout" size={20} /><span>Log out</span>
@@ -2185,7 +2176,7 @@ useEffect(() => {
       {/* MAIN CONTENT */}
 
       <main className="tt-main">
-      <PostsProvider user={user} profile={profile} onOpenPost={openPostDetail} onOpenProfile={openPublicProfile} onProfilePatch={patchOwnProfile}>
+      <PostsProvider key={user?.uid || "signed-out"} user={user} profile={profile} onOpenPost={openPostDetail} onOpenProfile={openPublicProfile} onProfilePatch={patchOwnProfile}>
 
         {/* Phone top app bar */}
         <header className="tt-mobile-top-actions" aria-label="Mobile header">
@@ -2559,7 +2550,7 @@ useEffect(() => {
               postsCount={ownPostCount}
               onLogout={handleLogout}
               savedAccounts={savedAccounts}
-              onAddAccount={() => openAccountManager()}
+              onAddAccount={() => openAccountManager("add")}
               onSelectAccount={selectRememberedAccount}
               onFriendRequestDecision={handleFriendRequestDecision}
               friendRequests={friendRequests}
@@ -2625,7 +2616,7 @@ useEffect(() => {
               onNavigate={navigate}
               onLogout={handleLogout}
               savedAccounts={savedAccounts}
-              onAddAccount={() => openAccountManager()}
+              onAddAccount={() => openAccountManager("add")}
               onSelectAccount={selectRememberedAccount}
               onClose={() => navigate(returnPageRef.current || "home")}
               onReplayTutorial={() => setShowOnboarding(true)}
@@ -2645,7 +2636,7 @@ useEffect(() => {
               onNavigate={navigate}
               onLogout={handleLogout}
               savedAccounts={savedAccounts}
-              onAddAccount={() => openAccountManager()}
+              onAddAccount={() => openAccountManager("add")}
               onSelectAccount={selectRememberedAccount}
             />
           )}
@@ -2701,35 +2692,20 @@ useEffect(() => {
 
       {/* out16: notifications pop-up + live toasts (replaces the old tt-push-prompt) */}
       <ReportHost user={user} />
-      {user && <AlertWatcher />}
-      {user && <NotificationCenter user={user} ready={!needsTerms && !showOnboarding} drawerOpen={mobileSidebarOpen} activePage={activePage} onNavigate={navigate} onOpenCommunity={openCommunity} onOpenPost={openPostDetail} />}
+      {user && <AlertWatcher key={user.uid} />}
+      {user && <NotificationCenter key={user.uid} user={user} ready={!needsTerms && !showOnboarding} drawerOpen={mobileSidebarOpen} activePage={activePage} onNavigate={navigate} onOpenCommunity={openCommunity} onOpenPost={openPostDetail} />}
 
       {accountModalOpen && (
-        <div className="tt-account-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !accountBusy) setAccountModalOpen(false); }}>
-          <section className="tt-account-modal" role="dialog" aria-modal="true" aria-labelledby="tt-account-modal-title">
-            <button className="tt-account-modal-close" type="button" aria-label="Close" onClick={() => setAccountModalOpen(false)}>×</button>
-            <span className="tt-account-modal-eyebrow">TRENCHTALK ACCOUNTS</span>
-            <h2 id="tt-account-modal-title">Add or switch account</h2>
-            <p className="tt-account-modal-description">Sign in to another account. Your current account will be remembered on this device. Passwords are never saved.</p>
-            {savedAccounts.length > 0 && <div className="tt-account-saved-list">
-              <span className="tt-account-section-label">REMEMBERED ACCOUNTS</span>
-              {savedAccounts.map((item) => <button key={item.uid} type="button" className={`tt-account-saved-item ${user?.uid === item.uid ? "is-current" : ""}`} onClick={() => selectRememberedAccount(item)}>
-                <span className="tt-account-saved-avatar">{item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : (item.displayName || item.email)[0]?.toUpperCase()}</span>
-                <span><strong>{item.displayName || item.email}</strong><small>{item.email}</small></span>
-                {user?.uid === item.uid && <em>Active</em>}
-              </button>)}
-            </div>}
-            <form className="tt-account-login-form" onSubmit={(event) => { event.preventDefault(); authenticateAnotherAccount("password"); }}>
-              <label>Email address<input type="email" autoComplete="username" value={accountEmail} onChange={(event) => setAccountEmail(event.target.value)} placeholder="name@example.com" required /></label>
-              <label>Password<input type="password" autoComplete="current-password" value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} placeholder="Enter password" required /></label>
-              {accountError && <p className="tt-account-error" role="alert">{accountError}</p>}
-              <button className="tt-account-primary" type="submit" disabled={accountBusy}>{accountBusy ? "Signing in…" : "Sign in to account"}</button>
-            </form>
-            <div className="tt-account-divider"><span>OR</span></div>
-            <button className="tt-account-google" type="button" disabled={accountBusy} onClick={() => authenticateAnotherAccount("google")}>Continue with Google</button>
-            <p className="tt-account-modal-footnote">For security, TrenchTalk does not save account passwords. Select a remembered account, then authenticate with its password or Google account to switch.</p>
-          </section>
-        </div>
+        <AccountSwitcher
+          user={user}
+          accounts={savedAccounts}
+          startView={accountSheet.view}
+          autoSwitchUid={accountSheet.autoUid}
+          onClose={() => setAccountModalOpen(false)}
+          onSwitched={handleAccountSwitched}
+          onForget={forgetSavedAccount}
+          onRemember={rememberAccount}
+        />
       )}
 
     </div>
