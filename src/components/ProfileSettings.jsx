@@ -5,6 +5,9 @@ import "./ProfileSettings.css";
 import Icon from "./Icon.jsx";
 import { isNativeApp } from "../native/nativeBridge.js"; // out14
 import NotificationSettings from "../notifications/NotificationSettings.jsx"; // out16
+import { RedeemBox } from "../premium/RedeemBox.jsx"; // TC-46
+import { PLANS, premiumStatus } from "../premium/premium.js"; // TC-46
+import { useLiveProfile } from "../profiles/liveProfiles.jsx"; // TC-46
 import { THEMES, APPEARANCE_KEYS, broadcastAppearance, readDeviceAppearance, writeDeviceAppearance } from "../theme.js";
 
 const STORAGE_KEY = "tt-profile-settings-v1";
@@ -21,7 +24,7 @@ const GROUPS = [
     ["messaging", "Messaging Permissions", "✉", "messages dm friend requests"],
     ["notifications", "Notifications", "bell", "notifications push email alerts bell turn on test"]
   ]},
-  { title: "Billing", items: [["billing", "Billing", "▤", "billing plan payment subscription"]] },
+  { title: "Billing", items: [["billing", "Premium & Billing", "♛", "billing plan payment subscription premium code redeem"]] },
   { title: "App Settings", items: [
     ["appearance", "Appearance", "◐", "appearance theme colour color dark light sidebar"],
     ["accessibility", "Accessibility", "◎", "accessibility motion contrast text size compact"],
@@ -87,6 +90,7 @@ function SelectControl({ value, onChange, options, label }) {
 
 export default function ProfileSettings({ page = "profile-settings", user, profile, onNavigate, onLogout, savedAccounts = [], onAddAccount, onSelectAccount, onClose, onReplayTutorial, onOpenLegal }) {
   const isWallet = page === "wallet";
+  const premium = premiumStatus(useLiveProfile(user?.uid)); // TC-46
   const [activeSection, setActiveSection] = useState("account-info");
   const [settings, setSettings] = useState(loadSettings);
   const [notice, setNotice] = useState("");
@@ -214,8 +218,9 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
         <Panel title="Email notifications">{toggle("emailSecurity", "Account and security", "Important account, sign-in and security messages.")}{toggle("emailSocial", "Social activity", "Friend requests and account activity summaries.")}{toggle("emailProduct", "News and updates", "Product news and occasional announcements.")}</Panel>
       </>;
       case "billing": return <>
-        <SectionHeading title="Billing" description="Manage payments and future TrenchTalk subscriptions." />
-        <Panel title="Your plan"><div className="tt-settings-plan-card"><div><span className="tt-settings-pill">CURRENT PLAN</span><h3>TrenchTalk Free</h3><p>Your account currently has access to the standard TrenchTalk experience.</p></div><button className="tt-settings-action" onClick={() => actionMessage("Paid plans are not available yet.")}>View plans</button></div></Panel>
+        <SectionHeading title="Premium & Billing" description="Your TrenchTalk plan, Premium codes and payments." />
+        <Panel title="Your plan"><div className="tt-settings-plan-card"><div><span className="tt-settings-pill">CURRENT PLAN</span><h3>{premium.active ? (premium.lifetime ? "TrenchTalk Premium · Lifetime" : "TrenchTalk Premium") : "TrenchTalk Free"}</h3><p>{premium.active ? (premium.lifetime ? "Lifetime Premium. Never expires." : `Premium is active until ${new Date(premium.until).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}.`) : `Upgrade to Premium from ${PLANS.monthly.gbp}/month or ${PLANS.annual.gbp}/year.`}</p></div><button className="tt-settings-action" onClick={() => onNavigate("premium")}>{premium.active ? "Your perks" : "View Premium"}</button></div></Panel>
+        <Panel title="Redeem a Premium code" description="Codes look like TT-7K4M-9P2X. Time is added on top of any Premium you already have."><RedeemBox user={user} profile={profile} compact /></Panel>
         <Panel title="Payment methods"><div className="tt-settings-empty"><span>▤</span><strong>No payment methods</strong><p>When billing is available, your saved payment methods will appear here.</p><button className="tt-settings-action" onClick={() => actionMessage("Payment processing will be added when subscriptions launch.")}>Add payment method</button></div></Panel>
         <Panel title="Billing history"><p className="tt-settings-panel-empty">You don't have any billing activity yet.</p></Panel>
       </>;

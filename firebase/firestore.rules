@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// TrenchTalk: Cloud Firestore security rules (out29: admins, badges, lock/ban, reports, audit log; out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
+// TrenchTalk: Cloud Firestore security rules (TC-46: Premium, premium codes, watchlist, post views; out29: admins, badges, lock/ban, reports, audit log; out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
 // Paste the WHOLE file into Firebase console > Firestore Database > Rules > Publish.
 // Anything not matched below is denied by default.
 // users/{uid} may record acceptedTermsVersion/acceptedAt and onboardingCompleted/onboardingCompletedAt (owner only).
@@ -41,6 +41,74 @@ service cloud.firestore {
     function isStaff() {
       return signedIn() && (isOwner() || isAdmin() || (isTeam(request.auth.uid) && !isRestricted(request.auth.uid)));
     }
+    // ----- TC-46: TrenchTalk Premium -----
+    // Premium lives on publicProfiles/{uid} (public badge) and is mirrored on users/{uid}.
+    function codePath(c) { return /databases/$(database)/documents/premiumCodes/$(c); }
+    function premiumKeys() { return ['premiumUntil', 'premiumLifetime', 'premiumSource', 'premiumCodeUsed', 'premiumSince', 'premiumBy']; }
+    function premiumActiveData(d) {
+      return d.get('premiumLifetime', false) == true
+        || (d.get('premiumUntil', null) is timestamp && d.premiumUntil > request.time);
+    }
+    function isPremium(uid) { return exists(profPath(uid)) && premiumActiveData(get(profPath(uid)).data); }
+    function validCodeId(c) { return c is string && c.matches('^TT-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$'); }
+    // Timed Premium extends from the current expiry if it's still running, else from now.
+    function premiumBase(d) {
+      return (d.get('premiumUntil', null) is timestamp && d.premiumUntil > request.time) ? d.premiumUntil : request.time;
+    }
+    // A member redeeming a code on their own publicProfiles doc (same batch marks the code redeemed by them).
+    function premiumRedeemOk(uid) {
+      let n = request.resource.data;
+      let before = resource.data;
+      let code = n.get('premiumCodeUsed', '');
+      return isUser(uid)
+        && changedKeys().hasOnly(premiumKeys())
+        && !changedKeys().hasAny(['premiumBy'])
+        && validCodeId(code)
+        && exists(codePath(code))
+        && get(codePath(code)).data.get('redeemedBy', null) == null
+        && get(codePath(code)).data.get('revoked', false) != true
+        && getAfter(codePath(code)).data.get('redeemedBy', null) == request.auth.uid
+        && n.premiumSource == 'code'
+        && n.premiumSince == request.time
+        && (get(codePath(code)).data.get('isLifetime', false) == true
+            ? n.get('premiumLifetime', false) == true && !changedKeys().hasAny(['premiumUntil'])
+            : (!changedKeys().hasAny(['premiumLifetime'])
+               && n.get('premiumUntil', null) is timestamp
+               && n.premiumUntil >= premiumBase(before) + duration.value(get(codePath(code)).data.durationDays, 'd') - duration.value(6, 'h')
+               && n.premiumUntil <= premiumBase(before) + duration.value(get(codePath(code)).data.durationDays, 'd') + duration.value(6, 'h')));
+    }
+    // Admins (staff) grant / revoke Premium directly.
+    function premiumAdminOk() {
+      let n = request.resource.data;
+      return isStaff()
+        && changedKeys().hasOnly(premiumKeys())
+        && n.premiumBy == request.auth.uid
+        && n.premiumSince == request.time
+        && n.premiumSource in ['admin', 'admin_revoke']
+        && n.get('premiumLifetime', false) is bool
+        && (n.get('premiumUntil', null) == null
+            || (n.premiumUntil is timestamp && n.premiumUntil < request.time + duration.value(7300, 'd')));
+    }
+    // users/{uid} premium fields may only ever equal what publicProfiles/{uid} holds after this request.
+    function premiumMirrorOk(uid) {
+      let n = request.resource.data;
+      let a = getAfter(profPath(uid)).data;
+      return changedKeys().hasOnly(premiumKeys())
+        && n.get('premiumUntil', null) == a.get('premiumUntil', null)
+        && n.get('premiumLifetime', false) == a.get('premiumLifetime', false)
+        && n.get('premiumSource', '') == a.get('premiumSource', '')
+        && n.get('premiumCodeUsed', '') == a.get('premiumCodeUsed', '')
+        && n.get('premiumSince', null) == a.get('premiumSince', null)
+        && n.get('premiumBy', '') == a.get('premiumBy', '');
+    }
+    function validFeaturedCoin(f) {
+      return f == null || (f is map
+        && f.keys().hasOnly(['source', 'chainId', 'address', 'coinId', 'symbol', 'name', 'imageUrl'])
+        && f.get('source', '') in ['dexscreener', 'coingecko']
+        && isStr(f.get('chainId', ''), 32) && isStr(f.get('address', ''), 100) && isStr(f.get('coinId', ''), 100)
+        && isStr(f.get('symbol', ''), 20) && isStr(f.get('name', ''), 60) && isHttpsOrEmpty(f.get('imageUrl', ''), 600));
+    }
+
     function incoming() { return request.resource.data; }
     function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function isStr(v, max) { return v is string && v.size() <= max; }
@@ -115,7 +183,9 @@ service cloud.firestore {
         && (!k.hasAny(['profileEffect']) || isStr(m.profileEffect, 40))
         && (!k.hasAny(['nameStyle']) || isStr(m.nameStyle, 40))
         && (!k.hasAny(['bannerGradient']) || (m.bannerGradient is string && m.bannerGradient.matches('^[a-z]{1,20}$')))
-        && (!k.hasAny(['pinnedPostId']) || (m.pinnedPostId is string && m.pinnedPostId.matches('^[A-Za-z0-9]{0,40}$')))
+        && (!k.hasAny(['pinnedPostId']) || (m.pinnedPostId is string && m.pinnedPostId.matches('^[A-Za-z0-9]{0,40}$')
+                                             && (m.pinnedPostId == '' || isPremium(request.auth.uid))))
+        && (!k.hasAny(['featuredCoin']) || (validFeaturedCoin(m.featuredCoin) && (m.featuredCoin == null || isPremium(request.auth.uid))))
         && (!k.hasAny(['bannerHeight']) || (m.bannerHeight is number && m.bannerHeight >= 0 && m.bannerHeight <= 1000))
         && (!k.hasAny(['updatedAt']) || m.updatedAt is timestamp);
     }
@@ -125,7 +195,7 @@ service cloud.firestore {
               'borderColor', 'nameColor', 'nameSize', 'fontFamily', 'avatarShape', 'avatarSize',
               'avatarBorderColor', 'bannerHeight', 'bannerPosition', 'profileTheme',
               'profileLayout', 'decoration', 'badgeText', 'website', 'twitter', 'telegram',
-              'updatedAt', 'profileEffect', 'nameStyle', 'bannerGradient', 'pinnedPostId'];
+              'updatedAt', 'profileEffect', 'nameStyle', 'bannerGradient', 'pinnedPostId', 'featuredCoin'];
     }
 
     // Small "person card" stored in follow / friend docs.
@@ -193,7 +263,28 @@ service cloud.firestore {
         && (!changedKeys().hasAny(['acceptedTermsVersion']) || isStr(incoming().acceptedTermsVersion, 20))
         && (!changedKeys().hasAny(['acceptedAt']) || incoming().acceptedAt == request.time);
 
+      // TC-46: premium fields only ever mirror publicProfiles/{uid} (which the redeem / admin rules guard).
+      allow update: if (isUser(userId) || isStaff()) && premiumMirrorOk(userId);
+
       allow delete: if false;
+
+      // TC-46: coin watchlist + alerts (alerts need Premium).
+      match /watchlist/{itemId} {
+        allow read: if isUser(userId);
+        allow create, update: if isUser(userId)
+          && itemId.matches('^[A-Za-z0-9_-]{1,120}$')
+          && incoming().keys().hasOnly(['source', 'chainId', 'mint', 'coinId', 'symbol', 'name', 'imageUrl', 'addedAt',
+                                        'alertKind', 'alertDir', 'alertTarget', 'alertActive', 'alertSetAt', 'lastTriggeredAt', 'lastValue'])
+          && incoming().get('source', '') in ['dexscreener', 'coingecko']
+          && isStr(incoming().get('chainId', ''), 32) && isStr(incoming().get('mint', ''), 100) && isStr(incoming().get('coinId', ''), 100)
+          && isStr(incoming().get('symbol', ''), 20) && isStr(incoming().get('name', ''), 60) && isHttpsOrEmpty(incoming().get('imageUrl', ''), 600)
+          && incoming().get('alertKind', null) in [null, 'price', 'mc']
+          && incoming().get('alertDir', null) in [null, 'above', 'below']
+          && (incoming().get('alertTarget', null) == null || incoming().alertTarget is number)
+          && incoming().get('alertActive', false) is bool
+          && (incoming().get('alertActive', false) == false || isPremium(userId));
+        allow delete: if isUser(userId);
+      }
 
       // ----- out13: cooldown stamps (see rateGapMs) -----
       match /rate/{kind} {
@@ -428,7 +519,48 @@ service cloud.firestore {
             || (uid != ownerUid()
                 && resource.data.get('verified', '') != 'team'
                 && incoming().verified != 'team'));
+      // TC-46: Premium. Members only via a valid code redeemed in the same batch; admins directly.
+      allow update: if premiumRedeemOk(uid) || premiumAdminOk();
       allow delete: if false;
+    }
+
+    // ---------------- TC-46: Premium codes ----------------
+    // Admins create / list / revoke / delete. Members can only GET a code by its exact id (no listing, so unused
+    // codes can't be scraped) and mark an unused, unrevoked code redeemed by themselves, in the same batch that
+    // sets their Premium on publicProfiles (checked via getAfter).
+    match /premiumCodes/{codeId} {
+      allow get: if signedIn();
+      allow list: if isStaff();
+      allow create: if isStaff()
+        && validCodeId(codeId)
+        && incoming().keys().hasOnly(['code', 'durationDays', 'isLifetime', 'note', 'createdBy', 'createdByUsername', 'createdAt',
+                                      'redeemedBy', 'redeemedAt', 'redeemedUsername', 'revoked'])
+        && incoming().code == codeId
+        && incoming().isLifetime is bool
+        && incoming().durationDays is int
+        && (incoming().isLifetime ? incoming().durationDays == 0 : (incoming().durationDays >= 1 && incoming().durationDays <= 3650))
+        && isStr(incoming().get('note', ''), 120)
+        && isStr(incoming().get('createdByUsername', ''), 20)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().get('redeemedBy', null) == null
+        && incoming().get('redeemedAt', null) == null
+        && incoming().get('revoked', false) == false;
+      allow update: if isStaff()
+        && resource.data.get('redeemedBy', null) == null
+        && changedKeys().hasOnly(['revoked', 'revokedBy', 'revokedAt'])
+        && incoming().revoked == true
+        && incoming().revokedBy == request.auth.uid
+        && incoming().revokedAt == request.time;
+      allow update: if signedIn()
+        && resource.data.get('redeemedBy', null) == null
+        && resource.data.get('revoked', false) != true
+        && changedKeys().hasOnly(['redeemedBy', 'redeemedAt', 'redeemedUsername'])
+        && incoming().redeemedBy == request.auth.uid
+        && incoming().redeemedAt == request.time
+        && isStr(incoming().get('redeemedUsername', ''), 20)
+        && getAfter(profPath(request.auth.uid)).data.get('premiumCodeUsed', '') == codeId;
+      allow delete: if isStaff();
     }
 
     // ---------------- out29: moderation (lock / ban) ----------------
@@ -492,7 +624,8 @@ service cloud.firestore {
         && incoming().keys().hasOnly(['actorUid', 'action', 'targetUid', 'targetType', 'targetId', 'details', 'at'])
         && incoming().keys().hasAll(['actorUid', 'action', 'at'])
         && incoming().actorUid == request.auth.uid
-        && incoming().action in ['badge_grant', 'badge_revoke', 'lock', 'ban', 'unlock', 'report_resolve', 'report_dismiss', 'report_reopen', 'delete_post']
+        && incoming().action in ['badge_grant', 'badge_revoke', 'lock', 'ban', 'unlock', 'report_resolve', 'report_dismiss', 'report_reopen', 'delete_post',
+                                    'premium_grant', 'premium_revoke', 'premium_codes_create', 'premium_code_revoke']
         && (!('targetUid' in incoming()) || isStr(incoming().targetUid, 128))
         && (!('targetType' in incoming()) || isStr(incoming().targetType, 20))
         && (!('targetId' in incoming()) || isStr(incoming().targetId, 200))
@@ -607,9 +740,11 @@ service cloud.firestore {
 
     // ---------------- Posts (feed) ----------------
     match /posts/{postId} {
+      // TC-46: Premium posts can be 2,000 characters with 4 images; free posts 1,000 characters with 2.
       function validPostBody(m, k) {
-        return (!k.hasAny(['text']) || (m.text is string && m.text.size() > 0 && m.text.size() <= 1000))
-          && (!k.hasAny(['media']) || validMediaList(m.media))
+        return (!k.hasAny(['text']) || (m.text is string && m.text.size() > 0
+                                        && (m.text.size() <= 1000 || (m.text.size() <= 2000 && isPremium(request.auth.uid)))))
+          && (!k.hasAny(['media']) || (validMediaList(m.media) && (m.media.size() <= 2 || isPremium(request.auth.uid))))
           && (!k.hasAny(['coinTags']) || (m.coinTags is list && m.coinTags.size() <= 5))
           && (!k.hasAny(['communityId']) || isStr(m.communityId, 64));
       }
@@ -634,10 +769,15 @@ service cloud.firestore {
         && stamped(request.auth.uid, 'post');
       allow update: if isUser(resource.data.authorUid)
         && changedKeys().hasOnly(['text', 'media', 'coinTags', 'edited', 'editedAt'])
+        && isPremium(request.auth.uid) // TC-46: editing after publishing is a Premium perk
         && validPostBody(incoming(), changedKeys())
         && (!changedKeys().hasAny(['editedAt']) || incoming().editedAt == request.time);
       // out20: like / repost counters move by exactly 1, tied to your own marker doc in the same batch.
       allow update: if signedIn() && counterStep('likeCount', 'likedPosts');
+      // TC-46: view counter (Premium Insights) moves by exactly 1, never by the author.
+      allow update: if signedIn() && request.auth.uid != resource.data.authorUid
+        && changedKeys().hasOnly(['viewCount'])
+        && incoming().viewCount == resource.data.get('viewCount', 0) + 1;
       allow update: if signedIn() && counterStep('repostCount', 'reposts');
       // out20: reply counter moves by exactly 1, tied to the reply named in lastReplyId.
       allow update: if signedIn()

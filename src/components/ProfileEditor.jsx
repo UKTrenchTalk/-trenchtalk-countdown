@@ -6,6 +6,9 @@ import { db } from "../firebase";
 import { uploadProfileImage } from "../Services/cloudinaryService";
 import { cleanLine, cleanText, safeUrl } from "../security/guard.js";
 import Icon from "./Icon.jsx";
+import { useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { isPremiumActive, isPremiumCosmetic, PREMIUM_NEW, openPremium } from "../premium/premium.js"; // TC-46
+import PremiumLock from "../premium/PremiumLock.jsx";
 import {
   AVATAR_DECORATIONS, PROFILE_EFFECTS, NAME_STYLES, CARD_STYLES, THEME_PRESETS,
   presetFields, DecoratedAvatar, ProfileEffect, decorationId, effectId, nameStyleId
@@ -65,6 +68,11 @@ export default function ProfileEditor({
   const [uploading, setUploading] = useState("");
   const [message, setMessage] = useState("");
   const [cosmeticTab, setCosmeticTab] = useState("decoration");
+  const premium = isPremiumActive(useLiveProfile(user?.uid)); // TC-46
+  const lockedPicks = premium ? [] : [
+    ["decoration", form.decoration], ["profileEffect", form.profileEffect], ["nameStyle", form.nameStyle], ["bannerGradient", form.bannerGradient],
+  ].filter(([kind, id]) => isPremiumCosmetic(kind, id));
+  const lockTag = (kind, id) => (isPremiumCosmetic(kind, id) ? <PremiumLock small isNew={PREMIUM_NEW.has(id)} unlocked={premium} /> : null);
 
   useEffect(() => {
     setForm({
@@ -160,6 +168,11 @@ export default function ProfileEditor({
       return;
     }
 
+    if (lockedPicks.length) {
+      setMessage("PREMIUM: Some looks you picked are TrenchTalk Premium. Get Premium to save them, or pick a free one.");
+      return;
+    }
+
     setSaving(true);
     setMessage("");
 
@@ -182,6 +195,10 @@ export default function ProfileEditor({
         updatedAt: serverTimestamp()
       };
 
+      // TC-46: Premium status, pins and the featured coin are written by their own flows (and checked by
+      // the rules), so a stale copy in this form must never be written back.
+      for (const key of ["premiumUntil", "premiumLifetime", "premiumSource", "premiumCodeUsed", "premiumSince", "premiumBy", "featuredCoin", "pinnedPostId", "verified", "verifiedBy", "verifiedAt", "lastActive"]) delete updatedProfile[key];
+
       await setDoc(
         doc(db, "users", user.uid),
         updatedProfile,
@@ -195,7 +212,7 @@ export default function ProfileEditor({
         "fontFamily", "avatarShape", "avatarSize", "avatarBorderColor",
         "bannerHeight", "bannerPosition", "profileTheme", "profileLayout",
         "decoration", "badgeText", "website", "twitter", "telegram",
-        "profileEffect", "nameStyle", "bannerGradient", "pinnedPostId"
+        "profileEffect", "nameStyle", "bannerGradient"
       ];
       const publicProfile = Object.fromEntries(
         publicFields
@@ -522,7 +539,7 @@ export default function ProfileEditor({
                   <button type="button" key={id} role="radio" aria-checked={(form.bannerGradient || "none") === id} title={title}
                     className={`ttpe-gradient ${(form.bannerGradient || "none") === id ? "selected" : ""}`}
                     style={{ background: css || `repeating-linear-gradient(45deg, var(--tt-surface-2) 0 6px, var(--tt-surface) 6px 12px)` }}
-                    onClick={() => updateField("bannerGradient", id)}><span>{title}</span></button>
+                    onClick={() => updateField("bannerGradient", id)}><span>{title}</span>{isPremiumCosmetic("bannerGradient", id) && <PremiumLock small isNew={PREMIUM_NEW.has(id)} unlocked={premium} />}</button>
                 ))}
               </div>
               {form.bannerUrl
@@ -618,6 +635,7 @@ export default function ProfileEditor({
                         </DecoratedAvatar>
                       )}
                       <strong>{label}</strong>
+                      {lockTag("decoration", id)}
                       {selected && <span className="ttpe-cosmetic-check"><Icon name="check" size={13} stroke={3} /></span>}
                     </button>
                   );
@@ -633,6 +651,7 @@ export default function ProfileEditor({
                     <button key={id} type="button" className={`ttpe-cosmetic ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => updateField("profileEffect", id)}>
                       <span className="ttpe-cosmetic-card is-dark">{id === "none" ? null : <ProfileEffect id={id} />}</span>
                       <strong>{label}</strong>
+                      {lockTag("profileEffect", id)}
                       {selected && <span className="ttpe-cosmetic-check"><Icon name="check" size={13} stroke={3} /></span>}
                     </button>
                   );
@@ -648,6 +667,7 @@ export default function ProfileEditor({
                     <button key={id} type="button" className={`ttpe-cosmetic ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => updateField("nameStyle", id)}>
                       <span className={`ttpe-cosmetic-name font-${form.fontFamily} name-fx-${id}`}><h2>{form.displayName || "Your name"}</h2></span>
                       <strong>{label}</strong>
+                      {lockTag("nameStyle", id)}
                       {selected && <span className="ttpe-cosmetic-check"><Icon name="check" size={13} stroke={3} /></span>}
                     </button>
                   );
@@ -671,11 +691,12 @@ export default function ProfileEditor({
                     const [id, label, card, accent, name] = preset;
                     const selected = form.cardColor?.toLowerCase() === card && form.accentColor?.toLowerCase() === accent;
                     return (
-                      <button key={id} type="button" className={`ttpe-cosmetic ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => setForm(current => ({ ...current, ...presetFields(preset) }))}>
+                      <button key={id} type="button" className={`ttpe-cosmetic ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => { if (!premium && isPremiumCosmetic("themePreset", id)) { setMessage("PREMIUM: The " + label + " theme is part of TrenchTalk Premium."); return; } setForm(current => ({ ...current, ...presetFields(preset) })); }}>
                         <span className="ttpe-cosmetic-theme" style={{ background: `linear-gradient(165deg, ${card} 25%, color-mix(in srgb, ${accent} 42%, ${card}) 100%)` }}>
                           <i style={{ background: accent }} /><b style={{ background: name }} />
                         </span>
                         <strong>{label}</strong>
+                        {lockTag("themePreset", id)}
                         {selected && <span className="ttpe-cosmetic-check"><Icon name="check" size={13} stroke={3} /></span>}
                       </button>
                     );
@@ -810,7 +831,7 @@ export default function ProfileEditor({
               role="status"
               aria-live="polite"
             >
-              {message}
+              {message.startsWith("PREMIUM: ") ? <>{message.slice(9)} <button type="button" className="ttpe-link-button" onClick={() => openPremium()}>See Premium</button></> : message}
             </div>
           )}
 

@@ -3,16 +3,44 @@
 // One shared Firestore listener per uid (ref-counted, kept warm for a minute after
 // the last user unmounts), so a list of 50 rows costs at most 50 tiny listeners
 // that are reused everywhere. Denormalised fields are only a fallback while loading.
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { DecoratedAvatar, nameStyleId } from "../components/profileCosmetics.jsx";
+import { gateCosmetics, isPremiumActive } from "../premium/premium.js"; // TC-46
 import "./liveProfiles.css";
 
 // out29: admin-granted badges. "team" = green TrenchTalk team, "blue" = Verified.
 // out31: the badge explains itself on hover (mouse) and on click/tap (small popover, for mobile).
-export const VERIFIED_LABELS = { team: "A member of the TrenchTalk team", blue: "Verified account" };
+export const VERIFIED_LABELS = { team: "A member of the TrenchTalk team", blue: "Verified account", premium: "TrenchTalk Premium member" };
+
+// TC-46: the Premium badge is a gold crown with an emerald jewel (deliberately NOT a check seal), so it reads
+// differently from the green team / blue verified ticks even at 14px.
+function BadgeArt({ kind, size }) {
+  const gid = `ttpg${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  if (kind === "premium") {
+    return (
+      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="tt-premium-art">
+        <defs>
+          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#fff1a8" /><stop offset=".45" stopColor="#f7c531" /><stop offset="1" stopColor="#c27a07" />
+          </linearGradient>
+        </defs>
+        <path className="tt-premium-crown" fill={`url(#${gid})`} d="M2.6 8.2 7.4 12 12 4.4 16.6 12l4.8-3.8-1.9 10.2H4.5L2.6 8.2Z" />
+        <rect className="tt-premium-band" fill={`url(#${gid})`} x="4.4" y="19.3" width="15.2" height="2.3" rx="1.1" />
+        <circle fill={`url(#${gid})`} cx="2.7" cy="7.6" r="1.75" /><circle fill={`url(#${gid})`} cx="12" cy="3.4" r="1.75" /><circle fill={`url(#${gid})`} cx="21.3" cy="7.6" r="1.75" />
+        <path className="tt-premium-gem" d="M12 11.2 14.1 13.9 12 16.6 9.9 13.9Z" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+      <path className="tt-verified-seal" d="M12 1.6 14.6 3.5l3.2-.2 1 3.1 2.7 1.8-1 3.1 1 3.1-2.7 1.8-1 3.1-3.2-.2L12 22.4l-2.6-1.9-3.2.2-1-3.1-2.7-1.8 1-3.1-1-3.1 2.7-1.8 1-3.1 3.2.2z" />
+      <path className="tt-verified-tick" d="m7.8 12.2 2.9 2.9 5.6-6" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 /** Small check badge next to a name. Pass `kind` directly, or `uid` to read it live. */
 export function VerifiedBadge({ kind, size = 15, className = "" }) {
   const label = VERIFIED_LABELS[kind];
@@ -71,13 +99,10 @@ export function VerifiedBadge({ kind, size = 15, className = "" }) {
       onFocus={() => setOpen(current => current || "hover")}
       onBlur={() => setOpen(current => (current === "hover" ? null : current))}
     >
-      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-        <path className="tt-verified-seal" d="M12 1.6 14.6 3.5l3.2-.2 1 3.1 2.7 1.8-1 3.1 1 3.1-2.7 1.8-1 3.1-3.2-.2L12 22.4l-2.6-1.9-3.2.2-1-3.1-2.7-1.8 1-3.1-1-3.1 2.7-1.8 1-3.1 3.2.2z" />
-        <path className="tt-verified-tick" d="m7.8 12.2 2.9 2.9 5.6-6" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <BadgeArt kind={kind} size={size} />
       {open && pos && typeof document !== "undefined" && createPortal(
         <span className={`tt-verified-tip is-${kind} ${pos.below ? "is-below" : ""}`} role="tooltip" style={{ left: pos.x, top: pos.y }}>
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path className="tt-verified-seal" d="M12 1.6 14.6 3.5l3.2-.2 1 3.1 2.7 1.8-1 3.1 1 3.1-2.7 1.8-1 3.1-3.2-.2L12 22.4l-2.6-1.9-3.2.2-1-3.1-2.7-1.8 1-3.1-1-3.1 2.7-1.8 1-3.1 3.2.2z" /><path className="tt-verified-tick" d="m7.8 12.2 2.9 2.9 5.6-6" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <BadgeArt kind={kind} size={14} />
           {label}
         </span>,
         document.body,
@@ -88,6 +113,15 @@ export function VerifiedBadge({ kind, size = 15, className = "" }) {
 export function LiveVerifiedBadge({ uid, size, className }) {
   const p = useLiveProfile(uid);
   return <VerifiedBadge kind={p.verified} size={size} className={className} />;
+}
+/** TC-46: crown badge for active Premium members. Pass `profile` (or `uid` to read it live). */
+export function PremiumBadge({ profile, size = 15, className = "" }) {
+  if (!isPremiumActive(profile)) return null;
+  return <VerifiedBadge kind="premium" size={size} className={className} />;
+}
+export function LivePremiumBadge({ uid, size, className }) {
+  const p = useLiveProfile(uid);
+  return <PremiumBadge profile={p} size={size} className={className} />;
 }
 
 const KEEP_WARM_MS = 60_000;
@@ -172,7 +206,7 @@ function Clickable({ onClick, label, className, children, style }) {
 
 /** Avatar with the member's current picture, shape and decoration. */
 export const UserAvatar = memo(function UserAvatar({ uid, fallback, size = 40, decoration = true, onClick, className = "", ring = false }) {
-  const p = useLiveProfile(uid, fallback);
+  const p = gateCosmetics(useLiveProfile(uid, fallback));
   const name = profileName(p);
   const shape = p.avatarShape === "rounded" || p.avatarShape === "square" ? "is-rounded" : "";
   const face = (
@@ -189,13 +223,14 @@ export const UserAvatar = memo(function UserAvatar({ uid, fallback, size = 40, d
 
 /** Display name with the member's name colour + name style, optional @handle and badge. */
 export const UserName = memo(function UserName({ uid, fallback, handle = false, badge = false, onClick, className = "", nameOverride = "", style = null }) {
-  const p = useLiveProfile(uid, fallback);
+  const p = gateCosmetics(useLiveProfile(uid, fallback));
   const fx = nameStyleId(p.nameStyle);
   return (
     <Clickable onClick={onClick} label={onClick ? `Open ${profileName(p)}'s profile` : undefined}
       className={`tt-uname ${fx !== "none" ? `name-fx-${fx}` : ""} ${p.nameColor ? "has-colour" : ""} ${className}`} style={style ? { ...profileVars(p), ...style } : profileVars(p)}>
       <span className="tt-un" title={nameOverride ? profileName(p) : undefined}>{nameOverride || profileName(p)}</span>
       {p.verified && <VerifiedBadge kind={p.verified} size={15} />}
+      {isPremiumActive(p) && <VerifiedBadge kind="premium" size={15} />}
       {/* out30: user-set profile labels (badgeText) removed; only admin-granted verified checks show. */}
       {handle && p.username && <span className="tt-uhandle">@{p.username}</span>}
     </Clickable>

@@ -1,11 +1,21 @@
 import { cloneElement, isValidElement, useState } from "react";
-import { LiveVerifiedBadge, UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { LiveVerifiedBadge, PremiumBadge, UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { gateCosmetics } from "../premium/premium.js"; // TC-46
+import FeaturedCoinCard from "../premium/FeaturedCoinCard.jsx"; // TC-46
+import { ProfileInsightsButton } from "../premium/Insights.jsx"; // TC-46
 import Icon from "./Icon.jsx";
 import { DecoratedAvatar, ProfileEffect, nameStyleId } from "./profileCosmetics.jsx";
 import { safeUrl, EXTERNAL_LINK } from "../security/guard.js";
-import { bannerGradientCss } from "../profiles/bannerGradients.js";
+import { bannerGradientCss, isLiveBanner } from "../profiles/bannerGradients.js";
 
-function ProfileCard({ uid, profile, displayName, username, relationshipStats = {}, postsCount = null }) {
+const PREMIUM_FIELDS = ["premiumUntil", "premiumLifetime", "premiumSource", "featuredCoin", "pinnedPostId"];
+function ProfileCard({ uid, profile: rawProfile, displayName, username, relationshipStats = {}, postsCount = null, own = false }) {
+  // TC-46: Premium status + featured coin come from the live public profile; Premium-only looks are
+  // dropped if the member's Premium has ended.
+  const live = useLiveProfile(uid);
+  const merged = { ...(rawProfile || {}) };
+  for (const k of PREMIUM_FIELDS) if (live[k] !== undefined) merged[k] = live[k];
+  const profile = gateCosmetics(merged);
   const accent = profile?.accentColor || "#b9d85a";
   const stats = [
     { label: "Following", value: relationshipStats.following ?? 0 },
@@ -20,12 +30,13 @@ function ProfileCard({ uid, profile, displayName, username, relationshipStats = 
     "--profile-name": profile?.nameColor || "#263827",
     "--profile-avatar-border": profile?.avatarBorderColor || "#e4eadc"
   };
-  const links = [["X", profile?.twitter]] // out30: website + Telegram removed (can't be verified); stored data untouched.map(([label, url]) => [label, safeUrl(url)]).filter(([, url]) => url);
+  // out30: website + Telegram removed (can't be verified); stored data untouched.
+  const links = [["X", profile?.twitter]].map(([label, url]) => [label, safeUrl(url)]).filter(([, url]) => url);
   const bannerUrl = safeUrl(profile?.bannerUrl);
   return (
     <div className={`tt-public-profile-card theme-${profile?.profileTheme || "minimal"} layout-${profile?.profileLayout || "standard"} decoration-${profile?.decoration || "none"}`} style={customStyle}>
       <ProfileEffect id={profile?.profileEffect} />
-      <div className="tt-public-profile-banner" style={{ backgroundColor: accent, backgroundImage: bannerUrl ? `url("${bannerUrl.replace(/["\\]/g, "")}")` : bannerGradientCss(profile?.bannerGradient) || "none", backgroundPosition: profile?.bannerPosition || "center", height: `clamp(130px, ${profile?.bannerHeight || 220}px, 360px)` }} />
+      <div className={`tt-public-profile-banner ${!bannerUrl && isLiveBanner(profile?.bannerGradient) ? "tt-banner-live" : ""}`} style={{ backgroundColor: accent, backgroundImage: bannerUrl ? `url("${bannerUrl.replace(/["\\]/g, "")}")` : bannerGradientCss(profile?.bannerGradient) || "none", backgroundPosition: profile?.bannerPosition || "center", height: `clamp(130px, ${profile?.bannerHeight || 220}px, 360px)` }} />
       <div className="tt-public-profile-content">
         <DecoratedAvatar decoration={profile?.decoration}>
           <div className={`tt-public-profile-avatar shape-${profile?.avatarShape || "circle"} avatar-${profile?.avatarSize || "large"}`}>
@@ -33,11 +44,13 @@ function ProfileCard({ uid, profile, displayName, username, relationshipStats = 
           </div>
         </DecoratedAvatar>
         <div className={`tt-public-profile-identity font-${profile?.fontFamily || "space"} name-${profile?.nameSize || "large"} name-fx-${nameStyleId(profile?.nameStyle)}`}>
-          <div className="tt-profile-namestack"><h2>{displayName}{uid && <LiveVerifiedBadge uid={uid} size={22} className="tt-profile-verified" />}</h2><span className="tt-profile-handle">@{username}</span></div>
+          <div className="tt-profile-namestack"><h2>{displayName}{uid && <LiveVerifiedBadge uid={uid} size={22} className="tt-profile-verified" />}<PremiumBadge profile={profile} size={22} className="tt-profile-verified" /></h2><span className="tt-profile-handle">@{username}</span></div>
           <p>{profile?.bio || "No bio added yet."}</p>
+          {profile?.featuredCoin?.address || profile?.featuredCoin?.coinId ? <FeaturedCoinCard coin={profile.featuredCoin} own={own} uid={uid} /> : null}
           {links.length > 0 && <div className="tt-profile-links">{links.map(([label, url]) => <a key={label} href={url} {...EXTERNAL_LINK}>{label} ↗</a>)}</div>}
         </div>
         <div className="tt-profile-stats">{stats.map(stat => <div className="tt-profile-stat" key={stat.label}><strong>{stat.value}</strong><span>{stat.label}</span></div>)}</div>
+        {own && <ProfileInsightsButton uid={uid} />}
       </div>
     </div>
   );
@@ -141,7 +154,7 @@ export default function ProfilePage({
       <main className="ttpe-main">
         <section className="tt-profile-page">
           <div className="tt-profile-page-heading"><div><span className="tt-eyebrow">YOUR ACCOUNT</span><h1>My Profile</h1><p>Your activity and identity across TrenchTalk.</p></div><button type="button" className="ttpe-save-button" onClick={() => onNavigate("profile-customisation")}>Edit profile</button></div>
-          <ProfileCard uid={uid} profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={postsCount} />
+          <ProfileCard uid={uid} profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={postsCount} own />
           <section className="tt-friend-requests">
             <div className="tt-friend-requests-heading"><div><span className="tt-eyebrow">CONNECTIONS</span><h2>Friend requests</h2></div><span>{friendRequests.length} pending</span></div>
             {friendRequests.length === 0 ? <p className="tt-friend-empty">No pending friend requests.</p> : friendRequests.map(request => (

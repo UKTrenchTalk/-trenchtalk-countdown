@@ -17,6 +17,10 @@ export const AVATAR_DECORATIONS = [
   ["rocket", "To the moon"],
   ["terminal", "Terminal"],
   ["pixel", "Dotted"],
+  // TC-46: Premium-exclusive frames
+  ["aurora", "Aurora frame"],
+  ["holo", "Holographic"],
+  ["goldcrest", "Gold crest"],
 ];
 
 export const PROFILE_EFFECTS = [
@@ -30,6 +34,7 @@ export const PROFILE_EFFECTS = [
   ["aurora", "Aurora"],
   ["bubbles", "Bubbles"],
   ["gold", "Gold rain"],
+  ["prism", "Prism shimmer"], // TC-46: Premium-exclusive
 ];
 
 export const NAME_STYLES = [
@@ -41,6 +46,10 @@ export const NAME_STYLES = [
   ["chrome", "Chrome"],
   ["rainbow", "Rainbow"],
   ["glitch", "Glitch"],
+  // TC-46: Premium-exclusive gradients
+  ["aurora", "Aurora"],
+  ["holo", "Holo"],
+  ["molten", "Molten gold"],
 ];
 
 // Card styles (existing profileTheme values) + Nitro-style two-colour gradient.

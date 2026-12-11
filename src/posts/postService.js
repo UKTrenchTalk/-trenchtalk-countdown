@@ -31,8 +31,9 @@ export function extractCashtags(text) {
   return out;
 }
 
-export async function createPost(user, profile, { text, media = [] }) {
-  const clean = String(text || "").trim().slice(0, MAX_POST);
+export const MAX_POST_PREMIUM = 2000; // TC-46
+export async function createPost(user, profile, { text, media = [], premium = false }) {
+  const clean = String(text || "").trim().slice(0, premium ? MAX_POST_PREMIUM : MAX_POST);
   if (!clean) throw new Error("Write something first.");
   const batch = writeBatch(db);
   const ref = doc(collection(db, "posts"));
@@ -42,7 +43,7 @@ export async function createPost(user, profile, { text, media = [] }) {
     authorUsername: String(profile?.username || "").slice(0, 20),
     authorAvatarUrl: String(profile?.avatarUrl || "").slice(0, 600),
     text: clean,
-    media: media.filter(Boolean).slice(0, MAX_MEDIA),
+    media: media.filter(Boolean).slice(0, premium ? MAX_MEDIA : 2),
     coinTags: extractCashtags(clean),
     createdAt: serverTimestamp(),
   };
@@ -167,4 +168,29 @@ export async function setProfilePin(uid, postId) {
   // Public copy is best effort (older accounts may not have one yet).
   try { await setDoc(doc(db, "publicProfiles", uid), { uid, pinnedPostId, updatedAt: serverTimestamp() }, { merge: true }); } catch { /* optional */ }
   return pinnedPostId;
+}
+
+/* ---------- TC-46: Premium post editing + view counts ---------- */
+export async function editPost(post, text) {
+  const clean = String(text || "").trim().slice(0, MAX_POST_PREMIUM);
+  if (!clean) throw new Error("A post can't be empty.");
+  await updateDoc(postRef(post.id), { text: clean, coinTags: extractCashtags(clean), edited: true, editedAt: serverTimestamp() });
+}
+// One view per post per device per day; your own posts don't count. The rules only allow +1 steps.
+const VIEW_KEY = "tt-post-views-v1";
+let viewed = null;
+function viewedMap() {
+  if (viewed) return viewed;
+  try { viewed = JSON.parse(localStorage.getItem(VIEW_KEY) || "{}"); } catch { viewed = {}; }
+  const today = new Date().toISOString().slice(0, 10);
+  if (viewed.day !== today) viewed = { day: today, ids: {} };
+  return viewed;
+}
+export function recordView(post, viewerUid) {
+  if (!post?.id || !viewerUid || post.authorUid === viewerUid) return;
+  const m = viewedMap();
+  if (m.ids[post.id]) return;
+  m.ids[post.id] = 1;
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify(m)); } catch { /* private mode */ }
+  updateDoc(postRef(post.id), { viewCount: increment(1) }).catch(() => { /* best effort */ });
 }

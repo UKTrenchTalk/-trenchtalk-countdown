@@ -2,14 +2,17 @@
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icon.jsx";
 import { UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { isPremiumActive, limitsFor, openPremium } from "../premium/premium.js"; // TC-46
+import { uploadTieredImage } from "../premium/uploads.js"; // TC-46
+import PremiumLock from "../premium/PremiumLock.jsx"; // TC-46
+import { PostInsights } from "../premium/Insights.jsx"; // TC-46
 import { openReport } from "../admin/ReportDialog.jsx"; // out29
 import { adminDeletePost, isStaffProfile } from "../admin/adminService.js"; // out29
 import { safeUrl, EXTERNAL_LINK, limits, retryMessage } from "../security/guard.js";
 import { cooldownMessage } from "../security/rateStamp.js";
-import { uploadPostImage } from "../communities/communityService.js";
 import {
-  MAX_MEDIA, MAX_POST, MAX_REPLY, addReply, byNewest, createPost, deletePost, deleteReply, loadPosts,
-  setProfilePin, toggleBookmark, toggleLike, toggleRepost, watchAuthor, watchByAuthors, watchFollowing, watchLatest, watchMine, watchPost, watchReplies, watchUserReposts,
+  MAX_MEDIA, MAX_REPLY, addReply, byNewest, createPost, deletePost, deleteReply, loadPosts,
+  editPost, recordView, setProfilePin, toggleBookmark, toggleLike, toggleRepost, watchAuthor, watchByAuthors, watchFollowing, watchLatest, watchMine, watchPost, watchReplies, watchUserReposts,
 } from "./postService.js";
 import "./posts.css";
 
@@ -90,6 +93,7 @@ export function Media({ urls }) {
   );
 }
 
+function InsightsIcon() { return <svg className="tt-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>; }
 function PinIcon() { return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 4 3v2H6v-2l4-3-1-6zM12 15v6" /></svg>; }
 
 /* ---------- composer ---------- */
@@ -102,17 +106,20 @@ export function PostComposer({ user, profile, autoFocus = false, placeholder = "
   const [error, setError] = useState("");
   const fileRef = useRef(null);
   const areaRef = useRef(null);
+  const premium = isPremiumActive(useLiveProfile(user?.uid)); // TC-46
+  const lim = limitsFor(premium);
+  const MAX_POST = lim.postChars, MAX_MEDIA = lim.postMedia;
   useEffect(() => { const el = areaRef.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 320)}px`; }, [text]);
   async function addFiles(files) {
     setError("");
     const room = MAX_MEDIA - media.length;
     const list = [...files].slice(0, room);
-    if (!list.length) { setError(`Up to ${MAX_MEDIA} images per post.`); return; }
+    if (!list.length) { setError(premium ? `Up to ${MAX_MEDIA} images per post.` : `Up to ${MAX_MEDIA} images per post. Premium posts can have 4.`); return; }
     const gate = limits.attachment.hit(user?.uid);
     if (!gate.ok) { setError(retryMessage(gate.retryIn, "adding images")); return; }
     setUploading((n) => n + list.length);
     for (const f of list) {
-      try { const url = await uploadPostImage(f); setMedia((m) => (m.length < MAX_MEDIA ? [...m, url] : m)); }
+      try { const url = await uploadTieredImage(f, premium); setMedia((m) => (m.length < MAX_MEDIA ? [...m, url] : m)); }
       catch (e) { setError(e?.message || "Image upload failed."); }
       finally { setUploading((n) => n - 1); }
     }
@@ -125,7 +132,7 @@ export function PostComposer({ user, profile, autoFocus = false, placeholder = "
     const gate = limits.post.hit(user.uid);
     if (!gate.ok) { setError(retryMessage(gate.retryIn, "posting")); return; }
     setBusy(true); setError("");
-    try { const id = await createPost(user, profile, { text: clean, media }); setText(""); setMedia([]); say("Posted"); onPosted?.(id); }
+    try { const id = await createPost(user, profile, { text: clean, media, premium }); setText(""); setMedia([]); say("Posted"); onPosted?.(id); }
     catch (err) { setError(denied(err) ? cooldownMessage("posting") : "Couldn't post that. Check your connection and try again."); }
     finally { setBusy(false); }
   }
@@ -153,6 +160,7 @@ export function PostComposer({ user, profile, autoFocus = false, placeholder = "
           <button type="button" className="tt-composer-tool" title="Tag a coin" aria-label="Tag a coin" onClick={() => { setText((t) => (t && !/\s$/.test(t) ? `${t} $` : `${t}$`)); setTimeout(() => areaRef.current?.focus(), 0); }}><span className="ttp-tool-dollar">$</span></button>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={(e) => { addFiles(e.target.files || []); e.target.value = ""; }} />
         </div>
+        {!premium && text.length > MAX_POST - 150 && <PremiumLock small interactive label="2,000 chars" />}
         {text.length > 0 && <span className={`tt-composer-count ${left < 100 ? "is-near" : ""}`}>{left < 100 ? left : `${text.length}/${MAX_POST}`}</span>}
         <button type="submit" disabled={!text.trim() || busy || uploading > 0}>{busy ? "Posting…" : "Post"}</button>
       </div>
@@ -183,7 +191,25 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
   const [busy, setBusy] = useState("");
   const isLiked = liked.has(post.id), isReposted = reposted.has(post.id), isSaved = saved.has(post.id);
   const mine = user?.uid && post.authorUid === user.uid;
-  const staff = isStaffProfile(user?.uid, useLiveProfile(user?.uid).verified); // out29
+  const meLive = useLiveProfile(user?.uid);
+  const staff = isStaffProfile(user?.uid, meLive.verified); // out29
+  const premium = isPremiumActive(meLive); // TC-46
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [insights, setInsights] = useState(false);
+  const cardRef = useRef(null);
+  // TC-46: count a view once the card has been on screen for a moment (feeds Premium Insights).
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || !user?.uid || post.authorUid === user.uid || typeof IntersectionObserver === "undefined") return undefined;
+    let t = null;
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) t = setTimeout(() => { recordView(post, user.uid); io.disconnect(); }, 900);
+      else clearTimeout(t);
+    }, { threshold: 0.5 });
+    io.observe(el);
+    return () => { clearTimeout(t); io.disconnect(); };
+  }, [post.id, user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = detail ? undefined : () => onOpenPost?.(post.id);
   const author = { displayName: post.authorName, username: post.authorUsername, avatarUrl: post.authorAvatarUrl };
   const run = (key, fn) => async () => {
@@ -199,7 +225,7 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
     try { await navigator.clipboard.writeText(url); say("Link copied"); } catch { say(url); }
   }
   return (
-    <article className={`ttp-card ${detail ? "is-detail" : ""} ${open ? "is-clickable" : ""} ${menu ? "is-menu-open" : ""}`} onClick={open}
+    <article ref={cardRef} className={`ttp-card ${detail ? "is-detail" : ""} ${open ? "is-clickable" : ""} ${menu ? "is-menu-open" : ""}`} onClick={open}
       role={open ? "link" : undefined} tabIndex={open ? 0 : undefined} onKeyDown={open ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); } : undefined}>
       {pinned && <div className="ttp-reposted ttp-pinned"><PinIcon /> Pinned</div>}
       {repostedBy && <div className="ttp-reposted"><RepostIcon /> {repostedBy}</div>}
@@ -218,7 +244,9 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
                   <div className="ttp-menu" role="menu" onClick={(e) => e.stopPropagation()}>
                     <button type="button" role="menuitem" onClick={() => { setMenu(false); share(); }}><ShareIcon /> Copy link</button>
                     <button type="button" role="menuitem" onClick={() => { setMenu(false); run("save", () => toggleBookmark(user, post, isSaved).then(() => say(isSaved ? "Removed from Saved" : "Saved")))(); }}><BookmarkIcon on={isSaved} /> {isSaved ? "Remove from Saved" : "Save post"}</button>
-                    {mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); run("pin", () => setProfilePin(user.uid, isPinned ? "" : post.id).then((id) => { onProfilePatch?.({ pinnedPostId: id }); say(id ? "Pinned to your profile" : "Unpinned from your profile"); }))(); }}><PinIcon /> {isPinned ? "Unpin from profile" : "Pin to profile"}</button>}
+                    {mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); if (!premium && !isPinned) { openPremium(); return; } run("pin", () => setProfilePin(user.uid, isPinned ? "" : post.id).then((id) => { onProfilePatch?.({ pinnedPostId: id }); say(id ? "Pinned to your profile" : "Unpinned from your profile"); }))(); }}><PinIcon /> {isPinned ? "Unpin from profile" : "Pin to profile"}{!premium && !isPinned && <PremiumLock small />}</button>}
+                    {mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); if (!premium) { openPremium(); return; } setDraft(post.text || ""); setEditing(true); }}><Icon name="pen" size={18} /> Edit post{!premium && <PremiumLock small />}</button>}
+                    {mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); setInsights(true); }}><InsightsIcon /> Post insights{!premium && <PremiumLock small />}</button>}
                     {mine && !confirm && <button type="button" role="menuitem" className="is-danger" onClick={() => setConfirm(true)}><Icon name="trash" size={18} /> Delete post</button>}
                     {mine && confirm && <button type="button" role="menuitem" className="is-danger is-confirm" onClick={() => { setMenu(false); run("delete", () => deletePost(post.id).then(() => say("Post deleted")))(); }}><Icon name="trash" size={18} /> Tap again to delete</button>}
                     {!mine && user && <button type="button" role="menuitem" onClick={() => { setMenu(false); openReport({ targetType: "post", targetId: post.id, targetUid: post.authorUid, preview: String(post.text || "").slice(0, 200), label: String(post.text || "").slice(0, 120) || "Post" }); }}><Icon name="flag" size={18} /> Report post</button>}
@@ -230,7 +258,16 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
             </div>
           </header>
           {detail && post.authorUsername && <div className="ttp-handle">@{post.authorUsername}</div>}
-          <div className="ttp-body tt-post-body"><RichText text={post.text} />{post.edited && <span className="ttp-edited"> (edited)</span>}</div>
+          {editing ? (
+            <div className="ttp-edit" onClick={(e) => e.stopPropagation()}>
+              <textarea value={draft} maxLength={2000} rows={4} autoFocus onChange={(e) => setDraft(e.target.value)} aria-label="Edit post" />
+              <div className="ttp-edit-row">
+                <span className="ttp-edit-count">{draft.length}/2000</span>
+                <button type="button" className="tt-button-ghost" onClick={() => setEditing(false)}>Cancel</button>
+                <button type="button" className="ttp-edit-save" disabled={!draft.trim() || busy === "edit"} onClick={run("edit", () => editPost(post, draft).then(() => { setEditing(false); say("Post updated"); }))}>{busy === "edit" ? "Saving…" : "Save"}</button>
+              </div>
+            </div>
+          ) : <div className="ttp-body tt-post-body"><RichText text={post.text} />{post.edited && <span className="ttp-edited"> (edited)</span>}</div>}
           <Media urls={post.media} />
           {detail && <div className="ttp-detail-time">{fullDate(post.createdAt)}</div>}
           <footer className="ttp-actions">
@@ -239,9 +276,11 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
             <Action tone="like" label={isLiked ? "Unlike" : "Like"} n={post.likeCount} active={isLiked} disabled={busy === "like"} icon={<Heart on={isLiked} />} onClick={run("like", () => toggleLike(user, post, isLiked))} />
             <Action tone="save" label={isSaved ? "Remove from Saved" : "Save"} active={isSaved} icon={<BookmarkIcon on={isSaved} />} onClick={run("save", () => toggleBookmark(user, post, isSaved).then(() => say(isSaved ? "Removed from Saved" : "Saved")))} />
             <Action tone="share" label="Share" icon={<ShareIcon />} onClick={share} />
+            {mine && <Action tone="insights" label="Post insights" n={post.viewCount} icon={<InsightsIcon />} onClick={() => setInsights(true)} />}
           </footer>
         </div>
       </div>
+      {insights && <PostInsights post={post} premium={premium} onClose={() => setInsights(false)} />}
     </article>
   );
 });
@@ -361,7 +400,9 @@ export function SavedPosts({ empty }) {
   const { posts, loading } = useResolved(ids);
   return <PostList posts={posts} loading={loading && ids.length > 0} empty={empty} />;
 }
-export function ProfilePosts({ uid, empty, onCount, pinnedId = "" }) {
+export function ProfilePosts({ uid, empty, onCount, pinnedId: rawPin = "" }) {
+  // TC-46: pinned posts are a Premium perk; a lapsed member's pin just stops showing.
+  const pinnedId = isPremiumActive(useLiveProfile(uid)) ? rawPin : "";
   const [s, setS] = useState({ posts: [], loading: true, error: null });
   useEffect(() => watchAuthor(uid, (posts, error) => setS({ posts: posts.sort(byNewest), loading: false, error })), [uid]);
   useEffect(() => { if (!s.loading) onCount?.(s.posts.length); }, [s.loading, s.posts.length]); // eslint-disable-line react-hooks/exhaustive-deps

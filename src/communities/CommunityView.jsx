@@ -1,5 +1,6 @@
 // One community (out12): Discord-style header menu, categories + channels with
 // per-channel permissions, roles, slowmode, 18+ gate, feed, members and settings.
+import { uploadTieredImage } from "../premium/uploads.js"; // TC-46: HD uploads for Premium
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icon.jsx";
 import { UserAvatar, useLiveProfile } from "../profiles/liveProfiles.jsx";
@@ -263,7 +264,7 @@ function PostComposer({ channelId, channel, perms, onPosted, onConfirmed, onFail
   async function addImage(file) {
     if (!file || images.length >= MAX_IMAGES) return;
     setUploading(true); setError("");
-    try { const url = await uploadPostImage(file); setImages(list => [...list, url].slice(0, MAX_IMAGES)); }
+    try { const url = await uploadTieredImage(file); setImages(list => [...list, url].slice(0, MAX_IMAGES)); }
     catch (uploadError) { setError(uploadError.message); }
     finally { setUploading(false); }
   }

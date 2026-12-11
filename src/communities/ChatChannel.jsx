@@ -1,5 +1,6 @@
 // out13: Discord-style chat for text + announcement channels. Same post docs as before
 // (communities/{id}/posts), shown oldest → newest with the composer pinned to the bottom.
+import { uploadTieredImage } from "../premium/uploads.js"; // TC-46: HD uploads for Premium
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icon.jsx";
 import { UserAvatar, useLiveProfile, profileName } from "../profiles/liveProfiles.jsx";
@@ -189,7 +190,7 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
   async function addImage(file) {
     if (!file || images.length >= MAX_IMAGES) return;
     setUploading(true); setError("");
-    try { const url = await uploadPostImage(file); setImages(list => [...list, url].slice(0, MAX_IMAGES)); }
+    try { const url = await uploadTieredImage(file); setImages(list => [...list, url].slice(0, MAX_IMAGES)); }
     catch (uploadError) { setError(uploadError.message); }
     finally { setUploading(false); }
   }

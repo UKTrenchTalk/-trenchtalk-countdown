@@ -7,13 +7,15 @@ import {
   restrictionOf, searchUsers, setBadge, setReportStatus, watchAudit, watchModeration, watchReports, watchRestricted,
 } from "./adminService.js";
 import "./admin.css";
+import { PremiumCodesTab, UserPremiumBlock } from "../premium/AdminPremium.jsx"; // TC-46
+import { isPremiumActive } from "../premium/premium.js"; // TC-46
 
 const denied = (e) => /permission|denied/i.test(String(e?.code || e?.message || ""));
 const ms = (v) => (v?.toMillis ? v.toMillis() : 0);
 const when = (v) => { const t = typeof v === "number" ? v : ms(v); return t ? new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "just now"; };
 const num = (n) => (n == null ? "—" : Number(n).toLocaleString());
 
-const TABS = [["stats", "Overview"], ["users", "Users"], ["reports", "Reports"], ["audit", "Audit log"]];
+const TABS = [["stats", "Overview"], ["users", "Users"], ["reports", "Reports"], ["premium", "Premium codes"], ["audit", "Audit log"]];
 
 export default function AdminPage({ user, focusUid = "", onFocusDone, onOpenProfile, onOpenPost, onOpenCommunity }) {
   const [tab, setTab] = useState("stats");
@@ -41,6 +43,7 @@ export default function AdminPage({ user, focusUid = "", onFocusDone, onOpenProf
       {tab === "stats" && <StatsTab />}
       {tab === "users" && <UsersTab actor={user} selected={selected} onSelect={setSelected} onOpenProfile={onOpenProfile} />}
       {tab === "reports" && <ReportsTab actor={user} onPickUser={pick} onOpenProfile={onOpenProfile} onOpenPost={onOpenPost} onOpenCommunity={onOpenCommunity} />}
+      {tab === "premium" && <PremiumCodesTab actor={user} />}
       {tab === "audit" && <AuditTab onPickUser={pick} />}
     </main>
   );
@@ -119,6 +122,7 @@ function UsersTab({ actor, selected, onSelect, onOpenProfile }) {
                   <button type="button" className={`tt-admin-userrow ${selected === p.uid ? "is-on" : ""}`} onClick={() => onSelect(p.uid)}>
                     <UserAvatar uid={p.uid} fallback={p} size={36} decoration={false} />
                     <span className="tt-admin-userrow-copy"><UserName uid={p.uid} fallback={p} handle /></span>
+                    {isPremiumActive(p) && <span className="tt-admin-pill ttpm-pill">Premium</span>}
                     {r && <span className={`tt-admin-pill ${r.kind === "banned" ? "is-ban" : "is-lock"}`}>{r.kind === "banned" ? "Banned" : "Locked"}</span>}
                   </button>
                 </li>
@@ -198,6 +202,8 @@ function UserPanel({ actor, uid, onClose, onOpenProfile }) {
         </div>
         {!actorIsOwner && <p className="tt-admin-muted small">Only @trenchtalk can give or remove the green TrenchTalk Verified badge.</p>}
       </div>
+
+      {isStaffProfile(actor.uid, me.verified) && <UserPremiumBlock actor={actor} uid={uid} run={run} busy={busy} />}
 
       <div className="tt-admin-block">
         <h3>Account status</h3>
@@ -309,6 +315,7 @@ function ReportsTab({ actor, onPickUser, onOpenProfile, onOpenPost, onOpenCommun
 
 /* ---------------- Audit log ---------------- */
 const ACTION_LABEL = {
+  premium_grant: "gave Premium to", premium_revoke: "removed Premium from", premium_codes_create: "created Premium codes", premium_code_revoke: "revoked Premium code",
   badge_grant: "gave a badge to", badge_revoke: "removed the badge from", lock: "locked", ban: "banned", unlock: "unlocked",
   report_resolve: "resolved a report on", report_dismiss: "dismissed a report on", report_reopen: "reopened a report on", delete_post: "deleted a post by",
 };

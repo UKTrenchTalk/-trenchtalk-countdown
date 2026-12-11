@@ -20,6 +20,7 @@ import tokenService from "./Services/tokenservice.js";
 
 import { enrichTokens } from "./Services/marketDataService.js";
 import { searchCoins } from "./coins/coinData.js"; // out32
+import { AlertWatcher, WatchStar, WatchlistStrip, useWatchlist } from "./premium/CoinTools.jsx"; // TC-46
 import { fmtMoney, fmtPrice, fmtChange, fmtAge } from "./coins/format.js"; // out32
 import "./coins/coins.css"; // out32
 
@@ -63,6 +64,7 @@ import { isStaffProfile, restrictionOf, watchModeration } from "./admin/adminSer
 const WalletPage = lazy(() => import("./wallet/WalletPage.jsx"));
 const CoinDetail = lazy(() => import("./coins/CoinDetail.jsx")); // out32: chart + stats sheet
 const AdminPage = lazy(() => import("./admin/AdminPage.jsx")); // out29
+const PremiumPage = lazy(() => import("./premium/PremiumPage.jsx")); // TC-46
 import { setFocusPost } from "./communities/focusPost.js";
 const CommunitiesPage = lazy(() => import("./communities/CommunitiesPage.jsx"));
 import JoinedCommunities from "./communities/JoinedCommunities.jsx";
@@ -93,6 +95,7 @@ const navigation = [
   { id: "communities", icon: "users", label: "Communities" },
   { id: "bookmarks", icon: "bookmark", label: "Saved" },
   { id: "wallet", icon: "wallet", label: "Wallet" }, // out28: Wallet moved here from the profile menus
+  { id: "premium", icon: "crown", label: "Premium" }, // TC-46
 ];
 
 // Phone bottom tab bar (X / Discord style). Create sits in the middle.
@@ -325,7 +328,7 @@ async function fetchTokenImage(token) {
 
 
 
-function TokenCard({ token, index, onImageError, onOpen }) {
+function TokenCard({ token, index, onImageError, onOpen, wl }) {
   const market = token.market || {};
   const image = token.imageUrl || market.imageUrl;
   const priceChange = formatChange(market.priceChange24h);
@@ -459,7 +462,7 @@ function TokenCard({ token, index, onImageError, onOpen }) {
 
 
 
-        <span className="tt-token-rank">#{index + 1}</span>
+        <span className="tt-token-rank-wrap">{wl && <WatchStar coin={token} wl={wl} />}<span className="tt-token-rank">#{index + 1}</span></span>
       </div>
       <div className="tt-token-price tt-token-valuation">
         {market.marketCapOrFdv ? <>{formatMoney(market.marketCapOrFdv)}<small>{market.valuationType === "FDV" ? "FDV" : "MC"}</small></> : <span className="tt-token-na">MC unavailable</span>}
@@ -527,7 +530,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     if (link.page === "communities" && link.community && params.get("p")) setFocusPost(link.community, params.get("p"));
     return link;
   }, []);
-  const [activePage, setActivePage] = useState(() => (["communities", "messages", "notifications", "wallet"].includes(initialLink.page) ? initialLink.page : initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? "post" : "home"));
+  const [activePage, setActivePage] = useState(() => (["communities", "messages", "notifications", "wallet", "premium"].includes(initialLink.page) ? initialLink.page : initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? "post" : "home"));
   const [activePost, setActivePost] = useState(() => (initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? { id: initialLink.post, reply: false } : null));
   const postReturnRef = useRef("home");
   const [activeCommunityId, setActiveCommunityId] = useState(() => (initialLink.page === "communities" && /^[a-z0-9-]{3,32}$/.test(initialLink.community) ? initialLink.community : null));
@@ -1679,6 +1682,14 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   }, [restriction?.kind, restriction?.until, moderationTick]);
   useEffect(() => { if (activePage === "admin" && !isStaff && myLiveProfile.uid && getCachedProfile(user?.uid)) setActivePage("home"); }, [activePage, isStaff]); // eslint-disable-line react-hooks/exhaustive-deps
   function openAdminFor(uid) { setAdminFocusUid(uid); navigate("admin"); }
+  // TC-46: TrenchTalk Premium. Any locked perk fires "tt:open-premium" to open the Premium page.
+  const watchlist = useWatchlist();
+  const [premiumFocus, setPremiumFocus] = useState("");
+  useEffect(() => {
+    const open = (e) => { setPremiumFocus(e?.detail?.focus || ""); setMobileSidebarOpen(false); navigate("premium"); };
+    window.addEventListener("tt:open-premium", open);
+    return () => window.removeEventListener("tt:open-premium", open);
+  }); // re-bound each render so navigate() sees the current page
   // Dev-only hook for the box screenshot tests (stripped from production builds).
   if (import.meta.env.DEV && typeof window !== "undefined") window.__ttNavigate = (page) => navigate(page);
   function navigate(page) {
@@ -1980,6 +1991,7 @@ useEffect(() => {
     profile: "Your profile",
     "profile-customisation": "Profile customisation",
     admin: "Admin",
+    premium: "TrenchTalk Premium",
     legal: "Legal & safety",
 
   };
@@ -2016,7 +2028,7 @@ useEffect(() => {
               type="button"
               title={item.label}
               aria-current={activePage === item.id ? "page" : undefined}
-              className={`tt-nav-item ${activePage === item.id ? "active" : ""}`}
+              className={`tt-nav-item ${item.id === "premium" ? "is-premium" : ""} ${activePage === item.id ? "active" : ""}`}
               data-tour={item.id === "bookmarks" ? "saved" : item.id}
               onClick={() => { navigate(item.id); setMobileSidebarOpen(false); }}
             >
@@ -2138,6 +2150,7 @@ useEffect(() => {
             ["profile-customisation", "sparkle", "Customise Profile"],
             ["profile-settings", "settings", "Settings"],
             ["wallet", "wallet", "Wallet"],
+            ["premium", "crown", "Premium"], // TC-46
             ...(isStaff ? [["admin", "shield", "Admin"]] : []), // out29: admins only
           ].map(([id, icon, label]) => (
             <button key={id} type="button" className={activePage === id ? "active" : ""} data-tour={id === "profile-settings" ? "settings" : id} tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); navigate(id); }}>
@@ -2324,9 +2337,10 @@ useEffect(() => {
                     <div><span className={`tt-live-indicator ${tokenConnected ? "" : "tt-live-offline"}`} />{tokenConnected ? "LIVE SOLANA DATA" : "CONNECTING TO SOLANA DATA"}</div>
                     <span>{search.trim() ? `${searchResults.length} coin results` : `${trendingTokens.length} trending coins`}</span>
                   </div>
+                  {user && !search.trim() && <WatchlistStrip onOpen={setOpenCoin} />}
                   {filteredTrendingTokens.length ? (
                     <div className="tt-token-grid" aria-busy={searchLoading || undefined}>
-                      {filteredTrendingTokens.map((token, index) => <TokenCard key={`${token.chainId || token.source}:${token.mint}`} token={token} index={index} onImageError={handleTokenImageError} onOpen={setOpenCoin} />)}
+                      {filteredTrendingTokens.map((token, index) => <TokenCard key={`${token.chainId || token.source}:${token.mint}`} token={token} index={index} onImageError={handleTokenImageError} onOpen={setOpenCoin} wl={user ? watchlist : null} />)}
                     </div>
                   ) : searchLoading || (!search.trim() && !trendingTokens.length) ? (
                     <div className="tt-token-grid" aria-busy="true" aria-label="Loading coins">
@@ -2563,6 +2577,12 @@ useEffect(() => {
             </Suspense>
           )}
 
+          {activePage === "premium" && (
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading Premium…</div>}>
+              <PremiumPage user={user} profile={profile} focus={premiumFocus} onFocusDone={() => setPremiumFocus("")} onNavigate={navigate} onOpenCoins={() => { setExploreTab("coins"); navigate("explore"); }} />
+            </Suspense>
+          )}
+
           {activePage === "wallet" && (
             <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading wallet…</div>}>
               <WalletPage />
@@ -2653,6 +2673,7 @@ useEffect(() => {
 
       {/* out16: notifications pop-up + live toasts (replaces the old tt-push-prompt) */}
       <ReportHost user={user} />
+      {user && <AlertWatcher />}
       {user && <NotificationCenter user={user} ready={!needsTerms && !showOnboarding} drawerOpen={mobileSidebarOpen} activePage={activePage} onNavigate={navigate} onOpenCommunity={openCommunity} onOpenPost={openPostDetail} />}
 
       {accountModalOpen && (
@@ -2691,4 +2712,4 @@ useEffect(() => {
 
 
 
-export default App;
+export default App;

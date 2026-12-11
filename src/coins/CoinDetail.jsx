@@ -5,6 +5,7 @@ import CoinChart from "./CoinChart.jsx";
 import { refreshCoin, chainLabel } from "./coinData.js";
 import { fmtMoney, fmtPrice, fmtChange, fmtAge } from "./format.js";
 import "./coins.css";
+import { CoinPremiumBar } from "../premium/CoinTools.jsx"; // TC-46
 
 function Change({ value }) {
   const text = fmtChange(value);
@@ -80,6 +81,8 @@ export default function CoinDetail({ coin: initial, onClose }) {
             <Change value={m.priceChange24h} /> <small>24h</small>
             {m.priceChange1h != null && <><Change value={m.priceChange1h} /> <small>1h</small></>}
           </div>
+
+          <CoinPremiumBar coin={coin} />
 
           <CoinChart key={`${coin.source}:${coin.mint}`} coin={coin} />
 
