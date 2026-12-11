@@ -1017,6 +1017,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                       <ChannelGlyph channel={ch} /><span>{ch.name}</span>
                       {(ch.deny?.viewChannels || []).includes("everyone") && <i className="tt30-room-lock" aria-label="Private">🔒</i>}
                       {n > 0 && !on && <em className="tt30-room-dot" aria-label={`${n} new`} />}
+                      {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
                     </button>;
                   })}
                   <button type="button" role="tab" aria-selected={view === "members"} className={`tt30-roomrow ${view === "members" ? "is-active" : ""}`} onClick={openMembers}><Icon name="users" size={15} /><span>Members</span></button>
