@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, useState } from "react";
-import { LiveVerifiedBadge, PremiumBadge, UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { LiveBotTag, LiveVerifiedBadge, PremiumBadge, UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
 import { gateCosmetics } from "../premium/premium.js"; // TC-46
 import FeaturedCoinCard from "../premium/FeaturedCoinCard.jsx"; // TC-46
 import { ProfileInsightsButton } from "../premium/Insights.jsx"; // TC-46
@@ -46,7 +46,7 @@ function ProfileCard({ uid, profile: rawProfile, displayName, username, relation
           </div>
         </DecoratedAvatar>
         <div className={`tt-public-profile-identity font-${profile?.fontFamily || "space"} name-${profile?.nameSize || "large"} name-fx-${nameStyleId(profile?.nameStyle)}`}>
-          <div className="tt-profile-namestack"><h2>{displayName}{uid && <LiveVerifiedBadge uid={uid} size={22} className="tt-profile-verified" />}<PremiumBadge profile={profile} size={22} className="tt-profile-verified" /></h2><span className="tt-profile-handle">@{username}</span></div>
+          <div className="tt-profile-namestack"><h2>{displayName}{uid && <LiveVerifiedBadge uid={uid} size={22} className="tt-profile-verified" />}<PremiumBadge profile={profile} size={22} className="tt-profile-verified" /><LiveBotTag uid={uid} profile={profile} className="is-large" /></h2><span className="tt-profile-handle">@{username}</span></div>
           <p>{profile?.bio || "No bio added yet."}</p>
           {profile?.featuredCoin?.address || profile?.featuredCoin?.coinId ? <FeaturedCoinCard coin={profile.featuredCoin} own={own} uid={uid} /> : null}
           {links.length > 0 && <div className="tt-profile-links">{links.map(([label, url]) => <a key={label} href={url} {...EXTERNAL_LINK}>{label} ↗</a>)}</div>}

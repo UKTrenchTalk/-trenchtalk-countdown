@@ -36,7 +36,8 @@ import { applyAppearance, resolvePreferences, APPEARANCE_EVENT } from "./theme.j
 import Icon from "./components/Icon.jsx";
 import Onboarding, { onboardingStorageKey } from "./components/Onboarding.jsx";
 import { holdSplash, releaseSplash } from "./components/Splash.jsx";
-import AccountSwitcher from "./accounts/AccountSwitcher.jsx"; // TC-49: 1-click account switching
+import AccountSwitcher from "./accounts/AccountSwitcher.jsx";
+import { CryptoFeedsButton } from "./feeds/CryptoFeeds.jsx"; // TC-50: ••• crypto feeds picker
 import { forgetCredential } from "./accounts/accountVault.js";
 import LegalPage from "./legal/LegalPage.jsx";
 import TermsGate from "./legal/TermsGate.jsx";
@@ -2222,6 +2223,7 @@ useEffect(() => {
                 <div className="tt-feed-tabs" role="tablist" aria-label="Feed">
                   <button type="button" role="tab" aria-selected={feedTab === "for-you"} className={feedTab === "for-you" ? "selected" : ""} onClick={() => setFeedTab("for-you")}>For you</button>
                   <button type="button" role="tab" aria-selected={feedTab === "following"} className={feedTab === "following" ? "selected" : ""} onClick={() => setFeedTab("following")}>Following</button>
+                  <CryptoFeedsButton uid={user?.uid} />
                 </div>
 
                 <button type="button" className="ttp-quick-compose" onClick={() => navigate("create")} aria-label="Write a post">

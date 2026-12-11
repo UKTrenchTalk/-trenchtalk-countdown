@@ -18,6 +18,8 @@ import {
   editPost, recordView, setProfilePin, toggleBookmark, toggleLike, toggleRepost, watchAuthor, watchByAuthors, watchFollowing, watchLatest, watchMine, watchPost, watchReplies, watchUserReposts,
 } from "./postService.js";
 import "./posts.css";
+import { filterCryptoFeeds, noteMirrorAuthors, useHiddenCryptoFeeds } from "../feeds/cryptoFeeds.js"; // TC-50
+import { OPEN_CRYPTO_FEEDS } from "../feeds/CryptoFeeds.jsx"; // TC-50
 
 const denied = (e) => /permission|denied/i.test(String(e?.code || e?.message || ""));
 function ago(value) {
@@ -340,8 +342,21 @@ export function HomeFeed({ user, tab, emptyForYou, emptyFollowing }) {
     setFollow((f) => ({ ...f, loading: true }));
     return watchByAuthors([...(following || []), user?.uid], (posts, error) => setFollow({ posts, loading: false, error }));
   }, [tab, key, user?.uid, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hidden = useHiddenCryptoFeeds(user?.uid);
+  useEffect(() => { noteMirrorAuthors(latest.posts); }, [latest.posts]);
+  useEffect(() => { noteMirrorAuthors(follow.posts); }, [follow.posts]);
   const s = tab === "following" ? follow : latest;
-  return <PostList posts={s.posts} loading={s.loading} error={s.error} empty={tab === "following" ? emptyFollowing : emptyForYou} onRetry={() => setReload((n) => n + 1)} />;
+  const posts = useMemo(() => filterCryptoFeeds(s.posts, hidden), [s.posts, hidden]);
+  // TC-50: everything loaded is a mirrored crypto post the member hid.
+  const filteredOut = !s.loading && !posts.length && s.posts.length > 0;
+  const empty = filteredOut ? (
+    <div className="ttp-state tt-cf-feed-empty">
+      <strong>Your crypto feeds are hidden.</strong>
+      <span>Turn some crypto accounts back on to see their posts here.</span>
+      <button type="button" className="tt-button-primary" onClick={() => window.dispatchEvent(new Event(OPEN_CRYPTO_FEEDS))}>Choose crypto feeds</button>
+    </div>
+  ) : (tab === "following" ? emptyFollowing : emptyForYou);
+  return <PostList posts={posts} loading={s.loading} error={s.error} empty={empty} onRetry={() => setReload((n) => n + 1)} />;
 }
 
 /* ---------- one post + replies ---------- */

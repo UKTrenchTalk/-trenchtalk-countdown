@@ -111,6 +111,18 @@ export function LiveVerifiedBadge({ uid, size, className }) {
   const p = useLiveProfile(uid);
   return <VerifiedBadge kind={p.verified} size={size} className={className} />;
 }
+/** TC-50: mirrored crypto feed accounts (X mirror) get a small "BOT" tag. */
+function isBotAccount(uid, profile) {
+  return profile?.mirrorAccount === true || String(uid || "").startsWith("xmirror_");
+}
+export function BotTag({ className = "" }) {
+  return <span className={`tt-bot-tag ${className}`} title="Automated feed account" aria-label="Automated feed account">BOT</span>;
+}
+export function LiveBotTag({ uid, profile, className }) {
+  const live = useLiveProfile(uid, profile);
+  return isBotAccount(uid, profile) || isBotAccount(uid, live) ? <BotTag className={className} /> : null;
+}
+
 /** TC-46/47: spark badge for active Premium members. Pass `profile` (or `uid` to read it live). */
 export function PremiumBadge({ profile, size = 15, className = "" }) {
   if (!isPremiumActive(profile)) return null;
@@ -228,6 +240,7 @@ export const UserName = memo(function UserName({ uid, fallback, handle = false, 
       <span className="tt-un" title={nameOverride ? profileName(p) : undefined}>{nameOverride || profileName(p)}</span>
       {p.verified && <VerifiedBadge kind={p.verified} size={15} />}
       {isPremiumActive(p) && <VerifiedBadge kind="premium" size={15} />}
+      {(isBotAccount(uid, p) || isBotAccount(uid, fallback)) && <BotTag />}
       {/* out30: user-set profile labels (badgeText) removed; only admin-granted verified checks show. */}
       {handle && p.username && <span className="tt-uhandle">@{p.username}</span>}
     </Clickable>

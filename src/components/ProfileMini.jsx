@@ -3,7 +3,7 @@
 // same fields as the full profile (cardColor, profileTheme, bannerUrl,
 // decoration, nameStyle, badgeText), so everyone's customisation shows up.
 import { DecoratedAvatar, decorationId, nameStyleId } from "./profileCosmetics.jsx";
-import { LivePremiumBadge, LiveVerifiedBadge, VerifiedBadge, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { LiveBotTag, LivePremiumBadge, LiveVerifiedBadge, VerifiedBadge, useLiveProfile } from "../profiles/liveProfiles.jsx";
 import { gateCosmetics } from "../premium/premium.js"; // TC-47
 
 // TC-47: Premium-only looks only show while the member's Premium is active (status read live).
@@ -67,7 +67,7 @@ export function PersonCard({ person: rawPerson, onOpen }) {
       <div className="tt-mini-body">
         <MiniAvatar profile={person} name={name} />
         <div className="tt-mini-identity">
-          <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2><VerifiedBadge kind={person.verified} size={16} /></span>
+          <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2><VerifiedBadge kind={person.verified} size={16} /><LiveBotTag uid={person.uid || person.id} profile={person} /></span>
           <span className="tt-mini-handle">{handle ? `@${handle}` : "TrenchTalk member"}</span>
         </div>
         {person.bio && <p className="tt-mini-bio">{person.bio}</p>}
