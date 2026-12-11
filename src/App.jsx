@@ -19,7 +19,7 @@ import trendingService from "./Services/trendingservice.js";
 import tokenService from "./Services/tokenservice.js";
 
 import { enrichTokens } from "./Services/marketDataService.js";
-import { searchCoins, coinKey } from "./coins/coinData.js"; // out32
+import { searchCoins, coinKey, lookupTokens } from "./coins/coinData.js"; // out32
 import { startMentionFeed, getUnreadMentions, markMentionRead } from "./mentions/mentionService.js"; // TC-54 @mentions
 import { MentionDot } from "./mentions/MentionPicker.jsx";
 import { AlertWatcher, WatchStar, WatchlistStrip, useWatchlist } from "./premium/CoinTools.jsx"; // TC-46
@@ -83,6 +83,7 @@ import { DecoratedAvatar, decorationId } from "./components/profileCosmetics.jsx
 import { isNativeApp } from "./native/nativeBridge.js"; // out14
 import GetAppCard from "./native/GetAppCard.jsx"; // out14
 import CreateMenu from "./create/CreateMenu.jsx";
+import { useTrenchTalkLaunches, findLaunch, launchToCoin } from "./create/trenchtalkLaunches.js"; // TC-59
 const CreateMemecoinModal = lazy(() => import("./create/CreateMemecoinModal.jsx"));
 
 
@@ -471,7 +472,7 @@ function TokenCard({ token, index, onImageError, onOpen, wl }) {
 
 
 
-        <span className="tt-token-rank-wrap">{wl && <WatchStar coin={token} wl={wl} />}<span className="tt-token-rank">#{index + 1}</span></span>
+        <span className="tt-token-rank-wrap">{token.ttLaunch && <span className="tt-tt-launch-badge" title="Launched on TrenchTalk">TrenchTalk</span>}{wl && <WatchStar coin={token} wl={wl} />}<span className="tt-token-rank">#{index + 1}</span></span>
       </div>
       <div className="tt-token-price tt-token-valuation">
         {market.marketCapOrFdv ? <>{formatMoney(market.marketCapOrFdv)}<small>{market.valuationType === "FDV" ? "FDV" : "MC"}</small></> : <span className="tt-token-na">MC unavailable</span>}
@@ -603,6 +604,10 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
   const [trendingTokens, setTrendingTokens] = useState([]);
+  // TC-59: coins launched through TrenchTalk's Create a memecoin.
+  const ttLaunches = useTrenchTalkLaunches();
+  const [coinsView, setCoinsView] = useState("trending"); // "trending" | "trenchtalk"
+  const [ttLive, setTtLive] = useState({}); // mint -> live DexScreener coin
 
   const [newTokens, setNewTokens] = useState([]);
 
@@ -1693,7 +1698,15 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     const open = (e) => { setPremiumFocus(e?.detail?.focus || ""); setMobileSidebarOpen(false); navigate("premium"); };
     window.addEventListener("tt:open-premium", open);
     // TC-47: call cards (feed, profiles) open the coin sheet from anywhere.
-    const coin = (e) => { if (e?.detail?.mint) setOpenCoin(e.detail); };
+    const coin = (e) => {
+      if (!e?.detail?.mint) return;
+      // TC-59: a just-launched coin may not be on DexScreener yet; fill in the stored TrenchTalk launch metadata.
+      getDoc(doc(db, "trenchtalkLaunches", e.detail.mint)).then((snap) => {
+        if (!snap.exists()) { setOpenCoin(e.detail); return; }
+        const row = { ...snap.data(), mint: snap.data().mint || snap.id };
+        setOpenCoin({ ...launchToCoin(row), ...Object.fromEntries(Object.entries(e.detail).filter(([, v]) => v != null && v !== "")), chainId: e.detail.chainId || "solana" });
+      }).catch(() => setOpenCoin(e.detail));
+    };
     window.addEventListener("tt:open-coin", coin);
     // TC-54: "mentioned you" toast / notification -> straight to that coin chat, community room or DM.
     const mention = async (e) => {
@@ -1937,11 +1950,24 @@ useEffect(() => {
 
 
 
+  useEffect(() => {
+    if (coinsView !== "trenchtalk" || !ttLaunches.list.length) return undefined;
+    let live = true;
+    const load = () => lookupTokens("solana", ttLaunches.list.map(r => r.mint), { ttl: 30_000 })
+      .then(coins => { if (live) setTtLive(Object.fromEntries(coins.map(c => [String(c.mint).toLowerCase(), c]))); })
+      .catch(() => {});
+    load();
+    const timer = setInterval(load, 45_000);
+    return () => { live = false; clearInterval(timer); };
+  }, [coinsView, ttLaunches.list]);
+  const ttLaunchCoins = useMemo(() => ttLaunches.list.map(row => launchToCoin(row, ttLive[String(row.mint).toLowerCase()])), [ttLaunches.list, ttLive]);
+
   const filteredTrendingTokens = useMemo(() => {
 
     // out32: search results keep their relevance order (exact ticker, real volume, market cap).
-    if (search.trim() && activePage === "explore" && exploreTab === "coins") return searchResults;
-    const source = trendingTokens;
+    if (search.trim() && activePage === "explore" && exploreTab === "coins") return searchResults.map(t => (findLaunch(ttLaunches, t) ? { ...t, ttLaunch: findLaunch(ttLaunches, t) } : t));
+    if (coinsView === "trenchtalk" && activePage === "explore" && exploreTab === "coins") return ttLaunchCoins;
+    const source = trendingTokens.map(t => (findLaunch(ttLaunches, t) ? { ...t, ttLaunch: findLaunch(ttLaunches, t) } : t));
 
 
 
@@ -1969,7 +1995,7 @@ useEffect(() => {
 
     });
 
-  }, [search, searchResults, trendingTokens, activePage, exploreTab]);
+  }, [search, searchResults, trendingTokens, activePage, exploreTab, coinsView, ttLaunches, ttLaunchCoins]);
 
 
 
@@ -2340,7 +2366,7 @@ useEffect(() => {
                 <>
                   <div className="tt-market-header">
                     <div><span className={`tt-live-indicator ${tokenConnected ? "" : "tt-live-offline"}`} />{tokenConnected ? "LIVE SOLANA DATA" : "CONNECTING TO SOLANA DATA"}</div>
-                    <span>{search.trim() ? `${searchResults.length} coin results` : `${trendingTokens.length} trending coins`}</span>
+                    <span>{search.trim() ? `${searchResults.length} coin results` : coinsView === "trenchtalk" ? `${ttLaunchCoins.length} launched on TrenchTalk` : `${trendingTokens.length} trending coins`}</span>
                   </div>
                   {user && !search.trim() && (
                     <div className="ttpm-split-toggle">
@@ -2357,16 +2383,22 @@ useEffect(() => {
                     </Suspense>
                   )}
                   {user && !search.trim() && <WatchlistStrip onOpen={setOpenCoin} />}
+                  {!search.trim() && (
+                    <div className="tt-coins-filter" role="tablist" aria-label="Coin list">
+                      <button type="button" role="tab" aria-selected={coinsView === "trending"} className={coinsView === "trending" ? "is-on" : ""} onClick={() => setCoinsView("trending")}>Trending</button>
+                      <button type="button" role="tab" aria-selected={coinsView === "trenchtalk"} className={coinsView === "trenchtalk" ? "is-on" : ""} onClick={() => setCoinsView("trenchtalk")}>TrenchTalk{ttLaunches.list.length ? <small>{ttLaunches.list.length}</small> : null}</button>
+                    </div>
+                  )}
                   {filteredTrendingTokens.length ? (
                     <div className="tt-token-grid" aria-busy={searchLoading || undefined}>
                       {filteredTrendingTokens.map((token, index) => <TokenCard key={`${token.chainId || token.source}:${token.mint}`} token={token} index={index} onImageError={handleTokenImageError} onOpen={setOpenCoin} wl={user ? watchlist : null} />)}
                     </div>
-                  ) : searchLoading || (!search.trim() && !trendingTokens.length) ? (
+                  ) : searchLoading || (!search.trim() && coinsView !== "trenchtalk" && !trendingTokens.length) ? (
                     <div className="tt-token-grid" aria-busy="true" aria-label="Loading coins">
                       {Array.from({ length: 6 }, (_, i) => <TokenSkeleton key={i} />)}
                     </div>
                   ) : (
-                    <EmptyState icon="⌕" title={search.trim() ? "No matching coins found." : "No trending coins available yet."} description={search.trim() ? (search.trim().length < 2 ? "Type at least 2 characters." : "Try another name, ticker or paste a contract address.") : "Trending Solana tokens will appear here when market data is available."} />
+                    <EmptyState icon="⌕" title={search.trim() ? "No matching coins found." : coinsView === "trenchtalk" ? "No TrenchTalk launches yet." : "No trending coins available yet."} description={search.trim() ? (search.trim().length < 2 ? "Type at least 2 characters." : "Try another name, ticker or paste a contract address.") : coinsView === "trenchtalk" ? "Coins launched with Create a memecoin on TrenchTalk show up here straight away." : "Trending Solana tokens will appear here when market data is available."} />
                   )}
                   <div className="tt-coins-footer"><NotAdvice variant="rail" onOpenRisk={() => openLegal("risk")} /></div>
                   {openCoin && (

@@ -11,6 +11,7 @@ import { openExternal, copyText } from "../native/openExternal.js";
 import { RPC_URL, shortAddress, solscanTx, LAMPORTS_PER_SOL } from "../wallet/solanaService.js";
 import WalletMark, { hasWalletMark } from "../wallet/WalletMarks.jsx";
 import { launchOnPump, launchReady, friendlyLaunchError, CREATE_COST_SOL } from "./pumpLaunch.js";
+import { logTrenchTalkLaunch } from "./trenchtalkLaunches.js";
 import "./Create.css";
 
 const LAUNCH_WALLET_KEY = "tt-launch-wallet";
@@ -147,7 +148,10 @@ function MemecoinModal({ onClose }) {
         devBuySol, slippage: num(slippage, 10, 1, 50), priorityFee: num(priority, 0.0005, 0, 0.1),
         onStage: setStage
       });
-      setDone({ ...result, name: clean(name), symbol: tickerOf(ticker), image: image.url });
+      const details = { name: clean(name), symbol: tickerOf(ticker), description: about.trim(), twitter: clean(x), telegram: clean(telegram), website: clean(website) };
+      setDone({ ...result, name: details.name, symbol: details.symbol, image: image.url });
+      // TC-59: remember it as "Launched on TrenchTalk" (non-blocking; never affects the success screen).
+      logTrenchTalkLaunch({ mint: result.mint, ...details, imageUrl: result.imageUrl, creatorWallet: result.creatorWallet, txSignature: result.signature }).catch(() => {});
     } catch (err) {
       setError(friendlyLaunchError(err));
     } finally { setStage(""); }

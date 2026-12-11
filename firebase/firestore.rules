@@ -1379,6 +1379,17 @@ service cloud.firestore {
     // ---------------- Token metadata cache ----------------
     // Unchanged from the live (pre-out10) rules: public read, signed-in writes keyed by mint.
     // (out10 tightens this to server-only writes.)
+    // ---------------- TC-59: coins launched on TrenchTalk ----------------
+    // One doc per mint, written by the launcher right after the Pump.fun launch confirms.
+    // Public read (Coins page "TrenchTalk" filter + badges). Creator can only create their own record, never edit/delete.
+    match /trenchtalkLaunches/{mint} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.mint == mint;
+      allow update, delete: if false;
+    }
+
     match /solanaTokens/{mint} {
       allow read: if true;
       allow write: if signedIn() && request.resource.data.mint == mint;

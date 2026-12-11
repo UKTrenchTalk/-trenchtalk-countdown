@@ -19,6 +19,7 @@ import { countViewers, startPresence } from "./coinChat.js";
 import { fmtMoney, fmtPrice, fmtChange, fmtAge } from "./format.js";
 import "./coins.css";
 import { CoinPremiumBar } from "../premium/CoinTools.jsx"; // TC-46
+import { useTrenchTalkLaunches, findLaunch } from "../create/trenchtalkLaunches.js"; // TC-59
 
 function useUid() {
   const [uid, setUid] = useState(() => auth?.currentUser?.uid || "");
@@ -51,6 +52,7 @@ export default function CoinDetail({ coin: initial, onClose }) {
   const [flash, setFlash] = useState("");
   const uid = useUid();
   const key = coinKey(initial);
+  const ttLaunch = findLaunch(useTrenchTalkLaunches(), initial); // TC-59: "Launched on TrenchTalk"
   // TC-54: opening this coin's chat (always visible on desktop, the Chat tab on phones) clears its @mention dots.
   const mentions = useUnreadMentions();
   const coinMentioned = (n) => n.surface === "coin" && n.coinKey === key;
@@ -113,7 +115,7 @@ export default function CoinDetail({ coin: initial, onClose }) {
   const m = coin.market || {};
   const listed = coin.source === "coingecko";
   const address = listed ? "" : coin.mint;
-  const image = coin.imageUrl || m.imageUrl;
+  const image = coin.imageUrl || m.imageUrl || ttLaunch?.imageUrl || null;
   const mcFactor = m.marketCapOrFdv && m.priceUsd ? m.marketCapOrFdv / m.priceUsd : null;
   const valuationLabel = m.valuationType === "FDV" ? "FDV" : "MC";
   const shownPrice = hover ? hover.price : m.priceUsd;
@@ -140,7 +142,10 @@ export default function CoinDetail({ coin: initial, onClose }) {
   const links = [
     !listed && coin.pool && m.network && { label: "GeckoTerminal", href: `https://www.geckoterminal.com/${m.network}/pools/${coin.pool}` },
     ...(coin.links?.websites || []).slice(0, 1).map(w => ({ label: "Website", href: w.url })),
-    ...(coin.links?.socials || []).filter(s => /^(twitter|x|telegram)$/i.test(s.type)).slice(0, 2).map(s => ({ label: /telegram/i.test(s.type) ? "Telegram" : "X", href: s.url }))
+    ...(coin.links?.socials || []).filter(s => /^(twitter|x|telegram)$/i.test(s.type)).slice(0, 2).map(s => ({ label: /telegram/i.test(s.type) ? "Telegram" : "X", href: s.url })),
+    // TC-59: TrenchTalk launches always link to Pump.fun + Solscan, even before DexScreener indexes them.
+    ttLaunch && address && { label: "Pump.fun", href: `https://pump.fun/coin/${address}` },
+    ttLaunch && address && { label: "Solscan", href: `https://solscan.io/token/${address}` }
   ].filter(link => link && /^https:\/\//.test(link.href));
 
   const intraday = !listed;
@@ -154,7 +159,7 @@ export default function CoinDetail({ coin: initial, onClose }) {
           <div className="tt-coin-id">
             {image ? <img src={image} alt="" className="tt-coin-logo" /> : <span className="tt-coin-logo is-fallback">{(coin.symbol || "?").slice(0, 3)}</span>}
             <div>
-              <h2>{coin.name}</h2>
+              <h2>{coin.name}{ttLaunch && <span className="tt-tt-launch-badge is-detail" title="Launched on TrenchTalk">Launched on TrenchTalk</span>}</h2>
               <span>${coin.symbol}{coin.chainId ? ` · ${chainLabel(coin.chainId)}` : ""}{coin.protocol && !listed ? ` · ${coin.protocol}` : ""}</span>
             </div>
           </div>
@@ -227,6 +232,9 @@ export default function CoinDetail({ coin: initial, onClose }) {
             </div>
 
             <div className="tt-coin-info" data-part="info">
+              {ttLaunch && (ttLaunch.description || ttLaunch.creatorHandle || ttLaunch.creatorName) && (
+                <p className="tt-tt-launch-note">{ttLaunch.description}{ttLaunch.description && (ttLaunch.creatorHandle || ttLaunch.creatorName) ? " · " : ""}{(ttLaunch.creatorHandle || ttLaunch.creatorName) ? `Launched on TrenchTalk by ${ttLaunch.creatorHandle ? `@${ttLaunch.creatorHandle}` : ttLaunch.creatorName}` : ""}</p>
+              )}
               {links.length > 0 && <div className="tt-coin-links">{links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer">{link.label} ↗</a>)}</div>}
               <p className="tt-coin-source">Data: {listed ? "CoinGecko" : "DEX Screener · charts & holders by GeckoTerminal · safety by RugCheck / GoPlus"}. Third-party data, can be delayed or wrong. Not financial advice.</p>
             </div>

@@ -1,7 +1,7 @@
 // TrenchTalk "Create a memecoin": metadata upload proxy (Cloudflare Pages Function, free).
 //
 //   POST /api/pump-ipfs   multipart/form-data: file, name, symbol, description, twitter?, telegram?, website?
-//   -> { metadataUri, metadata }
+//   -> { metadataUri, imageUrl, metadata }
 //   GET  /api/pump-ipfs   -> { ready }   (is the IPFS key configured?)
 //
 // Pump.fun retired its keyless https://pump.fun/api/ipfs upload in Oct 2026, so coins now need their own
@@ -68,7 +68,7 @@ export async function onRequestPost({ request, env }) {
     };
     for (const key of ["twitter", "telegram", "website"]) if (!metadata[key]) delete metadata[key];
     const metadataUri = await pin(new Blob([JSON.stringify(metadata)], { type: "application/json" }), `${symbol.toLowerCase()}-metadata.json`);
-    return json({ metadataUri, metadata });
+    return json({ metadataUri, imageUrl: image, metadata });
   } catch (err) {
     return json({ error: `Couldn't pin the token image and details to IPFS (${String(err?.message || err).slice(0, 40)}). Nothing was launched. Try again.` }, 502);
   }

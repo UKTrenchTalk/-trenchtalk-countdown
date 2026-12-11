@@ -52,7 +52,7 @@ export async function uploadMetadata({ file, name, symbol, description, twitter,
   catch { throw new LaunchError("Couldn't upload the token image and details. Check your connection and try again.", "upload"); }
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.metadataUri) throw new LaunchError(data?.error || `Metadata upload failed (HTTP ${res.status}). Nothing was launched.`, "upload");
-  return data.metadataUri;
+  return { metadataUri: data.metadataUri, imageUrl: data.imageUrl || data.metadata?.image || "" };
 }
 
 export async function buildCreateTransaction({ owner, mint, name, symbol, metadataUri, devBuySol, slippage, priorityFee }) {
@@ -99,7 +99,7 @@ export async function launchOnPump({ connection, wallet, details, devBuySol, sli
   const mint = mintKeypair.publicKey.toBase58();
 
   onStage?.("upload");
-  const metadataUri = await uploadMetadata(details);
+  const { metadataUri, imageUrl } = await uploadMetadata(details);
 
   onStage?.("build");
   const tx = await buildCreateTransaction({ owner: owner.toBase58(), mint, name: details.name, symbol: details.symbol, metadataUri, devBuySol, slippage, priorityFee });
@@ -128,5 +128,5 @@ export async function launchOnPump({ connection, wallet, details, devBuySol, sli
     if (Date.now() > deadline) throw new LaunchError(`Sent, but not confirmed after 90s. Check it on Solscan before retrying: ${signature}`, "confirm");
     await new Promise(r => setTimeout(r, 1500));
   }
-  return { mint, signature, metadataUri };
+  return { mint, signature, metadataUri, imageUrl, creatorWallet: owner.toBase58() };
 }
