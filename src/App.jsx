@@ -82,6 +82,8 @@ import { UserAvatar, UserName } from "./profiles/liveProfiles.jsx";
 import { DecoratedAvatar, decorationId } from "./components/profileCosmetics.jsx";
 import { isNativeApp } from "./native/nativeBridge.js"; // out14
 import GetAppCard from "./native/GetAppCard.jsx"; // out14
+import CreateMenu from "./create/CreateMenu.jsx";
+import CreateMemecoinModal from "./create/CreateMemecoinModal.jsx";
 
 
 
@@ -519,6 +521,9 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true);
 
 const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [fabMenuOpen, setFabMenuOpen] = useState(false);
+  const [memecoinOpen, setMemecoinOpen] = useState(false);
+  const [openCreateCommunity, setOpenCreateCommunity] = useState(false);
   const createMenuRef = useRef(null);
 
   const [showLogin, setShowLogin] = useState(false);
@@ -652,6 +657,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   useEffect(() => {
     if (!createMenuOpen) return undefined;
     const handlePointerDown = (event) => {
+      if (event.target.closest?.(".tt-cm-sheet-layer")) return;
       if (createMenuRef.current && !createMenuRef.current.contains(event.target)) setCreateMenuOpen(false);
     };
     const handleKeyDown = (event) => { if (event.key === "Escape") setCreateMenuOpen(false); };
@@ -1740,6 +1746,15 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
 
+  function handleCreatePick(kind) {
+    setCreateMenuOpen(false);
+    setFabMenuOpen(false);
+    setMobileSidebarOpen(false);
+    if (kind === "post") openPost();
+    else if (kind === "community") { setActiveCommunityId(null); setActivePage("communities"); setOpenCreateCommunity(true); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); }
+    else if (kind === "memecoin") setMemecoinOpen(true);
+  }
+
   function openPost() {
     // Phones get the full-screen composer; desktop focuses the one at the top of Home.
     if (typeof window !== "undefined" && window.matchMedia("(max-width: 750px)").matches) { navigate("create"); return; }
@@ -2098,39 +2113,7 @@ useEffect(() => {
             <span className="tt-post-button-label">Create</span>
           </button>
 
-          {createMenuOpen && (
-            <div className="tt-create-menu" role="menu">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setCreateMenuOpen(false);
-                  setMobileSidebarOpen(false);
-                  openPost();
-                }}
-              >
-                <span className="tt-create-menu-icon"><Icon name="pen" size={18} /></span>
-                <span>
-                  <strong>Post</strong>
-                  <small>Share something with the community</small>
-                </span>
-              </button>
-              <button type="button" role="menuitem" disabled>
-                <span className="tt-create-menu-icon"><Icon name="users" size={18} /></span>
-                <span>
-                  <strong>Community</strong>
-                  <small>Coming soon</small>
-                </span>
-              </button>
-              <button type="button" role="menuitem" disabled>
-                <span className="tt-create-menu-icon"><Icon name="trending" size={18} /></span>
-                <span>
-                  <strong>Coin room</strong>
-                  <small>Coming soon</small>
-                </span>
-              </button>
-            </div>
-          )}
+          <CreateMenu open={createMenuOpen} onClose={() => setCreateMenuOpen(false)} onPick={handleCreatePick} />
         </div>
       </aside>
 
@@ -2453,7 +2436,7 @@ useEffect(() => {
 
           {activePage === "communities" && user && (
             <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading communities…</div>}>
-              <CommunitiesPage user={user} profile={profile} communityId={activeCommunityId} onSelect={(id) => { setActiveCommunityId(id); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); }} onOpenProfile={openPublicProfile}  notifications={communityNotifications} onMessages={() => navigate("messages")} />
+              <CommunitiesPage user={user} profile={profile} communityId={activeCommunityId} onSelect={(id) => { setActiveCommunityId(id); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); }} onOpenProfile={openPublicProfile}  notifications={communityNotifications} onMessages={() => navigate("messages")} createRequested={openCreateCommunity} onCreateHandled={() => setOpenCreateCommunity(false)} />
             </Suspense>
           )}
 
@@ -2673,10 +2656,12 @@ useEffect(() => {
 
       {/* Phone floating compose button (X-style) */}
       {["home", "explore", "communities", "notifications", "profile", "bookmarks"].includes(activePage) && !(activePage === "communities" && activeCommunityId) && (
-        <button type="button" className="tt-fab" data-tour="create" aria-label="Create a post" onClick={() => { setMobileSidebarOpen(false); navigate("create"); }}>
+        <button type="button" className="tt-fab" data-tour="create" aria-label="Create" aria-haspopup="menu" onClick={() => { setMobileSidebarOpen(false); setFabMenuOpen(true); }}>
           <Icon name="plus" size={26} stroke={2.4} />
         </button>
       )}
+      <CreateMenu open={fabMenuOpen} onClose={() => setFabMenuOpen(false)} onPick={handleCreatePick} />
+      {memecoinOpen && <CreateMemecoinModal onClose={() => setMemecoinOpen(false)} />}
 
       {/* Phone bottom tab bar */}
       <nav className="tt-tabbar" aria-label="Primary">

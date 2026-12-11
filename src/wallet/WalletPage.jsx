@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConnectionProvider, WalletProvider, useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { WalletReadyState } from "@solana/wallet-adapter-base";
 import Icon from "../components/Icon.jsx";
+import WalletMark, { hasWalletMark } from "./WalletMarks.jsx";
+import { openExternal, copyText } from "../native/openExternal.js";
 import {
   RPC_URL, USING_PUBLIC_RPC, LAMPORTS_PER_SOL, parseAddress, shortAddress, toBaseUnits, fromBaseUnits,
   loadPortfolio, loadActivity, buildTransfer, estimateSolFee, clearPriceCache,
@@ -130,6 +132,7 @@ function TokenLogo({ asset, size = 40 }) {
 }
 
 function WalletBadge({ wallet, known, size = 40 }) {
+  if (known && hasWalletMark(known.name)) return <WalletMark name={known.name} size={size} />;
   const icon = wallet?.adapter?.icon;
   if (icon) return <img className="tt-wallet-brand" src={icon} alt="" style={{ width: size, height: size }} />;
   return <span className="tt-wallet-brand is-fallback" style={{ width: size, height: size, background: known?.colour }}>{(known?.name || wallet?.adapter?.name || "?")[0]}</span>;
@@ -196,6 +199,37 @@ function PickRow({ known, wallet, label, sub, onClick, href, self }) {
   return <button type="button" className="tt-wallet-pick" onClick={onClick}>{content}</button>;
 }
 
+function OpenInBrowserCard({ url }) {
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const say = (text) => { setStatus(text); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setStatus(""), 3500); };
+  const open = async () => {
+    setBusy(true);
+    const result = await openExternal(url);
+    setBusy(false);
+    say(result === "opened" ? "Opening your browser…" : result === "copied" ? "Couldn't open it here, so the link is copied. Paste it in your browser." : `Couldn't open or copy it. Go to ${url}`);
+  };
+  const copy = async () => say((await copyText(url)) ? "Link copied" : "Couldn't copy the link");
+  return (
+    <div className="tt-wallet-callout">
+      <span className="tt-wallet-callout-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3Z" /></svg></span>
+      <div className="tt-wallet-callout-body">
+        <strong>Using a browser extension?</strong>
+        <p>Wallet extensions only run in a web browser. Open this page there to connect Phantom, Solflare, Backpack or MetaMask.</p>
+        <div className="tt-wallet-callout-actions">
+          <button type="button" className="tt-wallet-pill" onClick={open} disabled={busy}>Open in browser ↗</button>
+          <button type="button" className="tt-wallet-pill-ghost" onClick={copy} aria-label="Copy link" title="Copy link">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" /></svg>
+          </button>
+        </div>
+        <p className="tt-wallet-callout-status" role="status" aria-live="polite">{status}</p>
+      </div>
+    </div>
+  );
+}
+
 function ConnectSheet({ onClose }) {
   const { wallets, select, wallet: current, connect } = useWallet();
   const phone = isPhone();
@@ -248,13 +282,7 @@ function ConnectSheet({ onClose }) {
         </>
       )}
 
-      {inWindowsApp && (
-        <div className="tt-wallet-callout">
-          <strong>Using a browser extension?</strong>
-          <p>Wallet extensions only run in a web browser. Open the wallet page in your browser to connect Phantom, Solflare, Backpack, MetaMask and more, or watch your address below.</p>
-          <a className="tt-wallet-secondary" href={pageUrl} target="_blank" rel="noreferrer">Open in browser ↗</a>
-        </div>
-      )}
+      {inWindowsApp && <OpenInBrowserCard url={pageUrl} />}
       {inAndroidApp && !returnTarget && (
         <p className="tt-wallet-note">Update the TrenchTalk app ({WALLET_RETURN_MIN_ANDROID} or newer) to connect Phantom, Solflare or Backpack in one tap. Until then, open TrenchTalk inside your wallet app below, or watch your address.</p>
       )}
@@ -271,8 +299,7 @@ function ConnectSheet({ onClose }) {
       )}
 
       <WatchForm onDone={onClose} />
-      <p className="tt-wallet-note">Solana wallets only. Ethereum-only wallets such as Rabby can't hold Solana tokens.</p>
-      <p className="tt-wallet-note"><Icon name="check" size={14} /> TrenchTalk never sees your private key or seed phrase and will never ask for it.</p>
+      <p className="tt-wallet-trust"><Icon name="check" size={13} /> Solana wallets only. TrenchTalk never sees or asks for your private key or seed phrase.</p>
     </Sheet>
   );
 }

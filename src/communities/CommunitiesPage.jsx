@@ -95,7 +95,7 @@ function CreateModal({ user, onClose, onCreated }) {
 
 const TABS = [["trending", "Trending", "🔥"], ["members", "Most members", "👥"], ["mine", "My communities", "⭐"]];
 
-export default function CommunitiesPage({ user, profile, communityId, onSelect, onOpenProfile, notifications = [], onMessages }) {
+export default function CommunitiesPage({ user, profile, communityId, onSelect, onOpenProfile, notifications = [], onMessages, createRequested = false, onCreateHandled }) {
   const [tab, setTab] = useState("trending");
   const [tag, setTag] = useState("");
   const [items, setItems] = useState(null);
@@ -107,6 +107,7 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
   const [results, setResults] = useState(null);
   const [joinedIds, setJoinedIds] = useState(() => new Set());
   const [creating, setCreating] = useState(false);
+  useEffect(() => { if (createRequested) { setCreating(true); onCreateHandled?.(); } }, [createRequested]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busyId, setBusyId] = useState("");
 
   useEffect(() => onSnapshot(collection(db, "users", user.uid, "communityMemberships"),
