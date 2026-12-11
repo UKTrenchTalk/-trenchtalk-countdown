@@ -35,59 +35,13 @@ button.ttpm-lock:hover { background: color-mix(in srgb, var(--ttpm-ink) 14%, tra
 .ttpm-linkbtn { border: 0; background: none; color: var(--tt-text-muted); font: inherit; font-weight: 700; cursor: pointer; padding: 6px 8px; }
 .ttpm-linkbtn:hover { color: var(--tt-text); }
 
-/* ---------- page ---------- */
-.ttpm-page { width: 100%; max-width: 640px; margin: 0 auto; padding: 8px 2px 40px; color: var(--tt-text); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; }
-.ttpm-head { display: flex; align-items: center; gap: 14px; padding: 6px 2px 4px; }
-.ttpm-mark { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 13px; border: 1px solid var(--ttpm-line); background: var(--ttpm-soft); color: var(--ttpm-ink); }
-.ttpm-head h1 { margin: 0; font-family: var(--tt-display); font-size: clamp(22px, 2.6vw, 28px); font-weight: 700; letter-spacing: -.4px; line-height: 1.15; color: var(--tt-text); }
-.ttpm-head p { margin: 3px 0 0; color: var(--tt-text-muted); font-size: 14px; line-height: 1.4; }
-.ttpm-panel { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius-lg, 20px); background: var(--tt-surface); box-shadow: var(--tt-shadow-sm); min-width: 0; }
-.ttpm-panel.is-quiet { padding: 6px 8px; box-shadow: none; }
-.ttpm-h2 { margin: 0; font-family: var(--tt-display); font-size: 13px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--tt-text-muted); }
-.ttpm-notice { margin: 0; padding: 10px 14px; border-radius: var(--tt-radius); background: var(--tt-surface-2); color: var(--tt-text-muted); font-size: 13.5px; }
-.ttpm-foot { margin: 0; text-align: center; font-size: 12px; color: var(--tt-text-faint); }
-
-/* plans */
-.ttpm-plans { display: grid; gap: 8px; }
-.ttpm-plan { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 13px 14px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius, 14px); background: var(--tt-surface); color: var(--tt-text); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
-.ttpm-plan:hover { background: var(--tt-surface-2); }
-.ttpm-plan.is-on { border-color: var(--ttpm-ink); background: var(--ttpm-soft); box-shadow: inset 0 0 0 1px var(--ttpm-ink); }
-.ttpm-radio { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--tt-border-strong); box-sizing: border-box; transition: border .15s ease; }
-.ttpm-plan.is-on .ttpm-radio { border: 5px solid var(--ttpm-ink); }
-.ttpm-plan-copy { display: grid; gap: 2px; min-width: 0; }
-.ttpm-plan-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
-.ttpm-plan-name em { font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; color: var(--ttpm-ink); border: 1px solid var(--ttpm-line); }
-.ttpm-plan-meta { font-size: 12.5px; color: var(--tt-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ttpm-plan-price { font-family: var(--tt-display); font-size: 19px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ttpm-plan-price small { font-size: 12px; font-weight: 600; color: var(--tt-text-muted); }
-.ttpm-subscribe { width: 100%; min-height: 46px; font-size: 15px; }
-.ttpm-fine { margin: -4px 0 0; font-size: 11.5px; color: var(--tt-text-faint); text-align: center; }
-.ttpm-redeem-wrap { border-top: 1px solid var(--tt-border); padding-top: 10px; }
-
-/* features */
-.ttpm-features { display: grid; margin: 0; padding: 0; list-style: none; }
-.ttpm-features li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: start; padding: 11px 0; border-top: 1px solid var(--tt-border); }
-.ttpm-features li:first-child { border-top: 0; padding-top: 2px; }
-.ttpm-ficon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--tt-surface-2); color: var(--ttpm-ink); }
-.ttpm-fcopy { display: grid; gap: 2px; }
-.ttpm-fcopy strong { display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 700; }
-.ttpm-fcopy strong em { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 0 6px; border-radius: 999px; background: var(--ttpm-soft); color: var(--ttpm-ink); }
-.ttpm-fcopy small { color: var(--tt-text-muted); font-size: 13px; line-height: 1.45; }
-
 /* active member */
-.ttpm-active-line { display: flex; align-items: center; gap: 9px; }
-.ttpm-active-line strong { font-size: 16px; font-weight: 700; }
 .ttpm-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ttpm-up); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ttpm-up) 20%, transparent); }
-.ttpm-sub { margin: -6px 0 0 17px; font-size: 13px; color: var(--tt-text-muted); }
-.ttpm-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .ttpm-tool { display: grid; justify-items: center; gap: 6px; padding: 12px 6px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius, 14px); background: var(--tt-surface-2); color: var(--tt-text); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
 .ttpm-tool svg { color: var(--ttpm-ink); }
 .ttpm-tool:hover { border-color: var(--ttpm-line); background: var(--ttpm-soft); }
 
 /* redeem */
-.ttpm-redeem-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 6px 2px; border: 0; background: none; color: var(--tt-text-muted); font: inherit; font-size: 13.5px; cursor: pointer; }
-.ttpm-redeem-toggle b { color: var(--ttpm-ink); font-weight: 700; }
-.ttpm-redeem-toggle:hover b { text-decoration: underline; }
 .ttpm-redeem { display: grid; gap: 8px; }
 .ttpm-redeem-label { display: grid; gap: 1px; font-size: 13.5px; font-weight: 700; }
 .ttpm-redeem-label span { font-weight: 500; font-size: 12.5px; color: var(--tt-text-muted); }
@@ -342,3 +296,66 @@ button.ttpm-lock:hover { background: color-mix(in srgb, var(--ttpm-ink) 14%, tra
 /* TC-47: five profile tabs (Calls added) fit on phones without scrolling. */
 @media (max-width: 520px) { .tt-public-profile-tabs { gap: 2px; } .tt-public-profile-tabs button { padding: 0 9px; font-size: 13px; } }
 @media (max-width: 370px) { .tt-public-profile-tabs button { padding: 0 6px; font-size: 12.5px; } }
+
+/* ---------- TC-48: Premium sheet (X-style subscribe sheet in TrenchTalk colours; follows the user's chosen --tt-accent) ---------- */
+.ttpm-page { --pm-a: var(--tt-accent); --pm-ink: var(--tt-accent-ink); width: 100%; max-width: 480px; margin: 0 auto; padding: 4px 0 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; color: var(--tt-text); }
+.ttpm-sh-head { position: relative; display: grid; justify-items: center; gap: 10px; padding: 6px 0 2px; text-align: center; }
+.ttpm-sh-head h1 { margin: 0; font-family: var(--tt-display); font-size: 25px; font-weight: 800; letter-spacing: -.5px; line-height: 1.15; color: var(--tt-text); }
+.ttpm-close { position: absolute; left: 0; top: 4px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--tt-text) 9%, transparent); color: var(--tt-text); cursor: pointer; transition: background-color .15s ease, transform .12s ease; }
+.ttpm-close:hover { background: color-mix(in srgb, var(--tt-text) 15%, transparent); }
+.ttpm-close:active { transform: scale(.94); }
+.ttpm-brandrow { display: flex; align-items: center; gap: 8px; height: 34px; color: var(--ttpm-ink); }
+.ttpm-page .ttpm-brandmark { width: 30px; height: 30px; flex-basis: 30px; background: var(--ttpm-ink) !important; }
+.ttpm-brandrow .ttpm-spark { color: var(--ttpm-ink); }
+.ttpm-pill { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 14px; border: 1px solid var(--tt-border); border-radius: 999px; background: var(--tt-surface); font-size: 13px; font-weight: 700; color: var(--tt-text); }
+.ttpm-sh-body { display: grid; align-content: start; min-height: 0; }
+.ttpm-card { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--tt-border); border-radius: 20px; background: var(--tt-surface); box-shadow: var(--tt-shadow-sm); overflow: hidden; }
+.ttpm-card-head { display: flex; align-items: center; gap: 8px; padding: 14px 18px 12px; border-bottom: 1px solid var(--tt-border); color: var(--tt-text-muted); font-size: 13.5px; font-weight: 700; }
+.ttpm-page .ttpm-minimark { width: 18px; height: 18px; flex-basis: 18px; background: var(--ttpm-ink) !important; }
+.ttpm-rows { display: block; margin: 0; padding: 4px 0; list-style: none; }
+.ttpm-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 42px; padding: 8px 18px; border: 0; background: none; color: var(--tt-text); font: inherit; font-size: 15px; font-weight: 600; text-align: left; box-sizing: border-box; }
+.ttpm-row > svg { flex: none; color: var(--tt-text); }
+.ttpm-row > span { flex: 1; min-width: 0; }
+.ttpm-row.is-tap { cursor: pointer; }
+.ttpm-row.is-tap:hover { background: var(--tt-surface-2); }
+.ttpm-row.is-tap b { color: var(--tt-text-muted); font-size: 20px; font-weight: 500; }
+.ttpm-info { display: grid; place-items: center; flex: none; width: 30px; height: 30px; margin: -4px -6px -4px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--tt-text-faint, var(--tt-text-muted)); cursor: pointer; }
+.ttpm-info:hover, .ttpm-info[aria-expanded="true"] { color: var(--tt-text); background: var(--tt-surface-2); }
+.ttpm-infotext { margin: -2px 18px 8px 50px; font-size: 13px; line-height: 1.4; color: var(--tt-text-muted); }
+.ttpm-card-foot { margin: 0; padding: 10px 18px 14px; border-top: 1px solid var(--tt-border); text-align: center; font-size: 12.5px; color: var(--tt-text-muted); }
+.ttpm-redeem-wrap { padding: 12px 18px 16px; border-top: 1px solid var(--tt-border); }
+.ttpm-notice { margin: 10px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--tt-surface-2); color: var(--tt-text-muted); font-size: 13.5px; text-align: center; }
+.ttpm-dock { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.ttpm-page > * { min-width: 0; }
+.ttpm-dock .ttpm-redeem-row input { min-width: 0; width: 100%; }
+.ttpm-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ttpm-plan { position: relative; display: grid; align-content: start; gap: 3px; padding: 14px 14px 13px; border: 1px solid var(--tt-border); border-radius: 16px; background: var(--tt-surface); color: var(--tt-text); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
+.ttpm-plan:hover { background: var(--tt-surface-2); }
+.ttpm-plan.is-on { padding: 13px 13px 12px; border: 2px solid var(--pm-a); background: color-mix(in srgb, var(--pm-a) 12%, var(--tt-surface)); }
+:root[data-tt-theme="light"] .ttpm-plan.is-on, :root[data-tt-theme="mono"] .ttpm-plan.is-on { border-color: var(--tt-primary); }
+.ttpm-plan-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; font-family: var(--tt-display); }
+.ttpm-plan-price b { font-size: 21px; font-weight: 800; letter-spacing: -.3px; font-variant-numeric: tabular-nums; }
+.ttpm-plan-price small { font-family: var(--tt-font, inherit); font-size: 13px; font-weight: 600; color: var(--tt-text-muted); }
+.ttpm-plan-meta { font-size: 12.5px; color: var(--tt-text-muted); font-variant-numeric: tabular-nums; }
+.ttpm-save { justify-self: start; margin-top: 3px; padding: 2px 8px; border-radius: 999px; background: var(--pm-a); color: var(--pm-ink); font-size: 11.5px; font-weight: 800; line-height: 1.4; }
+.ttpm-subscribe { width: 100%; min-height: 52px; font-size: 16px; font-weight: 800; background: var(--pm-a); color: var(--pm-ink); box-shadow: none; }
+.ttpm-subscribe:hover:not(:disabled) { background: color-mix(in srgb, var(--pm-a) 88%, var(--tt-text)); }
+.ttpm-fine { margin: 0; text-align: center; font-size: 12px; line-height: 1.4; color: var(--tt-text-muted); }
+.ttpm-dock .ttpm-redeem-toggle { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: -4px; padding: 4px; border: 0; background: none; color: var(--tt-text-muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.ttpm-dock .ttpm-redeem-toggle b { color: var(--tt-text); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.ttpm-dock .ttpm-redeem { padding: 12px; border: 1px solid var(--tt-border); border-radius: 16px; background: var(--tt-surface); }
+.ttpm-nowrap { white-space: nowrap; }
+
+/* Phones: the page is a full-screen sheet that covers the tab bar, benefits scroll, pricing + CTA stay docked. */
+@media (max-width: 860px) {
+  .ttpm-page { position: fixed; inset: 0; z-index: 950; max-width: none; margin: 0; gap: 12px; padding: max(12px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom)); background: var(--tt-bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .ttpm-page > .ttpm-sh-head, .ttpm-page > .ttpm-sh-body, .ttpm-page > .ttpm-dock { width: 100%; max-width: 480px; margin-inline: auto; box-sizing: border-box; }
+  .ttpm-close { left: 0; top: 0; }
+  .ttpm-sh-body { flex: 1 1 auto; min-height: 0; }
+  .ttpm-card { max-height: 100%; }
+  .ttpm-scroll { scrollbar-width: thin; position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); padding-bottom: 20px; }
+  .ttpm-dock { flex: none; padding-top: 2px; }
+  .ttpm-sh-head h1 { font-size: 23px; }
+}
+@media (max-width: 860px) and (max-height: 700px) { .ttpm-sh-head { gap: 6px; } .ttpm-brandrow { height: 28px; } .ttpm-plan-price b { font-size: 19px; } .ttpm-subscribe { min-height: 48px; } }
+@media (min-width: 861px) { .ttpm-page { gap: 12px; padding-bottom: 20px; } .ttpm-row { min-height: 35px; padding-top: 4px; padding-bottom: 4px; } .ttpm-sh-head { gap: 6px; } .ttpm-brandrow { height: 30px; } .ttpm-card-head { padding: 12px 18px 10px; } }

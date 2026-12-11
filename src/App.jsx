@@ -1667,6 +1667,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
   // Remember where you came from so closing Settings returns you there (like Discord).
   const returnPageRef = useRef("home");
+  const premiumBackRef = useRef("home"); // TC-48
   // out29: admins (@trenchtalk + green team badge) and lock/ban state. The rules enforce
   // both; this only decides what to show.
   const myLiveProfile = useLiveProfile(user?.uid);
@@ -1699,6 +1700,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // Dev-only hook for the box screenshot tests (stripped from production builds).
   if (import.meta.env.DEV && typeof window !== "undefined") window.__ttNavigate = (page) => navigate(page);
   function navigate(page) {
+    if (page === "premium" && activePage !== "premium") premiumBackRef.current = activePage; // TC-48: sheet close goes back
     if (page === "profile-settings" && activePage !== "profile-settings") returnPageRef.current = activePage === "wallet" ? "profile" : activePage;
     if (page === "communities" && activePage === "communities") setActiveCommunityId(null);
     setActivePage(page);
@@ -2605,7 +2607,7 @@ useEffect(() => {
 
           {activePage === "premium" && (
             <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading Premium…</div>}>
-              <PremiumPage user={user} profile={profile} focus={premiumFocus} onFocusDone={() => setPremiumFocus("")} onNavigate={navigate} onOpenCoins={() => { try { setSplitView(localStorage.getItem("tt-split-view") === "1"); } catch { /* ignore */ } setExploreTab("coins"); navigate("explore"); }} />
+              <PremiumPage user={user} profile={profile} onClose={() => navigate(premiumBackRef.current && premiumBackRef.current !== "premium" ? premiumBackRef.current : "home")} focus={premiumFocus} onFocusDone={() => setPremiumFocus("")} onNavigate={navigate} onOpenCoins={() => { try { setSplitView(localStorage.getItem("tt-split-view") === "1"); } catch { /* ignore */ } setExploreTab("coins"); navigate("explore"); }} />
             </Suspense>
           )}
 
