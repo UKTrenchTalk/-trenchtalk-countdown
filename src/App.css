@@ -307,7 +307,7 @@ button:disabled { cursor: not-allowed; }
 .tt-dashboard .tt-post-button:hover { filter: brightness(1.05); transform: translateY(-1px); }
 .tt-dashboard .tt-post-button:active { transform: translateY(0) scale(.98); }
 .tt-create-menu {
-  position: absolute; left: 0; right: -40px; top: calc(100% + 8px); bottom: auto;
+  position: absolute; left: 0; right: -40px; top: auto; bottom: calc(100% + 8px);
   min-width: 250px; padding: 6px; z-index: 50;
   border: 1px solid var(--tt-border); border-radius: var(--tt-radius);
   background: var(--tt-surface); color: var(--tt-text);
@@ -361,7 +361,7 @@ button:disabled { cursor: not-allowed; }
 .tt-dashboard.tt-sidebar-collapsed .tt-nav-item.active::before { left: -12px; }
 .tt-dashboard.tt-sidebar-collapsed .tt-create-wrap { width: 52px; }
 .tt-dashboard.tt-sidebar-collapsed .tt-post-button { width: 52px; min-height: 52px; padding: 0; border-radius: 50%; }
-.tt-dashboard.tt-sidebar-collapsed .tt-create-menu { right: auto; left: calc(100% + 10px); top: 0; bottom: auto; }
+.tt-dashboard.tt-sidebar-collapsed .tt-create-menu { right: auto; left: calc(100% + 10px); top: auto; bottom: 0; }
 .tt-dashboard.tt-sidebar-collapsed .tt-profile-area { border-top: 0; justify-content: center; }
 .tt-dashboard.tt-sidebar-collapsed .tt-profile-button { flex: 0 0 auto; padding: 6px; }
 
@@ -376,7 +376,7 @@ button:disabled { cursor: not-allowed; }
   .tt-dashboard .tt-nav-item.active::before { left: -12px; }
   .tt-dashboard .tt-create-wrap { width: 52px; }
   .tt-dashboard .tt-post-button { width: 52px; min-height: 52px; padding: 0; border-radius: 50%; }
-  .tt-dashboard .tt-create-menu { right: auto; left: calc(100% + 10px); top: 0; bottom: auto; }
+  .tt-dashboard .tt-create-menu { right: auto; left: calc(100% + 10px); top: auto; bottom: 0; }
   .tt-dashboard .tt-profile-area { border-top: 0; justify-content: center; }
   .tt-dashboard .tt-profile-button { flex: 0 0 auto; padding: 6px; }
 }
