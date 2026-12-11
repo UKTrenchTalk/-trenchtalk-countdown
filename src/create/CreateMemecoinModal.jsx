@@ -12,6 +12,8 @@ import { RPC_URL, shortAddress, solscanTx, LAMPORTS_PER_SOL } from "../wallet/so
 import WalletMark, { hasWalletMark } from "../wallet/WalletMarks.jsx";
 import { launchOnPump, launchReady, friendlyLaunchError, CREATE_COST_SOL } from "./pumpLaunch.js";
 import { logTrenchTalkLaunch } from "./trenchtalkLaunches.js";
+import { WalletConnectAdapter, WC_WALLET_NAME } from "../wallet/walletConnect.js";
+import WalletConnectQr, { QrIcon } from "../wallet/WalletConnectQr.jsx";
 import "./Create.css";
 
 const LAUNCH_WALLET_KEY = "tt-launch-wallet";
@@ -34,7 +36,7 @@ function seedLaunchWallet() {
 
 export default function CreateMemecoinModal(props) {
   useMemo(seedLaunchWallet, []);
-  const wallets = useMemo(() => [], []);
+  const wallets = useMemo(() => [new WalletConnectAdapter()], []);
   return (
     <ConnectionProvider endpoint={RPC_URL} config={{ commitment: "confirmed" }}>
       <WalletProvider wallets={wallets} autoConnect localStorageKey={LAUNCH_WALLET_KEY} onError={() => {}}>
@@ -49,13 +51,14 @@ function WalletBox({ disabled }) {
   const { connection } = useConnection();
   const [balance, setBalance] = useState(null);
   const [picking, setPicking] = useState(false);
+  const [qr, setQr] = useState(false);
   useEffect(() => {
     if (!publicKey) { setBalance(null); return undefined; }
     let live = true;
     connection.getBalance(publicKey, "confirmed").then(v => { if (live) setBalance(v / LAMPORTS_PER_SOL); }).catch(() => {});
     return () => { live = false; };
   }, [connection, publicKey]);
-  const usable = wallets.filter(w => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
+  const usable = wallets.filter(w => w.adapter.name !== WC_WALLET_NAME).filter(w => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
   if (connected && publicKey) {
     return (
       <div className="tt-mc-wallet is-on">
@@ -65,20 +68,26 @@ function WalletBox({ disabled }) {
       </div>
     );
   }
+  if (qr) {
+    return (
+      <div className="tt-mc-wallet">
+        <WalletConnectQr onBack={() => setQr(false)} onConnected={() => { setQr(false); setPicking(false); select(WC_WALLET_NAME); }} />
+      </div>
+    );
+  }
   return (
     <div className="tt-mc-wallet">
       {!picking ? (
         <button type="button" className="tt-mc-connect" disabled={connecting} onClick={() => setPicking(true)}>{connecting ? "Connecting…" : "Connect Solana wallet"}</button>
-      ) : usable.length ? (
+      ) : (
         <div className="tt-mc-wallet-list">
+          <button type="button" onClick={() => setQr(true)}><span className="tt-mc-wallet-mark"><QrIcon size={20} /></span>Scan QR Code (phone wallet)</button>
           {usable.map(w => (
             <button key={w.adapter.name} type="button" onClick={() => { select(w.adapter.name); setPicking(false); }}>
               <span className="tt-mc-wallet-mark">{hasWalletMark(w.adapter.name) ? <WalletMark name={w.adapter.name} size={20} /> : <img src={w.adapter.icon} alt="" />}</span>{w.adapter.name}
             </button>
           ))}
         </div>
-      ) : (
-        <p className="tt-mc-wallet-none">No browser wallet found. Install Phantom, Solflare or Backpack (or open TrenchTalk in your wallet app's browser), or use Open on Pump.fun below.</p>
       )}
     </div>
   );

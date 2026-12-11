@@ -19,6 +19,8 @@ import {
   DeeplinkWalletAdapter, WatchOnlyAdapter, DEEPLINK_PROVIDERS, WATCH_WALLET_NAME, deeplinkWalletName,
   walletReturnTarget, androidAppVersion, isWindowsApp, isPhoneUA, saveWatchAddress, takeReturnResult, WALLET_RETURN_MIN_ANDROID
 } from "./deeplinkWallets.js";
+import { WalletConnectAdapter, WC_WALLET_NAME } from "./walletConnect.js";
+import WalletConnectQr, { QrIcon } from "./WalletConnectQr.jsx";
 import "./Wallet.css";
 
 // Solana wallets we list by name. `match` = prefixes of the wallet-standard name the wallet
@@ -59,7 +61,7 @@ const knownFor = (adapterName = "") => {
   const name = adapterName.toLowerCase();
   return KNOWN_WALLETS.find(item => item.match.some(prefix => name.startsWith(prefix)));
 };
-const OUR_ADAPTERS = new Set([WATCH_WALLET_NAME, ...Object.keys(DEEPLINK_PROVIDERS).map(deeplinkWalletName)]);
+const OUR_ADAPTERS = new Set([WATCH_WALLET_NAME, WC_WALLET_NAME, ...Object.keys(DEEPLINK_PROVIDERS).map(deeplinkWalletName)]);
 const MWA_NAME = "Mobile Wallet Adapter";
 const isPhone = () => isPhoneUA();
 const usd = (value) => {
@@ -253,10 +255,26 @@ function ConnectSheet({ onClose }) {
     else select(name);
     onClose();
   };
+  const [qrView, setQrView] = useState(false);
+  if (qrView) {
+    return (
+      <Sheet title="Scan QR code" onClose={onClose} labelledBy="tt-wallet-connect-title">
+        <WalletConnectQr onBack={() => setQrView(false)} onConnected={() => choose(WC_WALLET_NAME)} />
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet title="Connect a wallet" onClose={onClose} labelledBy="tt-wallet-connect-title">
       <p className="tt-wallet-muted">Pick your Solana wallet. You'll approve the connection in the wallet itself.</p>
+
+      <div className="tt-wallet-picker">
+        <button type="button" className="tt-wallet-pick" onClick={() => setQrView(true)}>
+          <span style={{ width: 40, height: 40, display: "grid", placeItems: "center", borderRadius: 12, background: "var(--tt-surface)" }}><QrIcon size={24} /></span>
+          <span className="tt-wallet-pick-text"><strong>Scan QR Code</strong><small>Phantom, Solflare, MetaMask mobile</small></span>
+          <Icon name="chevron" size={18} />
+        </button>
+      </div>
 
       {detected.length > 0 && (
         <>
@@ -694,6 +712,7 @@ export default function WalletPage() {
   // Wallet-standard wallets (extensions, in-wallet browsers) are found automatically; these are extra.
   const adapters = useMemo(() => [
     ...(walletReturnTarget() ? Object.keys(DEEPLINK_PROVIDERS).map(id => new DeeplinkWalletAdapter(id)) : []),
+    new WalletConnectAdapter(),
     new WatchOnlyAdapter()
   ], []);
   return (
