@@ -1,6 +1,7 @@
 // TC-49: live Global Chat for one coin. Newest 50 stream in real time; older pages load on demand.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { TTIcon } from "../components/TTLogo.jsx";
 import { isStaffProfile } from "../admin/adminService.js";
 import { CHAT_MAX, deleteMessage, loadOlder, sendMessage, watchMessages } from "./coinChat.js";
 
@@ -102,14 +103,14 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin }) {
   return (
     <section className="tt-cchat" aria-label={`${symbol} global chat`}>
       <header className="tt-cchat-head">
-        <strong><span className="tt-cchat-live" aria-hidden="true" />Global chat</strong>
+        <strong><TTIcon size={18} stroke="currentColor" strokeWidth={6.5} className="tt-cchat-mark" />Global chat<span className="tt-cchat-live" aria-hidden="true" /></strong>
         <span>${symbol} holders &amp; watchers</span>
       </header>
       <div className="tt-cchat-list" ref={listRef} onScroll={onScroll} role="log" aria-live="polite">
         {more && <button type="button" className="tt-cchat-older" onClick={showOlder} disabled={loadingOlder}>{loadingOlder ? "Loading…" : "Load older messages"}</button>}
         {!ready && <div className="tt-cchat-skel">{[0, 1, 2, 3].map((i) => <div key={i}><span /><p><i /><i /></p></div>)}</div>}
         {ready && !rows.length && !error && (
-          <div className="tt-cchat-empty"><span aria-hidden="true">💬</span><strong>No messages yet</strong><p>Be the first to talk ${symbol}.</p></div>
+          <div className="tt-cchat-empty"><TTIcon size={34} stroke="currentColor" strokeWidth={4.2} className="tt-cchat-empty-mark" /><strong>No messages yet</strong><p>Be the first to talk ${symbol}.</p></div>
         )}
         {rows.map((row, index) => {
           const prev = rows[index - 1];

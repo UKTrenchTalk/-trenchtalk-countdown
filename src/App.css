@@ -756,10 +756,10 @@ button:disabled { cursor: not-allowed; }
 .tt-token-stats > div { display: flex; flex-direction: column; gap: 3px; padding: 10px; border-radius: 12px; background: var(--tt-surface-2); min-width: 0; }
 .tt-token-stats span { font-size: 11px; color: var(--tt-text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
 .tt-token-stats strong { font-size: 14px; color: var(--tt-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tt-token-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--tt-border); }
-.tt-token-protocol { font-size: 11px; font-weight: 800; letter-spacing: .8px; color: var(--tt-text-muted); text-transform: uppercase; }
-.tt-token-view { padding: 7px 12px; border-radius: 999px; background: var(--tt-primary); color: var(--tt-primary-ink); font-size: 12.5px; font-weight: 800; text-decoration: none; }
-.tt-token-view:hover { background: var(--tt-primary-hover); }
+.tt-token-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--tt-border); min-width: 0; }
+.tt-token-protocol { flex: 1 1 auto; min-width: 0; font-size: 11px; font-weight: 800; letter-spacing: .8px; color: var(--tt-text-muted); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt-token-open { flex: none; font-size: 12px; font-weight: 800; color: var(--tt-text-faint, var(--tt-text-muted)); white-space: nowrap; transition: color .15s ease, transform .15s ease; }
+.tt-token-card.is-clickable:hover .tt-token-open { color: var(--tt-text); transform: translateX(2px); }
 .tt-token-unavailable { font-size: 12px; color: var(--tt-text-faint); }
 
 /* People / communities / posts discovery */

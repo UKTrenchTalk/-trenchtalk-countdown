@@ -479,11 +479,7 @@ function TokenCard({ token, index, onImageError, onOpen, wl }) {
       </div>
       <div className="tt-token-card-footer">
         <span className="tt-token-protocol">{token.protocol || "Solana"}{age ? ` · ${age} old` : ""}</span>
-        {market.pairUrl ? (
-          <a href={market.pairUrl} target="_blank" rel="noopener noreferrer" className="tt-token-view" onClick={(event) => event.stopPropagation()}>
-            {token.source === "coingecko" ? "CoinGecko ↗" : "DEX Screener ↗"}
-          </a>
-        ) : null}
+        <span className="tt-token-open" aria-hidden="true">Open ›</span>
       </div>
     </article>
   );

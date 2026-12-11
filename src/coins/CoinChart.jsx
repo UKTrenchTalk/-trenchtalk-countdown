@@ -21,37 +21,22 @@ function toRgb(value) {
   return null;
 }
 const alpha = (colour, a) => { const rgb = toRgb(colour); return rgb ? `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a})` : colour; };
-const luminance = (colour) => { const rgb = toRgb(colour); return rgb ? (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 : 1; };
-
-function themeColours(el) {
-  const css = getComputedStyle(el || document.documentElement);
-  const pick = (name, fallback) => { const value = css.getPropertyValue(name).trim(); return toRgb(value) ? value : fallback; };
-  const surface = pick("--tt-surface", "#ffffff");
-  const dark = luminance(surface) < 0.45;
-  return {
-    dark,
-    surface,
-    text: pick("--tt-text-muted", dark ? "#94a38f" : "#62735c"),
-    strong: pick("--tt-text", dark ? "#e7efe3" : "#16231a"),
-    grid: pick("--tt-border", dark ? "#2a3a2c" : "#d6ddca"),
-    up: dark ? "#2fd47a" : "#16a34a",
-    down: dark ? "#ff5c6c" : "#e5484d",
-    accent: pick("--tt-accent", pick("--tt-primary", "#254b30")),
-    font: css.getPropertyValue("--tt-font").trim() || css.getPropertyValue("--tt-body").trim() || "system-ui, -apple-system, sans-serif"
-  };
-}
+// TC-51: the chart is always a dark trading terminal, whatever the app theme: near-black canvas, soft white grid,
+// light-grey axis text, bright up/down colours.
+const TERMINAL = { bg: "#090a0d", text: "#9aa3b2", strong: "#f4f6fa", grid: "rgba(255, 255, 255, 0.06)", cross: "rgba(255, 255, 255, 0.32)", up: "#22e07a", down: "#ff4d5e", font: "Inter, system-ui, -apple-system, Segoe UI, sans-serif" };
 
 function chartOptions(c) {
   return {
-    layout: { background: { color: "transparent" }, textColor: c.text, fontFamily: c.font, fontSize: 11, attributionLogo: true },
-    grid: { vertLines: { visible: false }, horzLines: { color: alpha(c.grid, c.dark ? 0.32 : 0.55), style: LineStyle.Solid } },
+    layout: { background: { type: "solid", color: c.bg }, textColor: c.text, fontFamily: c.font, fontSize: 11, attributionLogo: true },
+    grid: { vertLines: { visible: false }, horzLines: { color: c.grid, style: LineStyle.Solid } },
     crosshair: {
       mode: CrosshairMode.Magnet,
-      vertLine: { color: alpha(c.strong, 0.35), width: 1, style: LineStyle.Dashed, labelBackgroundColor: c.strong },
-      horzLine: { color: alpha(c.strong, 0.35), width: 1, style: LineStyle.Dashed, labelBackgroundColor: c.strong }
+      vertLine: { color: c.cross, width: 1, style: LineStyle.Dashed, labelBackgroundColor: "#262b36" },
+      horzLine: { color: c.cross, width: 1, style: LineStyle.Dashed, labelBackgroundColor: "#262b36" }
     }
   };
 }
+
 
 export default function CoinChart({ coin, onHover }) {
   const frames = timeframesFor(coin);
@@ -93,7 +78,7 @@ export default function CoinChart({ coin, onHover }) {
   useEffect(() => {
     const box = boxRef.current;
     if (!box) return undefined;
-    let c = themeColours(box);
+    const c = TERMINAL;
     const chart = createChart(box, {
       autoSize: true,
       ...chartOptions(c),
@@ -120,7 +105,7 @@ export default function CoinChart({ coin, onHover }) {
       const rows = ref.rows;
       const rising = !rows.length || rows.at(-1).close >= rows[0].close;
       const line = rising ? up : down;
-      area.applyOptions({ lineColor: line, topColor: alpha(line, ref.c.dark ? 0.32 : 0.24), bottomColor: alpha(line, 0), crosshairMarkerBackgroundColor: line, crosshairMarkerBorderColor: ref.c.surface });
+      area.applyOptions({ lineColor: line, topColor: alpha(line, 0.34), bottomColor: alpha(line, 0), crosshairMarkerBackgroundColor: line, crosshairMarkerBorderColor: c.bg });
     };
     ref.paint = paint;
 
@@ -138,15 +123,7 @@ export default function CoinChart({ coin, onHover }) {
       if (!frameId) frameId = requestAnimationFrame(flush);
     });
 
-    const observer = new MutationObserver(() => {
-      c = themeColours(box);
-      ref.c = c;
-      chart.applyOptions(chartOptions(c));
-      paint();
-      ref.restyleVolume?.();
-    });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-tt-theme", "class", "style"] });
-    return () => { observer.disconnect(); if (frameId) cancelAnimationFrame(frameId); chart.remove(); chartRef.current = null; };
+    return () => { if (frameId) cancelAnimationFrame(frameId); chart.remove(); chartRef.current = null; };
   }, []);
 
   // Push data into the persistent series whenever data / style / mode change (no series re-creation).
@@ -165,7 +142,7 @@ export default function CoinChart({ coin, onHover }) {
     const hasVolume = candles.some(r => r.volume > 0);
     const setVolume = () => {
       const { up, down } = ref.c;
-      ref.volume.setData(hasVolume ? candles.map(r => ({ time: r.time, value: r.volume, color: alpha(r.close >= r.open ? up : down, ref.c.dark ? 0.55 : 0.45) })) : []);
+      ref.volume.setData(hasVolume ? candles.map(r => ({ time: r.time, value: r.volume, color: alpha(r.close >= r.open ? up : down, 0.5) })) : []);
     };
     ref.restyleVolume = setVolume;
     setVolume();

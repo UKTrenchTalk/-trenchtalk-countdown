@@ -1,12 +1,17 @@
 // out32 / TC-49: coin detail sheet. Live price hero driven by the chart crosshair, stats strip (MC/FDV, volume,
 // liquidity, holders, buys/sells, age, contract), live "watching" count, and a Global Chat per coin.
-// Phones: Chart | Chat | Info tabs (full screen). Desktop: chart + stats on the left, live chat on the right.
+// Phones: Chart | Chat | Bubbles | Info tabs (full screen). Desktop: chart (or Bubblemaps) + stats + tools on the left, live chat on the right.
+// TC-51: black trading-terminal chart card, TrenchTalk-mark chat icon, Bubblemaps view, Quick Tools row (DEX Screener lives here,
+// not on the cards) and a live safety check.
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase.js";
 import CoinChart from "./CoinChart.jsx";
 import CoinChat from "./CoinChat.jsx";
+import { BubblesPanel, QuickTools, SafetyCard } from "./CoinTools.jsx";
+import { contractKind, loadSafety } from "./coinTools.js";
+import { TTIcon } from "../components/TTLogo.jsx";
 import { refreshCoin, chainLabel, coinKey, loadHolders } from "./coinData.js";
 import { countViewers, startPresence } from "./coinChat.js";
 import { fmtMoney, fmtPrice, fmtChange, fmtAge } from "./format.js";
@@ -39,6 +44,7 @@ export default function CoinDetail({ coin: initial, onClose }) {
   const [tab, setTab] = useState("chart"); // phones only
   const [hover, setHover] = useState(null);
   const [holders, setHolders] = useState(undefined); // undefined = loading, null = not available
+  const [safetyState, setSafetyState] = useState({ key: "", value: undefined });
   const [viewers, setViewers] = useState(null);
   const [flash, setFlash] = useState("");
   const uid = useUid();
@@ -64,6 +70,15 @@ export default function CoinDetail({ coin: initial, onClose }) {
     loadHolders(initial, { signal: controller.signal }).then((h) => { if (!controller.signal.aborted) setHolders(h); });
     return () => controller.abort();
   }, [initial]);
+
+  // Safety check: undefined = loading, null = not covered / failed.
+  const safety = !contractKind(initial) ? null : safetyState.key === key ? safetyState.value : undefined;
+  useEffect(() => {
+    if (!contractKind(initial)) return undefined;
+    const controller = new AbortController();
+    loadSafety(initial, { signal: controller.signal }).then((value) => { if (!controller.signal.aborted) setSafetyState({ key, value }); });
+    return () => controller.abort();
+  }, [initial, key]);
 
   // Presence: heartbeat while open (signed-in), and poll the 90s-active viewer count for everyone.
   useEffect(() => (uid ? startPresence(key, uid) : undefined), [key, uid]);
@@ -113,9 +128,7 @@ export default function CoinDetail({ coin: initial, onClose }) {
   ];
 
   const links = [
-    m.pairUrl && { label: listed ? "CoinGecko" : "DEX Screener", href: m.pairUrl },
     !listed && coin.pool && m.network && { label: "GeckoTerminal", href: `https://www.geckoterminal.com/${m.network}/pools/${coin.pool}` },
-    coin.chainId === "solana" && { label: "Solscan", href: `https://solscan.io/token/${coin.mint}` },
     ...(coin.links?.websites || []).slice(0, 1).map(w => ({ label: "Website", href: w.url })),
     ...(coin.links?.socials || []).filter(s => /^(twitter|x|telegram)$/i.test(s.type)).slice(0, 2).map(s => ({ label: /telegram/i.test(s.type) ? "Telegram" : "X", href: s.url }))
   ].filter(link => link && /^https:\/\//.test(link.href));
@@ -142,28 +155,38 @@ export default function CoinDetail({ coin: initial, onClose }) {
         </header>
 
         <nav className="tt-coin-tabs" role="tablist" aria-label="Coin sections">
-          {[["chart", "Chart"], ["chat", "Chat"], ["info", "Info"]].map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "is-on" : ""} onClick={() => setTab(id)}>{label}</button>
+          {[["chart", "Chart"], ["chat", "Chat"], ["bubbles", "Bubbles"], ["info", "Info"]].map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "is-on" : ""} onClick={() => setTab(id)}>
+              {id === "chat" && <TTIcon size={15} stroke="currentColor" strokeWidth={7} className="tt-coin-tab-mark" />}{label}
+            </button>
           ))}
         </nav>
 
         <div className="tt-coin-body" data-tab={tab}>
           <div className="tt-coin-main">
-            <div className="tt-coin-hero" data-part="chart">
-              <div className={`tt-coin-price ${flash}`}>
-                <strong>{fmtPrice(shownPrice)}</strong>
-                {hover
-                  ? <><ChangePill value={hoverChange} /><span className="tt-coin-when">{fmtWhen(hover.time, intraday)}</span></>
-                  : <><ChangePill value={m.priceChange24h} label="24h" />{m.priceChange1h != null && <span className="tt-coin-1h"><ChangePill value={m.priceChange1h} label="1h" /></span>}<span className="tt-coin-livebadge"><i aria-hidden="true" />Live</span></>}
-              </div>
-              <div className="tt-coin-subprice">
-                {mcFactor || m.marketCapOrFdv ? <span>{valuationLabel} <b>{fmtMoney(shownMc)}</b></span> : null}
-                {hover?.volume > 0 && <span>Vol <b>{fmtMoney(hover.volume)}</b></span>}
-              </div>
+            <div className="tt-coin-view" role="group" aria-label="Left panel view">
+              <button type="button" className={tab !== "bubbles" ? "is-on" : ""} aria-pressed={tab !== "bubbles"} onClick={() => setTab("chart")}>Chart</button>
+              <button type="button" className={tab === "bubbles" ? "is-on" : ""} aria-pressed={tab === "bubbles"} onClick={() => setTab("bubbles")}>Bubblemaps</button>
             </div>
 
             <div data-part="chart"><CoinPremiumBar coin={coin} /></div>
-            <div data-part="chart" className="tt-coin-chart-wrap"><CoinChart key={`${coin.source}:${coin.mint}`} coin={coin} onHover={onHover} /></div>
+            <div className="tt-coin-terminal" data-part="chart">
+              <div className="tt-coin-hero">
+                <div className={`tt-coin-price ${flash}`}>
+                  <strong>{fmtPrice(shownPrice)}</strong>
+                  {hover
+                    ? <><ChangePill value={hoverChange} /><span className="tt-coin-when">{fmtWhen(hover.time, intraday)}</span></>
+                    : <><ChangePill value={m.priceChange24h} label="24h" />{m.priceChange1h != null && <span className="tt-coin-1h"><ChangePill value={m.priceChange1h} label="1h" /></span>}<span className="tt-coin-livebadge"><i aria-hidden="true" />Live</span></>}
+                </div>
+                <div className="tt-coin-subprice">
+                  {mcFactor || m.marketCapOrFdv ? <span>{valuationLabel} <b>{fmtMoney(shownMc)}</b></span> : null}
+                  {hover?.volume > 0 && <span>Vol <b>{fmtMoney(hover.volume)}</b></span>}
+                </div>
+              </div>
+              <div className="tt-coin-chart-wrap"><CoinChart key={`${coin.source}:${coin.mint}`} coin={coin} onHover={onHover} /></div>
+            </div>
+
+            <div data-part="bubbles"><BubblesPanel key={key} coin={coin} safety={safety} /></div>
 
             <dl className="tt-coin-stats" data-part="stats">
               {tiles.map(tile => (
@@ -188,9 +211,14 @@ export default function CoinDetail({ coin: initial, onClose }) {
               )}
             </dl>
 
+            <div data-part="stats" className="tt-coin-research">
+              <QuickTools coin={coin} />
+              <SafetyCard coin={coin} safety={safety} />
+            </div>
+
             <div className="tt-coin-info" data-part="info">
               {links.length > 0 && <div className="tt-coin-links">{links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer">{link.label} ↗</a>)}</div>}
-              <p className="tt-coin-source">Data: {listed ? "CoinGecko" : "DEX Screener · charts & holders by GeckoTerminal"}. Third-party data, can be delayed or wrong. Not financial advice.</p>
+              <p className="tt-coin-source">Data: {listed ? "CoinGecko" : "DEX Screener · charts & holders by GeckoTerminal · safety by RugCheck / GoPlus"}. Third-party data, can be delayed or wrong. Not financial advice.</p>
             </div>
           </div>
 
