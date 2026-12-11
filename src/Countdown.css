@@ -2,319 +2,191 @@
 
 .countdown-page {
   --green: #D4FB0C;
-  --green-dim: rgba(212, 251, 12, 0.55);
-  --text-soft: rgba(226, 243, 231, 0.68);
-  --card-bg: linear-gradient(160deg, rgba(20, 52, 36, 0.62), rgba(8, 26, 17, 0.72));
-  --card-border: rgba(212, 251, 12, 0.14);
-  --surface: #0a1d13;
-  --on-green: #06150e;
+  --green-dim: rgba(212, 251, 12, 0.45);
+  --background: #07170f;
 
   position: fixed;
   inset: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: safe center;
-  gap: clamp(26px, 5vh, 54px);
-  padding: max(70px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-  background: linear-gradient(180deg, #06150e 0%, #0b2217 48%, #05110b 100%);
+  overflow: hidden;
+  background: var(--background);
   font-family: 'Space Grotesk', sans-serif;
   color: var(--green);
-  -webkit-text-size-adjust: 100%;
 }
 
-/* BACKGROUND DEPTH */
-
-.countdown-bg {
+.countdown-page::before {
+  content: "";
   position: fixed;
   inset: 0;
+  background:
+    radial-gradient(
+      ellipse at 50% 36%,
+      rgba(212, 251, 12, 0.09),
+      rgba(34, 140, 78, 0.16) 30%,
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse at 85% 100%,
+      rgba(20, 120, 70, 0.14),
+      transparent 55%
+    ),
+    linear-gradient(
+      180deg,
+      #06150e,
+      #0b2217 50%,
+      #05110b
+    ),
+    radial-gradient(
+      ellipse at 50% 50%,
+      transparent 55%,
+      rgba(0, 6, 3, 0.55) 100%
+    );
   pointer-events: none;
-  overflow: hidden;
-  z-index: 0;
 }
 
-.cd-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(40px);
-}
-
-.cd-orb-a {
-  width: 70vmax;
-  height: 70vmax;
-  top: -28vmax;
-  left: 50%;
-  margin-left: -35vmax;
-  background: radial-gradient(circle, rgba(34, 197, 94, 0.2), transparent 62%);
-  animation: orbDrift 14s ease-in-out infinite;
-}
-
-.cd-orb-b {
-  width: 60vmax;
-  height: 60vmax;
-  bottom: -32vmax;
-  right: -18vmax;
-  background: radial-gradient(circle, rgba(212, 251, 12, 0.1), transparent 62%);
-  animation: orbDrift 18s ease-in-out infinite reverse;
-}
-
-.cd-grid {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgba(180, 255, 200, 0.16) 1px, transparent 1.5px);
-  background-size: 28px 28px;
-  -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 0%, transparent 68%);
-  mask-image: radial-gradient(ellipse at 50% 45%, #000 0%, transparent 68%);
-}
-
-.countdown-bg::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(1, 8, 4, 0.7) 100%);
-}
-
-/* HEADER / HERO */
-
-.countdown-header,
-.countdown-container,
-.countdown-controls {
-  position: relative;
-  z-index: 5;
-}
+/* LOGO */
 
 .countdown-header {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
   display: flex;
-  flex-direction: column;
+  justify-content: center;
   align-items: center;
   width: 100%;
-  text-align: center;
+  padding: 0 20px;
 }
 
 .countdown-logo {
   display: block;
-  width: clamp(150px, 18vw, 250px);
-  max-width: 70%;
+  width: clamp(150px, 19vw, 270px);
+  max-width: 100%;
   height: auto;
   object-fit: contain;
-  filter: drop-shadow(0 0 26px rgba(212, 251, 12, 0.16));
+  filter: drop-shadow(0 0 28px rgba(212, 251, 12, 0.16)) drop-shadow(0 12px 24px rgba(0, 0, 0, 0.35));
 }
 
-.countdown-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: clamp(18px, 3vh, 30px);
-}
-
-.countdown-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: rgba(212, 251, 12, 0.07);
-  border: 1px solid rgba(212, 251, 12, 0.22);
-  font-family: 'Orbitron', sans-serif;
-  font-size: 10px;
-  letter-spacing: 3px;
-  color: var(--green);
-}
-
-.countdown-pill i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 0 0 0 rgba(212, 251, 12, 0.6);
-  animation: livePulse 2s ease-out infinite;
-}
-
-.countdown-hero h2 {
-  margin: 20px 0 8px;
-  font-size: clamp(22px, 3.2vw, 36px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  color: #eaffef;
-  text-wrap: balance;
-}
-
-.countdown-hero p {
-  margin: 0;
-  max-width: 460px;
-  font-size: clamp(13px, 1.4vw, 15px);
-  line-height: 1.6;
-  color: var(--text-soft);
-  text-wrap: balance;
-}
-
-/* CONTROLS */
-
-.countdown-controls {
-  position: fixed;
-  top: max(22px, env(safe-area-inset-top));
-  left: 0;
-  right: 0;
-  height: 0;
-  z-index: 20;
-}
-
-.theme-toggle {
-  position: absolute;
-  top: 0;
-  left: max(20px, env(safe-area-inset-left));
-  height: 40px;
-  padding: 0 14px;
-  background: rgba(8, 26, 17, 0.55);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  color: var(--green-dim);
-  font-family: 'Orbitron', sans-serif;
-  font-size: 9px;
-  letter-spacing: 2px;
-  cursor: pointer;
-  transition: 0.2s ease;
-}
-
-.theme-toggle:hover { color: var(--green); border-color: rgba(212, 251, 12, 0.35); }
+/* MENU */
 
 .countdown-menu-wrapper {
   position: absolute;
-  top: 0;
-  right: max(20px, env(safe-area-inset-right));
+  top: 35px;
+  right: 45px;
+  z-index: 20;
 }
 
 .menu-dots {
-  width: 44px;
-  height: 40px;
-  background: rgba(8, 26, 17, 0.55);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  width: 42px;
+  height: 38px;
+  background: transparent;
   color: var(--green);
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  font-size: 24px;
-  line-height: 14px;
+  border: 1px solid rgba(212, 251, 12, 0.3);
+  font-size: 25px;
+  line-height: 15px;
   cursor: pointer;
   transition: 0.2s ease;
 }
 
 .menu-dots:hover {
   background: var(--green);
-  color: var(--on-green);
+  color: #050604;
 }
 
 .countdown-dropdown {
   position: absolute;
   top: 48px;
   right: 0;
-  width: 190px;
-  padding: 6px;
-  background: rgba(10, 29, 19, 0.96);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  width: 180px;
+  padding: 7px;
+  background: linear-gradient(160deg, #0d2a1b, #081d12);
   border: 1px solid rgba(212, 251, 12, 0.2);
-  border-radius: 12px;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  border-radius: 6px;
+  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(212, 251, 12, 0.08);
 }
 
 .countdown-dropdown button {
   display: block;
   width: 100%;
-  min-height: 44px;
-  padding: 12px 14px;
+  padding: 13px;
   background: transparent;
   border: none;
-  border-radius: 8px;
   color: var(--green);
   text-align: left;
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 14px;
   cursor: pointer;
 }
 
-.countdown-dropdown button:hover { background: rgba(212, 251, 12, 0.09); }
+.countdown-dropdown button:hover {
+  background: rgba(212, 251, 12, 0.08);
+}
 
 /* COUNTDOWN */
 
 .countdown-container {
+  position: absolute;
+  top: 76%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   width: 100%;
+  padding: 0 12px;
   display: flex;
-  flex-direction: column;
+  justify-content: center;
   align-items: center;
-  gap: clamp(22px, 4vh, 36px);
 }
 
 .countdown {
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   justify-content: center;
-  gap: clamp(10px, 1.6vw, 20px);
+  gap: clamp(12px, 2vw, 25px);
   position: relative;
+  z-index: 2;
   white-space: nowrap;
 }
 
 .countdown-group {
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
+  gap: clamp(12px, 2vw, 25px);
 }
 
-.separator { display: none; }
-
 .time-unit {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  width: clamp(104px, 11vw, 150px);
-  padding: clamp(20px, 3vh, 30px) 8px clamp(16px, 2.4vh, 24px);
-  background: var(--card-bg);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--card-border);
-  border-radius: 18px;
-  box-shadow:
-    inset 0 1px 0 rgba(212, 251, 12, 0.14),
-    inset 0 -18px 30px rgba(0, 0, 0, 0.18),
-    0 22px 50px -12px rgba(0, 0, 0, 0.6),
-    0 0 40px -18px rgba(34, 197, 94, 0.5);
-}
-
-.time-unit::after {
-  content: "";
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  top: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(212, 251, 12, 0.55), transparent);
+  min-width: 0;
 }
 
 .time-unit span {
   font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(40px, 5vw, 68px);
-  font-weight: 700;
-  letter-spacing: -0.04em;
+  font-size: clamp(45px, 5.5vw, 76px);
+  font-weight: 600;
+  letter-spacing: -0.075em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--green);
-  text-shadow: 0 0 22px rgba(212, 251, 12, 0.28);
+  text-shadow: 0 0 22px rgba(212, 251, 12, 0.24), 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 
 .time-unit small {
-  margin-top: 14px;
+  margin-top: 20px;
   font-family: 'Orbitron', sans-serif;
   font-size: 10px;
   font-weight: 400;
-  letter-spacing: 3px;
+  letter-spacing: 5px;
   color: var(--green-dim);
   text-transform: uppercase;
+}
+
+.separator {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(35px, 4.5vw, 58px);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--green);
+  opacity: 0.5;
+  animation: separatorPulse 3s ease-in-out infinite;
 }
 
 .countdown-live {
@@ -322,47 +194,9 @@
   font-size: clamp(20px, 4vw, 45px);
   letter-spacing: 5px;
   text-align: center;
-  text-shadow: 0 0 24px rgba(212, 251, 12, 0.3);
 }
 
-/* ACTION BUTTONS */
-
-.countdown-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-}
-
-.cd-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 46px;
-  padding: 0 24px;
-  border-radius: 12px;
-  background: rgba(212, 251, 12, 0.05);
-  border: 1px solid rgba(212, 251, 12, 0.28);
-  color: var(--green);
-  text-decoration: none;
-  font-family: 'Orbitron', sans-serif;
-  font-size: 10px;
-  letter-spacing: 2px;
-  transition: 0.2s ease;
-}
-
-.cd-btn:hover { background: rgba(212, 251, 12, 0.12); transform: translateY(-1px); }
-
-.cd-btn-primary {
-  background: var(--green);
-  color: var(--on-green);
-  border-color: var(--green);
-  box-shadow: 0 10px 30px -8px rgba(212, 251, 12, 0.45);
-}
-
-.cd-btn-primary:hover { background: var(--green); opacity: 0.88; }
-
-/* SECONDARY SCREENS (beta / admin) */
+/* SECONDARY SCREENS */
 
 .countdown-screen {
   position: absolute;
@@ -371,16 +205,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 80px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-  overflow-y: auto;
+  padding: 30px;
 }
 
 .screen-back {
   position: absolute;
-  top: max(22px, env(safe-area-inset-top));
-  left: max(20px, env(safe-area-inset-left));
-  min-height: 40px;
-  padding: 0 4px;
+  top: 35px;
+  left: 45px;
   background: transparent;
   border: none;
   color: var(--green);
@@ -391,17 +222,12 @@
 }
 
 .countdown-card {
-  margin: auto;
   width: min(100%, 440px);
-  padding: 42px;
-  background: var(--card-bg);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  border: 1px solid var(--card-border);
-  border-radius: 22px;
-  box-shadow:
-    inset 0 1px 0 rgba(212, 251, 12, 0.14),
-    0 30px 80px rgba(0, 0, 0, 0.5);
+  padding: 45px;
+  background: linear-gradient(160deg, rgba(16, 48, 32, 0.85), rgba(8, 28, 18, 0.9));
+  border: 1px solid rgba(212, 251, 12, 0.2);
+  border-radius: 14px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(212, 251, 12, 0.1);
 }
 
 .screen-eyebrow {
@@ -409,35 +235,30 @@
   font-family: 'Orbitron', sans-serif;
   font-size: 9px;
   letter-spacing: 3px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .countdown-card h1 {
-  margin: 0 0 14px;
-  font-size: clamp(27px, 4vw, 36px);
+  font-size: clamp(27px, 4vw, 38px);
   line-height: 1.15;
-  color: #eaffef;
+  margin-bottom: 18px;
 }
 
 .countdown-card p {
-  margin: 0 0 24px;
   font-size: 14px;
-  line-height: 1.7;
-  color: var(--text-soft);
+  line-height: 1.8;
+  opacity: 0.7;
+  margin-bottom: 28px;
 }
 
 .beta-email-button,
 .admin-submit {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 100%;
-  min-height: 50px;
-  padding: 14px;
+  padding: 15px;
   background: var(--green);
-  color: var(--on-green);
+  color: #050604;
   border: 1px solid var(--green);
-  border-radius: 12px;
   text-align: center;
   text-decoration: none;
   font-family: 'Orbitron', sans-serif;
@@ -448,142 +269,150 @@
 }
 
 .beta-email-button:hover,
-.admin-submit:hover { opacity: 0.85; }
-
-.beta-apply {
-  margin-top: 12px;
-  background: transparent;
-  color: var(--green);
-  border-color: rgba(212, 251, 12, 0.28);
+.admin-submit:hover {
+  opacity: 0.8;
 }
 
 .beta-email {
   display: block;
   text-align: center;
   font-size: 12px;
-  margin-top: 16px;
+  margin-top: 17px;
   color: var(--green-dim);
 }
 
 .admin-passcode {
   display: block;
   width: 100%;
-  min-height: 52px;
-  padding: 14px 16px;
-  margin-bottom: 14px;
-  background: rgba(3, 12, 7, 0.6);
+  padding: 15px;
+  margin-bottom: 15px;
+  background: rgba(3, 14, 8, 0.6);
   border: 1px solid rgba(212, 251, 12, 0.2);
-  border-radius: 12px;
   outline: none;
   color: var(--green);
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 16px; /* >=16px stops iOS zoom on focus */
-  box-sizing: border-box;
+  font-size: 14px;
 }
 
 .admin-passcode:focus {
   border-color: var(--green);
-  box-shadow: 0 0 0 3px rgba(212, 251, 12, 0.12);
 }
 
-.admin-submit:disabled { opacity: 0.4; cursor: not-allowed; }
+.admin-submit:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 
 .passcode-error {
-  margin-bottom: 14px;
-  color: #ff8b8b;
-  font-size: 13px;
+  margin-bottom: 15px;
+  color: #e36b6b;
+  font-size: 12px;
 }
-
-/* LIGHT THEME (optional toggle) */
-
-.countdown-page.light-theme {
-  --green: #3f6b00;
-  --green-dim: rgba(40, 80, 10, 0.65);
-  --text-soft: rgba(20, 50, 30, 0.7);
-  --card-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.85), rgba(225, 240, 228, 0.85));
-  --card-border: rgba(40, 100, 30, 0.2);
-  --on-green: #f4ffe0;
-  background: linear-gradient(180deg, #eaf6ee, #dcefe2 50%, #e6f3ea);
-}
-
-.light-theme .countdown-hero h2,
-.light-theme .countdown-card h1 { color: #0b2217; }
-.light-theme .time-unit span { text-shadow: none; }
-.light-theme .countdown-bg::after { background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(20, 60, 30, 0.12) 100%); }
-.light-theme .cd-grid { background-image: radial-gradient(rgba(20, 80, 40, 0.18) 1px, transparent 1.5px); }
-.light-theme .theme-toggle,
-.light-theme .menu-dots { background: rgba(255, 255, 255, 0.7); }
-.light-theme .countdown-dropdown { background: rgba(255, 255, 255, 0.97); }
-.light-theme .admin-passcode { background: #fff; }
-.light-theme .cd-btn-primary { color: var(--on-green); background: #2f6b12; border-color: #2f6b12; }
 
 /* ANIMATION */
 
-@keyframes livePulse {
-  0% { box-shadow: 0 0 0 0 rgba(212, 251, 12, 0.55); }
-  70%, 100% { box-shadow: 0 0 0 9px rgba(212, 251, 12, 0); }
-}
-
-@keyframes orbDrift {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(3vw, 2vh, 0); }
+@keyframes separatorPulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.75; }
 }
 
 /* MOBILE */
 
-@media (max-width: 700px) {
-  .countdown-page {
-    gap: 28px;
-    padding-top: max(84px, calc(env(safe-area-inset-top) + 70px));
+@media (max-width: 600px) {
+  .countdown-header {
+    top: 19%;
   }
 
-  .countdown-logo { width: clamp(140px, 42vw, 180px); }
-
-  .countdown-hero h2 { font-size: 22px; margin-top: 18px; }
-
-  .countdown-pill { font-size: 9px; letter-spacing: 2px; padding: 8px 14px; }
-
-  .countdown {
-    width: 100%;
-    max-width: 420px;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
+  .countdown-logo {
+    width: clamp(145px, 43vw, 190px);
   }
 
-  .countdown-group { display: contents; }
-
-  .time-unit {
-    width: auto;
-    min-width: 0;
-    padding: 18px 2px 14px;
-    border-radius: 14px;
+  .countdown-menu-wrapper {
+    top: 20px;
+    right: 15px;
   }
 
-  .time-unit span { font-size: clamp(26px, 8.4vw, 38px); }
+  .menu-dots {
+    width: 35px;
+    height: 32px;
+  }
+
+  .countdown-container {
+    top: 70%;
+    padding: 0 8px;
+  }
+
+  .countdown,
+  .countdown-group {
+    gap: clamp(3px, 1.5vw, 8px);
+  }
+
+  .time-unit span {
+    font-size: clamp(27px, 8vw, 42px);
+    letter-spacing: -0.07em;
+  }
 
   .time-unit small {
-    margin-top: 10px;
-    font-size: 8px;
-    letter-spacing: 1px;
+    font-size: clamp(5px, 1.5vw, 7px);
+    letter-spacing: clamp(1px, 0.4vw, 2px);
+    margin-top: 14px;
   }
 
-  .countdown-actions { width: 100%; max-width: 420px; flex-direction: column; }
-  .cd-btn { width: 100%; min-height: 50px; }
+  .separator {
+    font-size: clamp(21px, 5.5vw, 27px);
+  }
 
-  .theme-toggle { left: max(14px, env(safe-area-inset-left)); }
-  .countdown-menu-wrapper { right: max(14px, env(safe-area-inset-right)); }
+  .screen-back {
+    top: 25px;
+    left: 20px;
+  }
 
-  .countdown-card { padding: 28px 20px; border-radius: 18px; }
-  .screen-back { left: max(14px, env(safe-area-inset-left)); }
+  .countdown-card {
+    padding: 30px 22px;
+  }
 }
 
 @media (max-width: 360px) {
-  .countdown { gap: 6px; }
-  .time-unit small { font-size: 7px; letter-spacing: 0.5px; }
-  .theme-toggle { padding: 0 10px; letter-spacing: 1px; }
+  .countdown,
+  .countdown-group {
+    gap: 3px;
+  }
+
+  .time-unit span {
+    font-size: 26px;
+  }
+
+  .time-unit small {
+    font-size: 5px;
+    letter-spacing: 0.8px;
+    margin-top: 12px;
+  }
+
+  .separator {
+    font-size: 21px;
+  }
+}
+
+@media (max-width: 600px) and (max-height: 650px) {
+  .countdown-header {
+    top: 12%;
+  }
+
+  .countdown-container {
+    top: 72%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cd-orb, .countdown-pill i { animation: none; }
+  .separator {
+    animation: none;
+  }
 }
+/* beta gate additions */
+.beta-apply {
+  margin-top: 12px;
+  background: transparent;
+  color: var(--green);
+}
+
+.admin-passcode { font-size: 16px; box-sizing: border-box; }

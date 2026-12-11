@@ -67,9 +67,7 @@ export default function Countdown({ onLogin }) {
   function checkPasscode(event) {
     event.preventDefault();
 
-    const entered = passcode.trim();
-
-    if (screen === "beta" && entered.toUpperCase() === BETA_PASSCODE) {
+    if (screen === "beta" && passcode.trim().toUpperCase() === BETA_PASSCODE) {
       sessionStorage.setItem(BETA_UNLOCK_KEY, "true");
       onLogin();
     } else if (screen === "admin" && passcode === ADMIN_PASSCODE) {
@@ -84,32 +82,16 @@ export default function Countdown({ onLogin }) {
   return (
     <div className={`countdown-page ${theme === "light" ? "light-theme" : ""}`}>
 
-      <div className="countdown-bg" aria-hidden="true">
-        <span className="cd-orb cd-orb-a" />
-        <span className="cd-orb cd-orb-b" />
-        <span className="cd-grid" />
-      </div>
-
       <header className="countdown-header">
         <img
           src="/Assets/logo.png"
           className="countdown-logo"
           alt="TrenchTalk"
         />
-        {screen === "countdown" && (
-          <div className="countdown-hero">
-            <div className="countdown-pill">
-              <i /> {isLive ? "LIVE NOW" : "LAUNCHING 20 DEC 2026"}
-            </div>
-            <h2>The home of crypto communities.</h2>
-            <p>Chat coins, join alpha rooms and trade ideas with the trenches.</p>
-          </div>
-        )}
       </header>
 
       <div className="countdown-controls">
 
-        {screen === "countdown" && (
         <button
           className="theme-toggle"
           onClick={toggleTheme}
@@ -117,7 +99,6 @@ export default function Countdown({ onLogin }) {
         >
           {theme === "dark" ? "☀ LIGHT MODE" : "☾ DARK MODE"}
         </button>
-        )}
 
         <div className="countdown-menu-wrapper">
           <button
@@ -131,7 +112,7 @@ export default function Countdown({ onLogin }) {
           {menuOpen && (
             <div className="countdown-dropdown">
               <button onClick={() => openScreen("beta")}>
-                Beta Access
+                Beta Testing
               </button>
 
               <button onClick={() => openScreen("admin")}>
@@ -168,25 +149,6 @@ export default function Countdown({ onLogin }) {
                 </div>
               ))}
 
-            </div>
-          )}
-
-          {!isLive && (
-            <div className="countdown-actions">
-              <a
-                className="cd-btn cd-btn-primary"
-                href="mailto:trenchtalker@gmail.com?subject=TrenchTalk%20Beta%20Testing"
-              >
-                APPLY FOR BETA ↗
-              </a>
-              <a
-                className="cd-btn"
-                href="https://x.com/UKTrenchTalk"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                FOLLOW ON X ↗
-              </a>
             </div>
           )}
 
