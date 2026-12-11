@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import "./Countdown.css";
 
 const ADMIN_PASSCODE = "LOWKAXBI";
+const BETA_PASSCODE = "YEPIMALLOWEDTOBETATEST";
+const BETA_UNLOCK_KEY = "tt-beta-unlocked-v2";
 
 export default function Countdown({ onLogin }) {
   const launchDate = new Date("2026-12-20T12:00:00Z").getTime();
@@ -65,7 +67,12 @@ export default function Countdown({ onLogin }) {
   function checkPasscode(event) {
     event.preventDefault();
 
-    if (passcode === ADMIN_PASSCODE) {
+    const entered = passcode.trim();
+
+    if (screen === "beta" && entered.toUpperCase() === BETA_PASSCODE) {
+      sessionStorage.setItem(BETA_UNLOCK_KEY, "true");
+      onLogin();
+    } else if (screen === "admin" && passcode === ADMIN_PASSCODE) {
       sessionStorage.setItem("tt-admin-unlocked", "true");
       onLogin();
     } else {
@@ -77,16 +84,32 @@ export default function Countdown({ onLogin }) {
   return (
     <div className={`countdown-page ${theme === "light" ? "light-theme" : ""}`}>
 
+      <div className="countdown-bg" aria-hidden="true">
+        <span className="cd-orb cd-orb-a" />
+        <span className="cd-orb cd-orb-b" />
+        <span className="cd-grid" />
+      </div>
+
       <header className="countdown-header">
         <img
           src="/Assets/logo.png"
           className="countdown-logo"
           alt="TrenchTalk"
         />
+        {screen === "countdown" && (
+          <div className="countdown-hero">
+            <div className="countdown-pill">
+              <i /> {isLive ? "LIVE NOW" : "LAUNCHING 20 DEC 2026"}
+            </div>
+            <h2>The home of crypto communities.</h2>
+            <p>Chat coins, join alpha rooms and trade ideas with the trenches.</p>
+          </div>
+        )}
       </header>
 
       <div className="countdown-controls">
 
+        {screen === "countdown" && (
         <button
           className="theme-toggle"
           onClick={toggleTheme}
@@ -94,6 +117,7 @@ export default function Countdown({ onLogin }) {
         >
           {theme === "dark" ? "☀ LIGHT MODE" : "☾ DARK MODE"}
         </button>
+        )}
 
         <div className="countdown-menu-wrapper">
           <button
@@ -107,7 +131,7 @@ export default function Countdown({ onLogin }) {
           {menuOpen && (
             <div className="countdown-dropdown">
               <button onClick={() => openScreen("beta")}>
-                Beta Testing
+                Beta Access
               </button>
 
               <button onClick={() => openScreen("admin")}>
@@ -147,6 +171,25 @@ export default function Countdown({ onLogin }) {
             </div>
           )}
 
+          {!isLive && (
+            <div className="countdown-actions">
+              <a
+                className="cd-btn cd-btn-primary"
+                href="mailto:trenchtalker@gmail.com?subject=TrenchTalk%20Beta%20Testing"
+              >
+                APPLY FOR BETA ↗
+              </a>
+              <a
+                className="cd-btn"
+                href="https://x.com/UKTrenchTalk"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                FOLLOW ON X ↗
+              </a>
+            </div>
+          )}
+
         </main>
       )}
 
@@ -161,32 +204,55 @@ export default function Countdown({ onLogin }) {
           </button>
 
           {screen === "beta" && (
-            <div className="countdown-card">
+            <form className="countdown-card" onSubmit={checkPasscode}>
 
               <div className="screen-eyebrow">
-                TRENCHTALK COMMUNITY
+                BETA TESTERS
               </div>
 
-              <h1>Become a beta tester.</h1>
+              <h1>Beta access.</h1>
 
               <p>
-                Want to get involved before the official launch?
-                We're looking for people interested in testing
-                TrenchTalk and helping shape the platform.
+                Enter your beta tester passcode to get early access
+                to TrenchTalk.
               </p>
 
+              <input
+                className="admin-passcode"
+                type="password"
+                placeholder="Enter beta passcode"
+                value={passcode}
+                onChange={(event) => setPasscode(event.target.value)}
+                autoComplete="off"
+                autoFocus
+              />
+
+              {error && (
+                <div className="passcode-error">
+                  {error}
+                </div>
+              )}
+
+              <button
+                className="admin-submit"
+                type="submit"
+                disabled={!passcode.trim()}
+              >
+                UNLOCK BETA ↗
+              </button>
+
               <a
-                className="beta-email-button"
+                className="beta-email-button beta-apply"
                 href="mailto:trenchtalker@gmail.com?subject=TrenchTalk%20Beta%20Testing"
               >
-                APPLY FOR BETA ACCESS ↗
+                NO CODE? APPLY FOR ACCESS ↗
               </a>
 
               <span className="beta-email">
                 trenchtalker@gmail.com
               </span>
 
-            </div>
+            </form>
           )}
 
           {screen === "admin" && (
