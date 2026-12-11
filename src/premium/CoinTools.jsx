@@ -27,12 +27,38 @@ export function useWatchlist() {
 
 // Small shared toast for coin tools.
 let toastFn = null;
-export function coinToast(text) { toastFn?.(text); }
+let toastTimer = null;
+let toastSeq = 0;
+export function coinToast(text) {
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  if (!text) { toastFn?.(null); return; }
+  const id = ++toastSeq;
+  toastFn?.({ id, text });
+  toastTimer = setTimeout(() => {
+    toastTimer = null;
+    toastFn?.((cur) => (cur && cur.id === id ? null : cur));
+  }, 2200);
+}
 export function CoinToastHost() {
-  const [t, setT] = useState("");
-  useEffect(() => { toastFn = setT; return () => { toastFn = null; }; }, []);
-  useEffect(() => { if (!t) return undefined; const x = setTimeout(() => setT(""), 3800); return () => clearTimeout(x); }, [t]);
-  return t ? <div className="ttpm-toast" role="status">{t}</div> : null;
+  const [t, setT] = useState(null);
+  useEffect(() => {
+    toastFn = setT;
+    const clear = () => { if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; } setT(null); };
+    window.addEventListener("popstate", clear);
+    window.addEventListener("hashchange", clear);
+    return () => {
+      toastFn = null;
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      window.removeEventListener("popstate", clear);
+      window.removeEventListener("hashchange", clear);
+    };
+  }, []);
+  if (!t) return null;
+  return (
+    <button type="button" className="ttpm-toast" role="status" aria-live="polite" title="Dismiss" onClick={() => coinToast("")}>
+      {t.text}
+    </button>
+  );
 }
 
 async function toggleWatch({ uid, items, premium, ids }, coin) {

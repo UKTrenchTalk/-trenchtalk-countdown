@@ -213,7 +213,7 @@ button.ttpm-lock:hover { background: color-mix(in srgb, var(--ttpm-ink) 14%, tra
 .ttpm-watch-copy { display: grid; text-align: left; line-height: 1.15; }
 .ttpm-watch-copy small { color: var(--tt-text-muted); }
 .ttpm-watch-bell { display: grid; color: var(--ttpm-ink); }
-.ttpm-toast { position: fixed; left: 50%; bottom: calc(var(--tt-tabbar-h, 0px) + 24px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9500; max-width: min(92vw, 460px); padding: 11px 16px; border-radius: 14px; background: var(--tt-sidebar); color: var(--tt-sidebar-text); border: 1px solid var(--tt-sidebar-line); font-size: 13.5px; font-weight: 600; box-shadow: var(--tt-shadow-lg); }
+.ttpm-toast { position: fixed; left: 50%; bottom: calc(var(--tt-tabbar-h, 0px) + 24px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9500; max-width: min(92vw, 460px); padding: 11px 16px; border-radius: 14px; background: var(--tt-sidebar); color: var(--tt-sidebar-text); border: 1px solid var(--tt-sidebar-line); font-family: inherit; font-size: 13.5px; font-weight: 600; box-shadow: var(--tt-shadow-lg); cursor: pointer; }
 
 /* split view */
 .ttpm-split-toggle { display: flex; justify-content: flex-end; margin: -4px 0 0; }
