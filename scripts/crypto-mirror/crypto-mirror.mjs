@@ -32,9 +32,9 @@ async function rehost(url) {
 
 async function fetchTimeline(handle) {
   const url = `https://syndication.twitter.com/srv/timeline-profile/screen-name/${handle}?showReplies=false`;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html" } });
-    if (r.status === 429) { await sleep(4000 * (attempt + 1)); continue; }
+    if (r.status === 429) { await sleep(12000 * (attempt + 1)); continue; }
     if (!r.ok) throw new Error("HTTP " + r.status);
     const html = await r.text();
     const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
@@ -99,7 +99,7 @@ if (!DRY) {
 const { Timestamp } = DRY ? {} : await import("firebase-admin/firestore");
 
 let ok = 0, failed = 0, published = 0;
-for (const handle of HANDLES) {
+for (const handle of [...HANDLES].sort(() => Math.random() - 0.5)) {
   try {
     const tweets = await fetchTimeline(handle);
     const fresh = pick(handle, tweets);
