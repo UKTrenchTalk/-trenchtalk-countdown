@@ -190,3 +190,47 @@
   .tt-cm-view.tt30-room .tt30-hero .tt-cm-servermenu-button { display: grid !important; place-items: center; width: 36px !important; height: 36px !important; min-height: 0 !important; padding: 0 !important; border-radius: 50% !important; border: 1px solid var(--tt-border) !important; background: var(--tt-surface-2) !important; color: var(--tt-text); }
   .tt-cm-view.tt30-room .tt-chat { height: min(720px, calc(100dvh - 150px)) !important; }
 }
+
+/* ===== tt30b: desktop = viewport-locked workspace (slim top bar + stream | spotlight & rooms rail) ===== */
+@media (min-width: 751px) {
+  .tt-cm-view.tt30-room { height: calc(100dvh - 92px); max-height: calc(100dvh - 92px); overflow: hidden; gap: 10px; }
+  .tt30-topbar { position: relative; z-index: 30; flex: none; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 10px; border-radius: 18px; background: var(--tt-surface); border: 1px solid var(--tt30-line); overflow: visible; }
+  .tt30-iconbtn { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--tt-surface-2); color: var(--tt-text); cursor: pointer; }
+  .tt30-topbar-room { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .tt30-room-name { flex: none; color: var(--tt-text); font-size: 17px; font-weight: 800; }
+  .tt30-room-topic { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 10px; border-left: 1px solid var(--tt30-line); color: var(--tt-text-muted); font-size: 13.5px; }
+  .tt30-topbar-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+  .tt30-topbar-actions .tt-cm-join { height: 36px; }
+  .tt30-topbar-actions .tt-cm-servermenu { position: relative; }
+  .tt30-topbar-actions .tt-cm-servermenu-button { display: grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--tt30-line); background: var(--tt-surface-2); color: var(--tt-text); }
+  .tt30-topbar-actions .tt-cm-servermenu-button span { display: none; }
+  .tt30-topbar-actions .tt-cm-servermenu-list { position: absolute; right: 0; left: auto; top: calc(100% + 8px); z-index: 60; min-width: 230px; max-height: none; overflow: visible; }
+  .tt-cm-view.tt30-room > .tt-cm-back, .tt-cm-view.tt30-room .tt-cm-chanbar { display: none !important; }
+  .tt-cm-view.tt30-room .tt-cm-layout { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 1fr) clamp(280px, 26vw, 330px); align-items: stretch; }
+  .tt-cm-view.tt30-room .tt-cm-main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .tt-cm-view.tt30-room .tt-cm-chatwrap, .tt-cm-view.tt30-room .tt-cm-feed { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .tt-cm-view.tt30-room .tt-chat { flex: 1 1 auto; min-height: 0; height: auto !important; }
+  .tt-cm-view.tt30-room .tt-cm-main > :not(.tt-cm-chatwrap):not(.tt-cm-feed) { overflow-y: auto; min-height: 0; }
+  .tt-cm-view.tt30-room .tt30-rail { position: static; max-height: none; height: 100%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
+  .tt30-spot { padding: 0 0 12px; overflow: hidden; flex: none; }
+  .tt30-spot-banner { height: 64px; background: linear-gradient(115deg, color-mix(in srgb, var(--tt30-acc) 70%, var(--tt-surface-2)), color-mix(in srgb, var(--tt30-acc) 10%, var(--tt-surface-2)) 72%); background-size: cover; background-position: center; }
+  .tt30-spot-id { display: flex; align-items: flex-end; gap: 10px; margin: -26px 14px 0; min-width: 0; }
+  .tt30-spot-icon { flex: none; border-radius: 18px !important; box-shadow: 0 0 0 4px var(--tt-surface); }
+  .tt30-spot-id > div { display: grid; min-width: 0; padding-bottom: 2px; }
+  .tt30-spot-id b { color: var(--tt-text); font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tt30-spot-id small { color: var(--tt-text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tt30-spot > .tt-cm-error, .tt30-spot > .tt30-sheet-token { margin: 10px 14px 0; }
+  .tt30-roomlist { display: grid; gap: 3px; margin: 12px 8px 0; }
+  .tt30-roomlist-head { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 4px; color: var(--tt-text-muted); font-size: 11.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+  .tt30-roomlist-head .tt30-link { padding: 0; color: var(--tt-text); }
+  .tt30-roomrow { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--tt-text-muted); font: inherit; font-size: 14px; font-weight: 750; text-align: left; cursor: pointer; }
+  .tt30-roomrow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tt30-roomrow:hover { background: var(--tt-surface-2); color: var(--tt-text); }
+  .tt30-roomrow.is-active { background: var(--tt30-acc); color: var(--tt30-ink); }
+  .tt30-roomrow .tt30-room-dot { box-shadow: none; }
+}
+@media (min-width: 751px) and (max-width: 1100px) {
+  .tt-cm-view.tt30-room .tt-cm-layout { grid-template-columns: minmax(0, 1fr) 270px; }
+  .tt30-pulse { grid-template-columns: 1fr; }
+}
+@media (min-width: 751px) { .tt30-topbar-actions .tt-cm-servermenu-button svg { width: 18px; height: 18px; } }
