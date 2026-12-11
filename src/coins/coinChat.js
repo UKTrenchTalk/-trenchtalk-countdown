@@ -1,5 +1,5 @@
 // TC-49: per-coin Global Chat + live viewer presence (Firestore).
-//   coinChats/{coinKey}/messages/{id}  { uid, text<=500, sentiment?: bull|bear, createdAt, name, username, avatarUrl }
+//   coinChats/{coinKey}/messages/{id}  { uid, text<=500, sentiment?: bull|bear, replyTo?: {id,uid,name,text},  createdAt, name, username, avatarUrl }
 //   coinChats/{coinKey}/viewers/{uid}  { at }  heartbeat every 30s; "watching" = seen in the last 90s.
 import { collection, deleteDoc, doc, getCountFromServer, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, where, writeBatch } from "firebase/firestore";
 import { db } from "../firebase.js";
@@ -30,7 +30,7 @@ export async function loadOlder(key, cursor) {
   return { rows: snap.docs.map(rowOf).reverse(), cursor: snap.docs.at(-1) || cursor, more: snap.docs.length >= 30 };
 }
 
-export async function sendMessage(key, { uid, name, username, avatarUrl }, text, sentiment) {
+export async function sendMessage(key, { uid, name, username, avatarUrl }, text, sentiment, replyTo) {
   const body = String(text || "").replace(/\s+$/g, "").replace(/^\s+/g, "").slice(0, CHAT_MAX);
   if (!key || !uid || !body) return;
   const batch = writeBatch(db);
@@ -39,6 +39,7 @@ export async function sendMessage(key, { uid, name, username, avatarUrl }, text,
     uid,
     text: body,
     ...(sentiment === "bull" || sentiment === "bear" ? { sentiment } : {}),
+    ...(replyTo?.id ? { replyTo: { id: String(replyTo.id).slice(0, 40), uid: String(replyTo.uid || "").slice(0, 128), name: String(replyTo.name || "").slice(0, 60), text: String(replyTo.text || "").slice(0, 140) } } : {}),
     createdAt: serverTimestamp(),
     name: String(name || "").slice(0, 60),
     username: String(username || "").slice(0, 32),

@@ -5,6 +5,7 @@
 // the composer never re-render the whole history. Read receipts / unread clears only write when needed.
 // Looks: grouped bubbles with in-bubble times and sent/seen ticks, day separators, send animation, a full-screen
 // image viewer, and a photo-gallery picker with previews, removal and on-device compression before upload.
+import SwipeRow from "./SwipeToReply.jsx"; // TC-55: swipe right on a message to reply
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy,
@@ -212,7 +213,7 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
     {mine && !message.deleted && <Ticks state={status} />}
   </span>;
   const onlyMedia = isImage && !hasText && !message.replyTo;
-  return <article
+  return <SwipeRow as="article" onReply={() => actions.reply(message)} disabled={Boolean(message.deleted || message.optimistic || editing)}
     className={`ttdm-row ${mine ? "mine" : "theirs"} ${start ? "is-start" : ""} ${end ? "is-end" : ""} ${message.optimistic ? "is-pending" : ""} ${message._fresh ? "is-new" : ""}`}
     onContextMenu={event => actions.menu(event, message)}
     onTouchStart={event => actions.press(event, message)}
@@ -243,7 +244,7 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
       {mine && <button type="button" className="danger" title="Delete" aria-label="Delete" onClick={() => actions.remove(message)}><Icon name="trash" size={15} /></button>}
       <button type="button" title="More" aria-label="More actions" onClick={event => actions.menu(event, message)}><Icon name="more" size={18} stroke={3} /></button>
     </div>}
-  </article>;
+  </SwipeRow>;
 });
 
 // The message box owns its own text. Typing re-renders only this small component, never the conversation.

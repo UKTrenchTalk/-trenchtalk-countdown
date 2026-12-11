@@ -1349,11 +1349,16 @@ service cloud.firestore {
       match /messages/{msgId} {
         allow get, list: if validCoinKey();
         allow create: if validCoinKey() && notRestricted()
-          && incoming().keys().hasOnly(['uid', 'text', 'sentiment', 'createdAt', 'name', 'username', 'avatarUrl'])
+          && incoming().keys().hasOnly(['uid', 'text', 'sentiment', 'replyTo', 'createdAt', 'name', 'username', 'avatarUrl'])
           && incoming().keys().hasAll(['uid', 'text', 'createdAt'])
           && incoming().uid == request.auth.uid
           && incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 500
           && (!('sentiment' in incoming()) || incoming().sentiment in ['bull', 'bear'])
+          && (!('replyTo' in incoming()) || (incoming().replyTo is map
+                && incoming().replyTo.keys().hasOnly(['id', 'uid', 'name', 'text'])
+                && incoming().replyTo.keys().hasAll(['id', 'text'])
+                && isStr(incoming().replyTo.id, 40) && isStr(incoming().replyTo.get('uid', ''), 128)
+                && isStr(incoming().replyTo.get('name', ''), 60) && isStr(incoming().replyTo.text, 140)))
           && incoming().createdAt == request.time
           && isStr(incoming().get('name', ''), 60)
           && isStr(incoming().get('username', ''), 32)

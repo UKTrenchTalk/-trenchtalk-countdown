@@ -5,6 +5,7 @@ import { TTIcon } from "../components/TTLogo.jsx";
 import { isStaffProfile } from "../admin/adminService.js";
 import { useMentionPicker, renderMentions } from "../mentions/MentionPicker.jsx"; // TC-54
 import { dispatchMentions } from "../mentions/mentionService.js";
+import SwipeRow from "../components/SwipeToReply.jsx"; // TC-55
 import { CHAT_MAX, deleteMessage, loadOlder, sendMessage, watchMessages } from "./coinChat.js";
 
 function ago(ms, now) {
@@ -31,6 +32,7 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin, coinAdd
   const [text, setText] = useState("");
   const [sentiment, setSentiment] = useState("");
   const [sending, setSending] = useState(false);
+  const [replyTo, setReplyTo] = useState(null); // TC-55: { id, uid, name, text }
   const [unseen, setUnseen] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const listRef = useRef(null);
@@ -103,16 +105,21 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin, coinAdd
     setSending(true); setError("");
     try {
       const from = { uid, name: me?.displayName || me?.username || "", username: me?.username || "", avatarUrl: me?.avatarUrl || "" };
-      const messageId = await sendMessage(coinKey, from, body, sentiment);
+      const messageId = await sendMessage(coinKey, from, body, sentiment, replyTo);
       dispatchMentions(body, from, { surface: "coin", messageId, coinKey, coinSymbol: symbol, coinAddress, coinChain },
         { known: new Map(chatters.map((c) => [c.username.toLowerCase(), c.uid])) }).catch(() => {});
-      setText(""); setSentiment("");
+      setText(""); setSentiment(""); setReplyTo(null);
       atBottomRef.current = true;
     } catch (err) {
       setError(err?.code === "permission-denied" ? "Slow down a second, or your account can't chat right now." : "Message didn't send. Try again.");
     } finally { setSending(false); }
   }
 
+  const startReply = (row) => {
+    if (!uid) { onRequireLogin?.(); return; }
+    setReplyTo({ id: row.id, uid: row.uid, name: row.name || row.username || "", text: String(row.text || "").slice(0, 140) });
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
   const remove = async (row) => { try { await deleteMessage(coinKey, row.id); setOlder((prev) => prev.filter((r) => r.id !== row.id)); } catch { setError("Couldn't delete that message."); } };
 
   return (
@@ -132,7 +139,7 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin, coinAdd
           const grouped = prev && prev.uid === row.uid && msOf(row) - msOf(prev) < 120_000 && !row.sentiment;
           const fallback = { displayName: row.name, username: row.username, avatarUrl: row.avatarUrl };
           return (
-            <article key={row.id} className={`tt-cchat-msg ${grouped ? "is-grouped" : ""} ${row.pending ? "is-pending" : ""} ${row.uid === uid ? "is-mine" : ""} ${myHandle && row.uid !== uid && new RegExp(`(^|[\\s(])@${myHandle}\\b`, "i").test(row.text || "") ? "tt-msg-mentions-me" : ""}`}>
+            <SwipeRow as="article" key={row.id} onReply={() => startReply(row)} disabled={!uid || row.pending} className={`tt-cchat-msg ${grouped ? "is-grouped" : ""} ${row.pending ? "is-pending" : ""} ${row.uid === uid ? "is-mine" : ""} ${myHandle && row.uid !== uid && new RegExp(`(^|[\\s(])@${myHandle}\\b`, "i").test(row.text || "") ? "tt-msg-mentions-me" : ""}`}>
               <div className="tt-cchat-ava">{!grouped && <UserAvatar uid={row.uid} fallback={fallback} size={32} decoration={false} />}</div>
               <div className="tt-cchat-main">
                 {!grouped && (
@@ -141,6 +148,7 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin, coinAdd
                     <time dateTime={msOf(row) ? new Date(msOf(row)).toISOString() : undefined}>{ago(msOf(row), now)}</time>
                   </div>
                 )}
+                {row.replyTo?.id && <div className="tt-cchat-quote"><b>{row.replyTo.name || "Member"}</b><span>{row.replyTo.text}</span></div>}
                 <p className="tt-cchat-text">
                   {row.sentiment && <span className={`tt-cchat-tag is-${row.sentiment}`}>{row.sentiment === "bull" ? "▲ Bullish" : "▼ Bearish"}</span>}
                   {renderMentions(row.text, myHandle)}
@@ -151,19 +159,20 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin, coinAdd
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
                 </button>
               )}
-            </article>
+            </SwipeRow>
           );
         })}
       </div>
       {unseen > 0 && <button type="button" className="tt-cchat-new" onClick={jumpDown}>{unseen} new message{unseen === 1 ? "" : "s"} ↓</button>}
       {error && <p className="tt-cchat-error" role="alert">{error}</p>}
+      {uid && replyTo && <div className="tt-cchat-replybar"><span>Replying to <b>{replyTo.name || "Member"}</b><em>{replyTo.text}</em></span><button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}>×</button></div>}
       {uid ? (
         <form className="tt-cchat-compose" onSubmit={send}>
           <div className="tt-cchat-sent" role="group" aria-label="Sentiment">
             <button type="button" className={`is-bull ${sentiment === "bull" ? "is-on" : ""}`} aria-pressed={sentiment === "bull"} title="Bullish" onClick={() => setSentiment((s) => (s === "bull" ? "" : "bull"))}>▲</button>
             <button type="button" className={`is-bear ${sentiment === "bear" ? "is-on" : ""}`} aria-pressed={sentiment === "bear"} title="Bearish" onClick={() => setSentiment((s) => (s === "bear" ? "" : "bear"))}>▼</button>
           </div>
-          <input ref={inputRef} value={text} maxLength={CHAT_MAX} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { mention.onKeyDown(e); }} onSelect={mention.onSelect} autoComplete="off" placeholder={`Chat about $${symbol}…`} aria-label="Message" enterKeyHint="send" />
+          <input ref={inputRef} value={text} maxLength={CHAT_MAX} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { mention.onKeyDown(e); if (e.key === "Escape" && replyTo) setReplyTo(null); }} onSelect={mention.onSelect} autoComplete="off" placeholder={`Chat about $${symbol}…`} aria-label="Message" enterKeyHint="send" />
           {mention.picker}
           {text.length > CHAT_MAX - 80 && <span className="tt-cchat-count">{CHAT_MAX - text.length}</span>}
           <button type="submit" className="tt-cchat-send" disabled={!text.trim() || sending} aria-label="Send">

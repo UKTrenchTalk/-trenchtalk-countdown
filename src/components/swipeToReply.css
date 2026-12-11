@@ -1,0 +1,15 @@
+/* Swipe-to-reply (touch only). The row slides right; the reply cue sits just left of it. */
+.tt-swipe { touch-action: pan-y; position: relative; will-change: auto; }
+.tt-swipe.is-swiping { will-change: transform; user-select: none; -webkit-user-select: none; }
+.tt-swipe-cue {
+  position: absolute; left: -40px; top: 50%; width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; pointer-events: none; opacity: 0;
+  transform: translate3d(0, -50%, 0) scale(.6);
+  background: var(--tt-surface-2, rgba(127,127,127,.18)); color: var(--tt-text-muted, #8a8f98);
+  transition: background .14s ease, color .14s ease;
+}
+.tt-swipe-cue.is-armed { background: var(--tt-accent, #4f8cff); color: var(--tt-accent-ink, #fff); }
+.tt-swipe-cue.is-armed svg { animation: tt-swipe-pop .18s ease-out; }
+@keyframes tt-swipe-pop { 0% { transform: scale(.7); } 70% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.tt-chat-list, .ttdm-list, .tt-cchat-list { overflow-x: hidden; }
+@media (prefers-reduced-motion: reduce) { .tt-swipe-cue.is-armed svg { animation: none; } }
