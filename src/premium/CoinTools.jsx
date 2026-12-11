@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { auth } from "../firebase.js";
 import { onAuthStateChanged } from "firebase/auth";
-import { refreshCoin } from "../coins/coinData.js";
+import { coinKey, refreshCoin } from "../coins/coinData.js";
+import { useUnreadMentions } from "../mentions/mentionService.js"; // TC-54
 import { fmtMoney, fmtPrice, fmtChange } from "../coins/format.js";
 import { useLiveProfile } from "../profiles/liveProfiles.jsx";
 import { isPremiumActive, LIMITS, openPremium } from "./premium.js";
@@ -151,6 +152,7 @@ export function CoinPremiumBar({ coin }) {
 
 /** Your watchlist across the top of the Coins page. */
 export function WatchlistStrip({ onOpen }) {
+  const mentionKeys = new Set(useUnreadMentions().filter((n) => n.surface === "coin").map((n) => n.coinKey)); // TC-54
   const wl = useWatchlist();
   const [live, setLive] = useState({});
   const key = wl.items.map((i) => i.id).join(",");
@@ -177,11 +179,12 @@ export function WatchlistStrip({ onOpen }) {
             const m = c?.market || {};
             const ch = Number(m.priceChange24h);
             return (
-              <button key={it.id} type="button" className="ttpm-watch-item" onClick={() => onOpen?.(c || coinFromItem(it))}>
+              <button key={it.id} type="button" className="ttpm-watch-item is-mention-host" onClick={() => onOpen?.(c || coinFromItem(it))}>
                 {it.imageUrl || c?.imageUrl ? <img src={it.imageUrl || c?.imageUrl} alt="" /> : <span className="ttpm-featured-fallback">{String(it.symbol || "?").slice(0, 3)}</span>}
                 <span className="ttpm-watch-copy"><b>${it.symbol}</b><small>{fmtMoney(m.marketCapOrFdv) || "…"}</small></span>
                 <span className={Number.isFinite(ch) ? (ch >= 0 ? "is-up" : "is-down") : ""}>{fmtChange(m.priceChange24h) || ""}</span>
                 {it.alertActive && <span className="ttpm-watch-bell" title="Alert set"><BellIcon /></span>}
+                {mentionKeys.has(coinKey(coinFromItem(it))) && <span className="tt-mention-dot is-corner" role="status" aria-label="You were mentioned in this coin's chat" />}
               </button>
             );
           })}

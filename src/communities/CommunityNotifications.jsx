@@ -1,6 +1,8 @@
 // Community likes/replies in the Notifications page (users/{uid}/notifications).
 import { UserAvatar, UserName } from "../profiles/liveProfiles.jsx";
 import "./communitiesShared.css";
+import { mentionTitle, mentionWhere, requestOpenMention } from "../mentions/mentionService.js"; // TC-54
+import "../mentions/mentions.css";
 
 function ago(value) {
   const ms = value?.toMillis ? value.toMillis() : Date.now();
@@ -13,6 +15,23 @@ function ago(value) {
 
 export default function CommunityNotifications({ items, onOpenCommunity, onOpenPost, onOpenProfile, onDismiss }) {
   return items.map(item => {
+    if (item.type === "mention") {
+      // TC-54: "{user} mentioned you" with a button straight to that coin chat / room / DM.
+      const go = () => requestOpenMention(item);
+      return (
+        <article key={item.id} className={`tt-notification-card is-community is-mention ${item.read ? "" : "is-unread"}`} role="button" tabIndex={0}
+          onClick={go} onKeyDown={e => { if (e.key === "Enter") go(); }}>
+          <UserAvatar uid={item.fromUid} size={44} onClick={e => { e?.stopPropagation?.(); onOpenProfile(item.fromUid); }} />
+          <div className="tt-notif-copy">
+            <span><b>{mentionTitle(item)}</b> {mentionWhere(item)}</span>
+            {item.text && <em>“{item.text}”</em>}
+            <small>{ago(item.createdAt)}</small>
+          </div>
+          <button type="button" className="tt-notif-go" onClick={e => { e.stopPropagation(); go(); }}>Go to chat</button>
+          <button type="button" className="tt-notif-dismiss" aria-label="Dismiss notification" onClick={e => { e.stopPropagation(); onDismiss(item.id); }}>×</button>
+        </article>
+      );
+    }
     // out20: post_like / post_reply come from the home feed (no community).
     const isPost = item.type === "post_like" || item.type === "post_reply";
     const reply = item.type === "community_reply" || item.type === "post_reply";

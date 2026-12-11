@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
 import { TTIcon } from "../components/TTLogo.jsx";
 import { isStaffProfile } from "../admin/adminService.js";
+import { useMentionPicker, renderMentions } from "../mentions/MentionPicker.jsx"; // TC-54
+import { dispatchMentions } from "../mentions/mentionService.js";
 import { CHAT_MAX, deleteMessage, loadOlder, sendMessage, watchMessages } from "./coinChat.js";
 
 function ago(ms, now) {
@@ -16,7 +18,7 @@ function ago(ms, now) {
 }
 const msOf = (row) => (row?.createdAt?.toMillis ? row.createdAt.toMillis() : 0);
 
-export default function CoinChat({ coinKey, symbol, uid, onRequireLogin }) {
+export default function CoinChat({ coinKey, symbol, uid, onRequireLogin, coinAddress = "", coinChain = "" }) {
   const me = useLiveProfile(uid);
   const canModerate = isStaffProfile(uid, me?.verified);
   const [live, setLive] = useState([]);
@@ -32,6 +34,7 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin }) {
   const [unseen, setUnseen] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const listRef = useRef(null);
+  const inputRef = useRef(null);
   const atBottomRef = useRef(true);
   const prevCountRef = useRef(0);
   const prependRef = useRef(null);
@@ -51,6 +54,15 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin }) {
     const seen = new Set();
     return [...older, ...live].filter((row) => !seen.has(row.id) && seen.add(row.id));
   }, [older, live]);
+
+  // TC-54: recent chatters first in the @ picker; also a handle -> uid map so mentions skip a lookup.
+  const chatters = useMemo(() => {
+    const seen = new Map();
+    for (let i = rows.length - 1; i >= 0; i -= 1) { const r = rows[i]; if (r.username && !seen.has(r.username.toLowerCase())) seen.set(r.username.toLowerCase(), { uid: r.uid, username: r.username, displayName: r.name, avatarUrl: r.avatarUrl }); }
+    return [...seen.values()];
+  }, [rows]);
+  const mention = useMentionPicker({ value: text, onChange: setText, inputRef, members: chatters, selfUid: uid });
+  const myHandle = String(me?.username || "").toLowerCase();
 
   // Stick to the bottom when already there; otherwise count unseen messages.
   useLayoutEffect(() => {
@@ -90,7 +102,10 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin }) {
     if (!body || sending) return;
     setSending(true); setError("");
     try {
-      await sendMessage(coinKey, { uid, name: me?.displayName || me?.username || "", username: me?.username || "", avatarUrl: me?.avatarUrl || "" }, body, sentiment);
+      const from = { uid, name: me?.displayName || me?.username || "", username: me?.username || "", avatarUrl: me?.avatarUrl || "" };
+      const messageId = await sendMessage(coinKey, from, body, sentiment);
+      dispatchMentions(body, from, { surface: "coin", messageId, coinKey, coinSymbol: symbol, coinAddress, coinChain },
+        { known: new Map(chatters.map((c) => [c.username.toLowerCase(), c.uid])) }).catch(() => {});
       setText(""); setSentiment("");
       atBottomRef.current = true;
     } catch (err) {
@@ -117,7 +132,7 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin }) {
           const grouped = prev && prev.uid === row.uid && msOf(row) - msOf(prev) < 120_000 && !row.sentiment;
           const fallback = { displayName: row.name, username: row.username, avatarUrl: row.avatarUrl };
           return (
-            <article key={row.id} className={`tt-cchat-msg ${grouped ? "is-grouped" : ""} ${row.pending ? "is-pending" : ""} ${row.uid === uid ? "is-mine" : ""}`}>
+            <article key={row.id} className={`tt-cchat-msg ${grouped ? "is-grouped" : ""} ${row.pending ? "is-pending" : ""} ${row.uid === uid ? "is-mine" : ""} ${myHandle && row.uid !== uid && new RegExp(`(^|[\\s(])@${myHandle}\\b`, "i").test(row.text || "") ? "tt-msg-mentions-me" : ""}`}>
               <div className="tt-cchat-ava">{!grouped && <UserAvatar uid={row.uid} fallback={fallback} size={32} decoration={false} />}</div>
               <div className="tt-cchat-main">
                 {!grouped && (
@@ -128,7 +143,7 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin }) {
                 )}
                 <p className="tt-cchat-text">
                   {row.sentiment && <span className={`tt-cchat-tag is-${row.sentiment}`}>{row.sentiment === "bull" ? "▲ Bullish" : "▼ Bearish"}</span>}
-                  {row.text}
+                  {renderMentions(row.text, myHandle)}
                 </p>
               </div>
               {(row.uid === uid || canModerate) && !row.pending && (
@@ -148,7 +163,8 @@ export default function CoinChat({ coinKey, symbol, uid, onRequireLogin }) {
             <button type="button" className={`is-bull ${sentiment === "bull" ? "is-on" : ""}`} aria-pressed={sentiment === "bull"} title="Bullish" onClick={() => setSentiment((s) => (s === "bull" ? "" : "bull"))}>▲</button>
             <button type="button" className={`is-bear ${sentiment === "bear" ? "is-on" : ""}`} aria-pressed={sentiment === "bear"} title="Bearish" onClick={() => setSentiment((s) => (s === "bear" ? "" : "bear"))}>▼</button>
           </div>
-          <input value={text} maxLength={CHAT_MAX} onChange={(e) => setText(e.target.value)} placeholder={`Chat about $${symbol}…`} aria-label="Message" enterKeyHint="send" />
+          <input ref={inputRef} value={text} maxLength={CHAT_MAX} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { mention.onKeyDown(e); }} onSelect={mention.onSelect} autoComplete="off" placeholder={`Chat about $${symbol}…`} aria-label="Message" enterKeyHint="send" />
+          {mention.picker}
           {text.length > CHAT_MAX - 80 && <span className="tt-cchat-count">{CHAT_MAX - text.length}</span>}
           <button type="submit" className="tt-cchat-send" disabled={!text.trim() || sending} aria-label="Send">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>

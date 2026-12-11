@@ -19,7 +19,9 @@ import trendingService from "./Services/trendingservice.js";
 import tokenService from "./Services/tokenservice.js";
 
 import { enrichTokens } from "./Services/marketDataService.js";
-import { searchCoins } from "./coins/coinData.js"; // out32
+import { searchCoins, coinKey } from "./coins/coinData.js"; // out32
+import { startMentionFeed, getUnreadMentions, markMentionRead } from "./mentions/mentionService.js"; // TC-54 @mentions
+import { MentionDot } from "./mentions/MentionPicker.jsx";
 import { AlertWatcher, WatchStar, WatchlistStrip, useWatchlist } from "./premium/CoinTools.jsx"; // TC-46
 import { fmtMoney, fmtPrice, fmtChange, fmtAge } from "./coins/format.js"; // out32
 import "./coins/coins.css"; // out32
@@ -340,9 +342,10 @@ function TokenCard({ token, index, onImageError, onOpen, wl }) {
   const open = () => onOpen?.(token);
   // out32: the whole card opens the coin's chart + stats. Market cap falls back to FDV, clearly labelled.
   return (
-    <article className={`tt-token-card ${onOpen ? "is-clickable" : ""}`} role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined}
+    <article className={`tt-token-card is-mention-host ${onOpen ? "is-clickable" : ""}`} role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined}
       aria-label={onOpen ? `${token.name || token.symbol}: open chart` : undefined}
       onClick={open} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } }}>
+      <MentionDot match={n => n.surface === "coin" && n.coinKey === coinKey(token)} className="is-corner" label="You were mentioned in this coin's chat" />
       <div className="tt-token-card-top">
         <div className="tt-token-identity">
 
@@ -861,12 +864,15 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     return watchNotifications(user.uid, setCommunityNotifications);
   }, [user?.uid]);
   const unreadCommunityNotifications = communityNotifications.filter(item => !item.read).length;
+  // TC-54: one live listener for unread @mentions drives every red dot (tabs, coins, rooms, DMs).
+  useEffect(() => startMentionFeed(user?.uid || ""), [user?.uid]);
+  const [dmFocus, setDmFocus] = useState({ uid: "", key: 0 });
   // out20: live post counts for the profile headers.
   const ownPostCount = useAuthorPostCount(activePage === "profile" ? user?.uid : null);
   const publicPostCount = useAuthorPostCount(activePage === "public-profile" ? (viewingPublicProfile?.uid || viewingPublicProfile?.id) : null);
   useEffect(() => {
     if (activePage !== "notifications" || !user?.uid || !unreadCommunityNotifications) return undefined;
-    const timer = setTimeout(() => markNotificationsRead(user.uid, communityNotifications), 1500);
+    const timer = setTimeout(() => markNotificationsRead(user.uid, communityNotifications.filter(item => item.type !== "mention")), 1500); // mentions stay unread until you open that chat
     return () => clearTimeout(timer);
   }, [activePage, user?.uid, unreadCommunityNotifications, communityNotifications]);
 
@@ -1683,7 +1689,23 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     // TC-47: call cards (feed, profiles) open the coin sheet from anywhere.
     const coin = (e) => { if (e?.detail?.mint) setOpenCoin(e.detail); };
     window.addEventListener("tt:open-coin", coin);
-    return () => { window.removeEventListener("tt:open-premium", open); window.removeEventListener("tt:open-coin", coin); };
+    // TC-54: "mentioned you" toast / notification -> straight to that coin chat, community room or DM.
+    const mention = async (e) => {
+      const id = e?.detail?.id;
+      if (!id || !user?.uid) return;
+      let n = e.detail.surface ? e.detail : getUnreadMentions().find(item => item.id === id) || communityNotifications.find(item => item.id === id);
+      if (!n) { try { const snap = await getDoc(doc(db, "users", user.uid, "notifications", id)); n = snap.exists() ? { id, ...snap.data() } : null; } catch { n = null; } }
+      if (!n || n.type !== "mention") return;
+      markMentionRead(user.uid, id);
+      setMobileSidebarOpen(false);
+      if (n.surface === "coin") {
+        const cg = n.coinChain === "coingecko";
+        setOpenCoin({ ...(cg ? { source: "coingecko", coinId: n.coinAddress } : { chainId: n.coinChain }), mint: n.coinAddress, symbol: n.coinSymbol || "", name: n.coinSymbol || "", openTab: "chat" });
+      } else if (n.surface === "community" && n.communityId) openCommunity(n.communityId, n.messageId || "");
+      else if (n.surface === "dm" && n.fromUid) { setDmFocus({ uid: n.fromUid, key: Date.now() }); navigate("messages"); }
+    };
+    window.addEventListener("tt:open-mention", mention);
+    return () => { window.removeEventListener("tt:open-premium", open); window.removeEventListener("tt:open-coin", coin); window.removeEventListener("tt:open-mention", mention); };
   }); // re-bound each render so navigate() sees the current page
   // Dev-only hook for the box screenshot tests (stripped from production builds).
   if (import.meta.env.DEV && typeof window !== "undefined") window.__ttNavigate = (page) => navigate(page);
@@ -2030,6 +2052,9 @@ useEffect(() => {
             >
               <span className="tt-nav-icon">
                 <Icon name={item.icon} />
+                {item.id === "explore" && <MentionDot match={n => n.surface === "coin"} className="is-nav" label="You were mentioned in a coin chat" />}
+                {item.id === "communities" && <MentionDot match={n => n.surface === "community"} className="is-nav" label="You were mentioned in a community" />}
+                {item.id === "messages" && !unreadMessageCount && <MentionDot match={n => n.surface === "dm"} className="is-nav" label="You were mentioned in a DM" />}
                 {item.id === "notifications" && friendRequests.length + unreadCommunityNotifications > 0 && (
                   <span className="tt-nav-badge" aria-label={`${friendRequests.length + unreadCommunityNotifications} unread notifications`}>
                     {friendRequests.length + unreadCommunityNotifications > 99 ? "99+" : friendRequests.length + unreadCommunityNotifications}
@@ -2323,7 +2348,7 @@ useEffect(() => {
               <div className="tt-market-tabs tt-explore-tabs" role="tablist" aria-label="Explore categories">
                 {[["trending", "Trending"], ["people", "People"], ["communities", "Communities"], ["coins", "Coins"]].map(([id, label]) => (
                   <button key={id} role="tab" aria-selected={exploreTab === id} className={exploreTab === id ? "selected" : ""} onClick={() => setExploreTab(id)}>
-                    {label}
+                    {label}{id === "coins" && <MentionDot match={n => n.surface === "coin"} className="is-inline" label="You were mentioned in a coin chat" />}
                   </button>
                 ))}
               </div>
@@ -2436,7 +2461,7 @@ useEffect(() => {
 
           {/* MESSAGES */}
           {activePage === "messages" && (
-            <Messages user={user} profile={profile} contacts={messageContacts} preferences={appPreferences} onOpenProfile={openPublicProfile} />
+            <Messages user={user} profile={profile} contacts={messageContacts} preferences={appPreferences} onOpenProfile={openPublicProfile} focusUid={dmFocus.uid} focusKey={dmFocus.key} />
           )}
 
 
@@ -2667,6 +2692,9 @@ useEffect(() => {
           >
             <span className="tt-tabbar-icon">
               <Icon name={item.icon} size={item.id === "create" ? 24 : 23} stroke={item.id === "create" ? 2.4 : 1.9} />
+              {item.id === "explore" && <MentionDot match={n => n.surface === "coin"} className="is-nav" />}
+              {item.id === "communities" && <MentionDot match={n => n.surface === "community"} className="is-nav" />}
+              {item.id === "messages" && !unreadMessageCount && <MentionDot match={n => n.surface === "dm"} className="is-nav" />}
               {item.id === "notifications" && friendRequests.length + unreadCommunityNotifications > 0 && <span className="tt-nav-badge">{friendRequests.length + unreadCommunityNotifications > 99 ? "99+" : friendRequests.length + unreadCommunityNotifications}</span>}
               {item.id === "messages" && unreadMessageCount > 0 && <span className="tt-nav-badge">{unreadMessageCount > 99 ? "99+" : unreadMessageCount}</span>}
             </span>

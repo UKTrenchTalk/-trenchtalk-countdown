@@ -22,6 +22,8 @@ import { cleanText, limits, retryMessage, safeUrl } from "../security/guard.js";
 import { addRateStamp, cooldownMessage } from "../security/rateStamp.js";
 import { guardHuman } from "../security/suspicion.js";
 import "../messages44.css";
+import { useMentionPicker, renderMentions } from "../mentions/MentionPicker.jsx"; // TC-54
+import { dispatchMentions, markMentionsRead, useUnreadMentions } from "../mentions/mentionService.js";
 
 const MAX_MESSAGE_LENGTH = 2000;
 
@@ -227,7 +229,7 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
           {isImage && <ChatImage message={message} onOpen={actions.openImage} />}
           {!isImage && message.type === "video" && safeUrl(message.attachment?.url) && <video className="ttdm-video" src={message.attachment.url} controls preload="metadata" playsInline />}
           {!isImage && message.type !== "video" && safeUrl(message.attachment?.url) && <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noopener noreferrer" download><span><Icon name="paperclip" size={18} /></span><div><b>{message.attachment.name}</b><small>{((message.attachment.size || 0) / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}
-          {hasText && <p className="ttdm-text">{message.text}{meta}</p>}
+          {hasText && <p className="ttdm-text">{renderMentions(message.text, me?.username)}{meta}</p>}
         </>}
         {(!hasText || message.deleted) && !editing && meta}
       </div>
@@ -245,7 +247,7 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
 });
 
 // The message box owns its own text. Typing re-renders only this small component, never the conversation.
-const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, sending, uploading, hasReply, hasPhotos, onSend, onTyping, onPickPhotos, onAttach, onEscape }, ref) {
+const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, sending, uploading, hasReply, hasPhotos, onSend, onTyping, onPickPhotos, onAttach, onEscape, peer, peerUid }, ref) {
   const [text, setText] = useState("");
   const [emojiOpen, setEmojiOpen] = useState(false);
   const areaRef = useRef(null);
@@ -270,6 +272,7 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
   useEffect(() => { setEmojiOpen(false); }, [resetKey]);
 
   const change = (value) => { setText(value); onTyping(value); };
+  const mention = useMentionPicker({ value: text, onChange: change, inputRef: areaRef, members: useMemo(() => (peer?.username ? [{ uid: peerUid, ...peer }] : []), [peer, peerUid]) });
   const submit = (event) => {
     event?.preventDefault();
     const value = text.trim();
@@ -279,6 +282,7 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
     onSend(value);
   };
   const keyDown = (event) => {
+    if (mention.onKeyDown(event)) return;
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); return; }
     if (event.key === "Escape") { onEscape(); setEmojiOpen(false); }
   };
@@ -303,6 +307,7 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
       value={text}
       onChange={e => change(e.target.value)}
       onKeyDown={keyDown}
+      onSelect={mention.onSelect}
       onPaste={onPaste}
       placeholder={hasPhotos ? "Add a message…" : placeholder}
       maxLength={MAX_MESSAGE_LENGTH}
@@ -315,11 +320,12 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
       <button type="button" className={`ttdm-emoji ${emojiOpen ? "is-open" : ""}`} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen(open => !open)}><Icon name="smile" size={20} /></button>
       {emojiOpen && <div className="ttdm-emoji-picker" role="dialog" aria-label="Pick an emoji">{PICKER_EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}</div>}
     </div>
+    {mention.picker}
     <button className="ttdm-send" type="submit" aria-label="Send message" disabled={(!text.trim() && !hasPhotos) || sending}><Icon name="send" size={18} stroke={2.1} /></button>
   </form>;
 }));
 
-export default function Messages({ user, profile, contacts = [], preferences = null, onOpenProfile }) {
+export default function Messages({ user, profile, contacts = [], preferences = null, onOpenProfile, focusUid = "", focusKey = 0 }) {
   const shellRef = useRef(null);
   const [activeUid, setActiveUid] = useState("");
   const [conversationReady, setConversationReady] = useState(false);
@@ -364,6 +370,13 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const isPhone = useIsPhone();
   const pageVisible = usePageVisible();
   const activeContact = contacts.find(c => c.uid === activeUid) || null;
+  // TC-54: a "mentioned you" notification opens that exact conversation; an open conversation clears its DM mention dots.
+  useEffect(() => { if (focusUid) { setActiveUid(focusUid); setMobileChatOpen(true); } }, [focusUid, focusKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dmMentions = useUnreadMentions();
+  useEffect(() => {
+    const match = (n) => n.surface === "dm" && n.fromUid === activeUid;
+    if (activeUid && dmMentions.some(match)) markMentionsRead(match);
+  }, [activeUid, dmMentions]);
   const conversationId = useMemo(() => activeUid && user?.uid ? [user.uid, activeUid].sort().join("_") : "", [user?.uid, activeUid]);
   // Only count a chat as "being read" when it is actually on screen (phones auto-select a chat behind the list).
   const viewing = Boolean(activeUid && pageVisible && (!isPhone || mobileChatOpen));
@@ -850,7 +863,11 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       }
       setUploading(false);
       if (text) {
-        try { const mid = await sendText(text, id, queued.length ? null : reply); sentText = text; pushFor("message", activeUid, { conversationId: id, messageId: mid }); }
+        try {
+          const mid = await sendText(text, id, queued.length ? null : reply); sentText = text; pushFor("message", activeUid, { conversationId: id, messageId: mid });
+          dispatchMentions(text, { uid: user.uid, name: senderName(), username: profile?.username || "", avatarUrl: profile?.avatarUrl || user.photoURL || "" },
+            { surface: "dm", messageId: mid, chatId: id }, { only: [activeUid] }).catch(() => {});
+        }
         catch (err) { composerRef.current?.restore(text); console.error("Send message failed:", err); setError(err?.code === "permission-denied" ? cooldownMessage("sending") : (err.message || "Message could not be sent.")); }
       }
       if (sentText || sentPhotos) {
@@ -1192,6 +1209,8 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             ref={composerRef}
             placeholder={`Message ${profileName(liveActive)}`}
             resetKey={activeUid}
+            peer={peer}
+            peerUid={activeUid}
             sending={sending}
             uploading={uploading}
             hasReply={Boolean(replyTo)}

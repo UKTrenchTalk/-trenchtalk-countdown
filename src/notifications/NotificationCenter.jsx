@@ -30,6 +30,7 @@ export function routeUrl(url, { onNavigate, onOpenCommunity, onOpenPost }) {
     const u = new URL(url || "/", window.location.origin);
     if (u.origin !== window.location.origin) return;
     const page = u.searchParams.get("page"); const c = u.searchParams.get("c"); const id = u.searchParams.get("id");
+    if (page === "mention" && id) { window.dispatchEvent(new CustomEvent("tt:open-mention", { detail: { id } })); return; } // TC-54
     if (page === "communities" && c && onOpenCommunity) onOpenCommunity(c, u.searchParams.get("p") || "");
     else if (page === "post" && id && onOpenPost) onOpenPost(id);
     else if (page && onNavigate) onNavigate(page);

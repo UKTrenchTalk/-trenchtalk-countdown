@@ -6,6 +6,7 @@ import { db } from "../firebase.js";
 import Icon from "../components/Icon.jsx";
 import CommunityForm from "./CommunityForm.jsx";
 import CommunityView, { CommunityIcon } from "./CommunityView.jsx";
+import { MentionDot } from "../mentions/MentionPicker.jsx"; // TC-54
 import { createCommunity, joinCommunity, listCommunities, listMyCommunities, pruneMyCommunities, searchCommunities } from "./communityService.js";
 import "./communities.css";
 import "./communities21.css";
@@ -17,7 +18,8 @@ export function CommunityCard({ community, joined, onOpen, onJoin, busy }) {
     event.preventDefault(); onOpen(community.id);
   };
   return (
-    <article className="tt-cm-card" role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
+    <article className="tt-cm-card is-mention-host" role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
+      <MentionDot match={n => n.surface === "community" && n.communityId === community.id} className="is-corner" label={`You were mentioned in c/${community.id}`} />
       <div className="tt-cm-card-banner" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined} />
       <div className="tt-cm-card-body">
         <CommunityIcon community={community} size={52} className="tt-cm-card-icon" />
@@ -51,7 +53,8 @@ function HubCard({ community, joined, onOpen, onJoin, busy }) {
   const live = lastMs && Date.now() - lastMs < 60 * 60 * 1000;
   const rooms = community.channels && typeof community.channels === "object" ? Object.keys(community.channels).length : 0;
   return (
-    <article className="tt30-ccard" role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
+    <article className="tt30-ccard is-mention-host" role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
+      <MentionDot match={n => n.surface === "community" && n.communityId === community.id} className="is-corner" label={`You were mentioned in c/${community.id}`} />
       <div className="tt30-ccard-strip" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined} />
       <div className="tt30-ccard-top">
         <CommunityIcon community={community} size={50} className="tt30-ccard-icon" />
@@ -192,7 +195,7 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
           {jump.map(c => {
             const n = unreadBy.get(c.id) || 0;
             return <button key={c.id} type="button" className="tt30-jump-pill" onClick={() => onSelect(c.id)} title={c.name}>
-              <CommunityIcon community={c} size={28} /><span>{c.name}</span>{n > 0 && <em>{n > 99 ? "99+" : n}</em>}
+              <CommunityIcon community={c} size={28} /><span>{c.name}</span>{n > 0 && <em>{n > 99 ? "99+" : n}</em>}<MentionDot match={m => m.surface === "community" && m.communityId === c.id} className="is-inline" />
             </button>;
           })}
         </div>

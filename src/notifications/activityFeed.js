@@ -3,6 +3,7 @@
 // Only changes after the listener starts are reported, never the backlog.
 import { collection, doc, getDoc, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { db } from "../firebase.js";
+import { mentionTitle, mentionWhere } from "../mentions/mentionService.js"; // TC-54
 
 const names = new Map();
 async function nameOf(uid, fallback) {
@@ -32,6 +33,10 @@ export function watchActivity(uid, emit) {
   watch(query(u("notifications"), orderBy("createdAt", "desc"), limit(20)), async (ch) => {
     if (ch.type !== "added") return;
     const n = ch.doc.data();
+    if (n.type === "mention") { // TC-54: "{user} mentioned you" -> tap jumps straight to the chat
+      emit({ id: `m-${ch.doc.id}`, type: "mention", title: mentionTitle(n), body: `${mentionWhere(n)}${n.text ? `: “${clip(n.text, 90)}”` : ""}`, url: `/?page=mention&id=${encodeURIComponent(ch.doc.id)}`, fromUid: n.fromUid });
+      return;
+    }
     const who = await nameOf(n.fromUid);
     const verb = n.type === "community_reply" || n.type === "post_reply" ? "replied to your post" : n.type === "community_mention" ? "mentioned you" : "liked your post";
     const isPost = n.type === "post_like" || n.type === "post_reply"; // out20: home feed posts

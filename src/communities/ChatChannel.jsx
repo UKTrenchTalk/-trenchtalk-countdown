@@ -11,6 +11,8 @@ import {
 import { CommunityName, formatWait, useCommunity } from "./communityUi.jsx";
 import { SLOWMODE_OPTIONS, isTimedOut, outranks } from "./permissions.js";
 import { Replies, RichText, TokenCard } from "./CommunityView.jsx";
+import { useMentionPicker } from "../mentions/MentionPicker.jsx"; // TC-54
+import { dispatchMentions } from "../mentions/mentionService.js";
 import { guardHuman } from "../security/suspicion.js";
 import "./chat13.css";
 
@@ -161,7 +163,7 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
 
 /* ---------- composer ---------- */
 function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPosted, onConfirmed, onFailed }) {
-  const { user, community } = useCommunity();
+  const { user, profile, community } = useCommunity();
   const [text, setText] = useState("");
   const [images, setImages] = useState([]);
   const [uploading, setUploading] = useState(false);
@@ -176,6 +178,7 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
   const canEmbed = perms.has("embedLinks");
   const mint = canEmbed ? extractMint(text) : "";
   const replyName = profileName(useLiveProfile(replyTo?.authorUid || ""));
+  const mention = useMentionPicker({ value: text, onChange: setText, inputRef: area, selfUid: user.uid }); // TC-54: @ any member
   useEffect(() => {
     if (!slow) { setNextAt(0); return undefined; }
     let live = true;
@@ -202,7 +205,7 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
     const draft = { text, images, replyTo };
     let localId = "";
     try {
-      await createPost(user, community.id, {
+      const postId = await createPost(user, community.id, {
         channel: channelId, text: value, imageUrls: images, coinMint: mint, slowmode: slow,
         replyTo: replyTo ? { id: replyTo.id, authorUid: replyTo.authorUid, text: (replyTo.text || "").slice(0, 140) } : null
       }, post => {
@@ -211,6 +214,8 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
         if (slow) { setNextAt(Date.now() + channel.slowmode * 1000); setNow(Date.now()); }
         requestAnimationFrame(() => area.current?.focus());
       });
+      dispatchMentions(value, { uid: user.uid, name: profile?.displayName || profile?.username || "", username: profile?.username || "", avatarUrl: profile?.avatarUrl || "" },
+        { surface: "community", messageId: postId || localId, communityId: community.id, communityName: community.name, channelId, channelName: channel.name }).catch(() => {});
       if (replyTo && replyTo.authorUid !== user.uid) notify(user, replyTo.authorUid, { type: "community_reply", communityId: community.id, communityName: community.name, postId: replyTo.id, text: value, channel: channelId });
       onConfirmed?.(localId);
     } catch (postError) {
@@ -221,6 +226,7 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
     } finally { setBusy(false); }
   }
   function onKeyDown(event) {
+    if (mention.onKeyDown(event)) return;
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); }
     if (event.key === "Escape" && replyTo) onCancelReply?.();
   }
@@ -238,12 +244,13 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
         {canAttach && <button type="button" className="tt-chat-attach" title={`Add image (up to ${MAX_IMAGES}, 8 MB each)`} aria-label="Add image" disabled={uploading || images.length >= MAX_IMAGES} onClick={() => fileRef.current?.click()}>
           {uploading ? <span className="ttdm-spinner" /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 8v8M8 12h8" /></svg>}
         </button>}
-        <textarea ref={area} value={text} onChange={e => setText(e.target.value)} onKeyDown={onKeyDown} maxLength={MAX_POST} rows={1} placeholder={placeholder} aria-label={`Message #${channel.name}`} enterKeyHint="send" />
+        <textarea ref={area} value={text} onChange={e => setText(e.target.value)} onKeyDown={onKeyDown} onSelect={mention.onSelect} maxLength={MAX_POST} rows={1} placeholder={placeholder} aria-label={`Message #${channel.name}`} enterKeyHint="send" />
         {slow && <span className={`tt-cm-slowchip ${waiting ? "is-waiting" : ""}`} title={`Slowmode: one message every ${slowLabel(channel.slowmode)}`}>🐢 {waiting ? formatWait(waiting) : slowLabel(channel.slowmode)}</span>}
         <button type="submit" className="tt-chat-send" aria-label="Send" disabled={busy || uploading || waiting > 0 || (!text.trim() && !images.length)}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l.1 6.5L15 12l-11.5 1.9z" /></svg>
         </button>
       </div>
+      {mention.picker}
       {text.length > MAX_POST - 200 && <span className="tt-chat-count">{MAX_POST - text.length}</span>}
       {error && <p className="tt-cm-error" role="alert">{error}</p>}
     </form>

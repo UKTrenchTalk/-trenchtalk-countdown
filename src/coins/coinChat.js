@@ -34,7 +34,8 @@ export async function sendMessage(key, { uid, name, username, avatarUrl }, text,
   const body = String(text || "").replace(/\s+$/g, "").replace(/^\s+/g, "").slice(0, CHAT_MAX);
   if (!key || !uid || !body) return;
   const batch = writeBatch(db);
-  batch.set(doc(messagesCol(key)), {
+  const ref = doc(messagesCol(key));
+  batch.set(ref, {
     uid,
     text: body,
     ...(sentiment === "bull" || sentiment === "bear" ? { sentiment } : {}),
@@ -45,6 +46,7 @@ export async function sendMessage(key, { uid, name, username, avatarUrl }, text,
   });
   addRateStamp(batch, db, uid, "coinchat");
   await batch.commit();
+  return ref.id;
 }
 
 export const deleteMessage = (key, id) => deleteDoc(doc(messagesCol(key), id));

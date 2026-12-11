@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// TrenchTalk: Cloud Firestore security rules (TC-49: per-coin global chat + live viewer presence; TC-47: Premium call stamps on posts; TC-46: Premium, premium codes, watchlist, post views; out29: admins, badges, lock/ban, reports, audit log; out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
+// TrenchTalk: Cloud Firestore security rules (TC-54: @mention notifications; TC-49: per-coin global chat + live viewer presence; TC-47: Premium call stamps on posts; TC-46: Premium, premium codes, watchlist, post views; out29: admins, badges, lock/ban, reports, audit log; out20: home feed posts: likes, reposts, saves, replies, post notifications; out16: push tokens + notification preferences; out13: out12 communities + Terms acceptance and tutorial fields, Terms version 2026-12-20)
 // Paste the WHOLE file into Firebase console > Firestore Database > Rules > Publish.
 // Anything not matched below is denied by default.
 // users/{uid} may record acceptedTermsVersion/acceptedAt and onboardingCompleted/onboardingCompletedAt (owner only).
@@ -462,6 +462,7 @@ service cloud.firestore {
 
       // ----- Community notifications (out11): likes / replies on your community posts. -----
       match /notifications/{notificationId} {
+        function mentionOpt(k, max) { return !(k in incoming()) || isStr(incoming()[k], max); }
         allow read, delete: if isUser(userId);
         allow update: if isUser(userId) && changedKeys().hasOnly(['read']) && incoming().read == true;
         allow create: if signedIn() && !isUser(userId) && notRestricted()
@@ -488,6 +489,30 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && get(feedPost(incoming().postId)).data.authorUid == userId
           && (incoming().type != 'post_like' || exists(/databases/$(database)/documents/users/$(request.auth.uid)/likedPosts/$(incoming().postId)));
+        // TC-54: @mentions from coin Global Chat, community rooms and DMs. Only the real author of
+        // that exact message can notify, so mentions can't be forged or sprayed without posting.
+        allow create: if signedIn() && !isUser(userId) && notRestricted()
+          && incoming().keys().hasOnly(['type', 'fromUid', 'fromName', 'fromUsername', 'fromAvatar', 'surface', 'text', 'messageId',
+               'coinKey', 'coinSymbol', 'coinAddress', 'coinChain', 'communityId', 'communityName', 'channelId', 'channelName', 'chatId', 'read', 'createdAt'])
+          && incoming().keys().hasAll(['type', 'fromUid', 'surface', 'messageId', 'read', 'createdAt'])
+          && incoming().type == 'mention'
+          && incoming().fromUid == request.auth.uid
+          && incoming().read == false
+          && incoming().createdAt == request.time
+          && isStr(incoming().messageId, 64) && incoming().messageId.size() > 0
+          && mentionOpt('fromName', 60) && mentionOpt('fromUsername', 32) && mentionOpt('fromAvatar', 600) && mentionOpt('text', 140)
+          && mentionOpt('coinSymbol', 24) && mentionOpt('coinAddress', 120) && mentionOpt('coinChain', 40)
+          && mentionOpt('communityName', 60) && mentionOpt('channelId', 64) && mentionOpt('channelName', 60)
+          && ((incoming().surface == 'coin'
+                && isStr(incoming().coinKey, 120) && incoming().coinKey.matches('^[A-Za-z0-9_-]{3,120}$')
+                && get(/databases/$(database)/documents/coinChats/$(incoming().coinKey)/messages/$(incoming().messageId)).data.uid == request.auth.uid)
+            || (incoming().surface == 'community'
+                && isStr(incoming().communityId, 32) && incoming().communityId.size() > 0
+                && exists(memberPath(incoming().communityId, request.auth.uid))
+                && get(/databases/$(database)/documents/communities/$(incoming().communityId)/posts/$(incoming().messageId)).data.authorUid == request.auth.uid)
+            || (incoming().surface == 'dm'
+                && incoming().chatId in [request.auth.uid + '_' + userId, userId + '_' + request.auth.uid]
+                && get(/databases/$(database)/documents/conversations/$(incoming().chatId)/messages/$(incoming().messageId)).data.senderUid == request.auth.uid));
       }
     }
 

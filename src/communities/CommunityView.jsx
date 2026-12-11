@@ -22,6 +22,8 @@ import { ChannelGlyph, CommunityCtx, CommunityName, Modal, RoleIcon, Switch, for
 import { CategorySettingsModal, ChannelSettingsModal, CreateCategoryModal, CreateChannelModal } from "./ChannelSettings.jsx";
 import CommunitySettingsModal, { QuickRoleMenu } from "./CommunitySettings.jsx";
 import ChatChannel from "./ChatChannel.jsx";
+import { MentionDot, renderMentions } from "../mentions/MentionPicker.jsx"; // TC-54
+import { markMentionsRead, useUnreadMentions } from "../mentions/mentionService.js";
 import { Media } from "../posts/Posts.jsx";
 import { clearFocusPost, revealPost, takeFocusPost } from "./focusPost.js";
 import { useSheetDrag } from "./sheetDrag.js";
@@ -104,7 +106,7 @@ export function RichText({ text }) {
   const parts = String(text || "").split(/([1-9A-HJ-NP-Za-km-z]{32,44})/g);
   return <p className="tt-cm-post-text">{parts.map((part, index) => index % 2
     ? <a key={index} className="tt-cm-ca" href={`https://solscan.io/token/${part}`} target="_blank" rel="noreferrer">{short(part)}</a>
-    : <span key={index}>{part}</span>)}</p>;
+    : <span key={index}>{renderMentions(part, "", `${index}-`)}</span>)}</p>;
 }
 
 
@@ -804,6 +806,12 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   // tt30: pinned posts of the active room for the Pulse rail / info sheet.
   useEffect(() => (canRead && active ? watchPinned(communityId, active, setPins) : (setPins([]), undefined)), [communityId, active, canRead]);
 
+  // TC-54: opening a room clears its @mention dots; pills/cards show where you were mentioned.
+  const roomMention = (id) => (n) => n.surface === "community" && n.communityId === communityId && n.channelId === id;
+  const unreadMentions = useUnreadMentions();
+  useEffect(() => {
+    if (view === "channel" && active && unreadMentions.some(roomMention(active))) markMentionsRead(roomMention(active));
+  }, [view, active, unreadMentions, communityId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (community === undefined) return <section className="tt-cm-page"><div className="tt-cm-skel-header" /></section>;
   if (community === null) return (
     <section className="tt-cm-page"><div className="tt-cm-empty"><span>🕳️</span><h3>Community not found</h3><p>It may have been deleted or the link is wrong.</p><button type="button" className="tt-button-primary" onClick={onBack}>Back to communities</button></div></section>
@@ -857,6 +865,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
             <ChannelGlyph channel={ch} /><span>{ch.name}</span>
             {(ch.deny?.viewChannels || []).includes("everyone") && <i className="tt30-room-lock" aria-label="Private">🔒</i>}
             {n > 0 && !on && <em className="tt30-room-dot" aria-label={`${n} new`} />}
+            {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
           </button>;
         })}
         <button type="button" role="tab" aria-selected={view === "members"} className={`tt30-room-pill is-members ${view === "members" ? "is-active" : ""}`} onClick={openMembers}><Icon name="users" size={15} /><span>Members</span></button>
@@ -982,7 +991,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 {view === "channel" && channel && base.has("manageChannels") && <button type="button" className="tt-cm-icon-button" aria-label="Edit channel" title="Edit channel" onClick={() => setModal({ kind: "channelSettings", id: active })}>⚙</button>}
               </span>
               {canRead && visibleChannels.length > 1 && <div className="tt-cm-pills" role="tablist" aria-label="Channels">
-                {visibleChannels.map(([id, ch]) => <button key={id} type="button" role="tab" aria-selected={view === "channel" && active === id} className={`tt-cm-pill ${view === "channel" && active === id ? "is-active" : ""}`} onClick={() => selectChannel(id)}><ChannelGlyph channel={ch} /><span>{ch.name}</span></button>)}
+                {visibleChannels.map(([id, ch]) => <button key={id} type="button" role="tab" aria-selected={view === "channel" && active === id} className={`tt-cm-pill ${view === "channel" && active === id ? "is-active" : ""}`} onClick={() => selectChannel(id)}><ChannelGlyph channel={ch} /><span>{ch.name}</span>{!(view === "channel" && active === id) && <MentionDot match={roomMention(id)} className="is-inline" />}</button>)}
               </div>}
             </div>
             {view === "members" ? (canRead ? <MembersView onOpenProfile={onOpenProfile} onManage={() => setModal({ kind: "settings", tab: "members" })} /> : <div className="tt-cm-locked"><span>🔒</span><h3>Members are private</h3><p>Join to see who's here.</p></div>)

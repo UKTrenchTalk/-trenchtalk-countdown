@@ -9,6 +9,8 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase.js";
 import CoinChart from "./CoinChart.jsx";
 import CoinChat from "./CoinChat.jsx";
+import { markMentionsRead, useUnreadMentions } from "../mentions/mentionService.js"; // TC-54
+import { MentionDot } from "../mentions/MentionPicker.jsx";
 import { BubblesPanel, QuickTools, SafetyCard } from "./CoinTools.jsx";
 import { contractKind, loadSafety } from "./coinTools.js";
 import { TTIcon } from "../components/TTLogo.jsx";
@@ -41,7 +43,7 @@ const fmtWhen = (sec, intraday) => {
 export default function CoinDetail({ coin: initial, onClose }) {
   const [coin, setCoin] = useState(initial);
   const [copied, setCopied] = useState(false);
-  const [tab, setTab] = useState("chart"); // phones only
+  const [tab, setTab] = useState(initial?.openTab === "chat" ? "chat" : "chart"); // phones only
   const [hover, setHover] = useState(null);
   const [holders, setHolders] = useState(undefined); // undefined = loading, null = not available
   const [safetyState, setSafetyState] = useState({ key: "", value: undefined });
@@ -49,6 +51,14 @@ export default function CoinDetail({ coin: initial, onClose }) {
   const [flash, setFlash] = useState("");
   const uid = useUid();
   const key = coinKey(initial);
+  // TC-54: opening this coin's chat (always visible on desktop, the Chat tab on phones) clears its @mention dots.
+  const mentions = useUnreadMentions();
+  const coinMentioned = (n) => n.surface === "coin" && n.coinKey === key;
+  useEffect(() => {
+    if (!mentions.some(coinMentioned)) return;
+    const wide = typeof window !== "undefined" && window.matchMedia("(min-width: 751px)").matches;
+    if (wide || tab === "chat") markMentionsRead(coinMentioned);
+  }, [mentions, tab, key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let live = true;
@@ -157,7 +167,7 @@ export default function CoinDetail({ coin: initial, onClose }) {
         <nav className="tt-coin-tabs" role="tablist" aria-label="Coin sections">
           {[["chart", "Chart"], ["chat", "Chat"], ["bubbles", "Bubbles"], ["info", "Info"]].map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "is-on" : ""} onClick={() => setTab(id)}>
-              {id === "chat" && <TTIcon size={15} stroke="currentColor" strokeWidth={7} className="tt-coin-tab-mark" />}{label}
+              {id === "chat" && <TTIcon size={15} stroke="currentColor" strokeWidth={7} className="tt-coin-tab-mark" />}{label}{id === "chat" && tab !== "chat" && <MentionDot match={coinMentioned} className="is-inline" />}
             </button>
           ))}
         </nav>
@@ -223,7 +233,7 @@ export default function CoinDetail({ coin: initial, onClose }) {
           </div>
 
           <aside className="tt-coin-side" data-part="chat">
-            <CoinChat key={key} coinKey={key} symbol={coin.symbol || "coin"} uid={uid} />
+            <CoinChat key={key} coinKey={key} symbol={coin.symbol || "coin"} uid={uid} coinAddress={coin.mint || coin.coinId || ""} coinChain={coin.source === "coingecko" ? "coingecko" : coin.chainId || ""} />
           </aside>
         </div>
       </section>
