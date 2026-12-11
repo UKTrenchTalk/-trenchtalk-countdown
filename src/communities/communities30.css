@@ -234,3 +234,39 @@
   .tt30-pulse { grid-template-columns: 1fr; }
 }
 @media (min-width: 751px) { .tt30-topbar-actions .tt-cm-servermenu-button svg { width: 18px; height: 18px; } }
+
+/* ===== tt31: minimal rooms (name left, mono mark right), clean spotlight, single scrollbar ===== */
+.tt31-mark { flex: none; opacity: .85; }
+.tt31-mark.is-img { border-radius: 4px; object-fit: cover; }
+.tt31-private { flex: none; opacity: .6; }
+.tt31-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.tt31-pick { display: grid; place-items: center; height: 40px; border-radius: 12px; border: 1px solid var(--tt-border); background: var(--tt-surface-2); color: var(--tt-text-muted); font: inherit; font-size: 12px; font-weight: 750; cursor: pointer; }
+.tt31-pick:hover { color: var(--tt-text); border-color: var(--tt-text-muted); }
+.tt31-pick.is-on { color: var(--tt-text); border-color: var(--tt-accent, var(--tt-primary)); background: color-mix(in srgb, var(--tt-accent, var(--tt-primary)) 16%, var(--tt-surface-2)); }
+.tt30-room-pill { gap: 8px; }
+.tt30-room-pill .tt30-rname { min-width: 0; }
+.tt30-room-pill.is-active, .tt-cm-view.tt30-room.tt30-phone .tt30-room-pill.is-active { background: color-mix(in srgb, var(--tt30-acc) 18%, var(--tt-surface-2)); color: var(--tt-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt30-acc) 55%, transparent); }
+.tt30-room-pill.is-members { margin-left: 0; }
+@media (min-width: 751px) {
+  .tt30-spot-id { flex-direction: column; align-items: flex-start; gap: 8px; margin: -28px 16px 0; }
+  .tt30-spot-icon { margin: 0; }
+  .tt30-spot-id > div { padding: 0 0 2px; width: 100%; }
+  .tt30-spot-id b { font-size: 17px; line-height: 1.25; }
+  .tt30-spot-id small { margin-top: 2px; }
+  .tt30-roomlist { gap: 1px; margin: 14px 8px 0; }
+  .tt30-roomrow { display: flex; align-items: center; justify-content: flex-start; gap: 8px; height: 36px; padding: 0 12px; border-radius: 10px; text-align: left; font-weight: 650; color: var(--tt-text-muted); position: relative; }
+  .tt30-roomrow .tt30-rname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .tt30-roomrow > svg:last-child, .tt30-roomrow .tt31-mark { margin-left: 0; }
+  .tt30-roomrow .tt30-room-dot, .tt30-roomrow .tt31-private { flex: none; }
+  .tt30-roomrow:hover { background: color-mix(in srgb, var(--tt-text) 6%, transparent); color: var(--tt-text); }
+  .tt30-roomrow.is-active { background: color-mix(in srgb, var(--tt30-acc) 14%, transparent); color: var(--tt-text); box-shadow: none; }
+  .tt30-roomrow.is-active::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--tt30-acc); }
+  .tt30-roomrow.is-active .tt31-mark { opacity: 1; color: var(--tt30-acc); }
+  .tt-cm-view.tt30-room .tt30-rail { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--tt-text) 22%, transparent) transparent; }
+  .tt-dashboard .tt-main:has(.tt30-room) { overflow: hidden; }
+  .tt30-room-glyph { margin-left: 2px; }
+}
+@media (min-width: 751px) {
+  .tt30-topbar-actions .tt-cm-servermenu { display: flex; align-items: center; align-self: center; }
+  .tt30-topbar-actions .tt-cm-servermenu-button { box-sizing: border-box; display: grid !important; place-items: center; flex: none; width: 36px !important; height: 36px !important; min-height: 0 !important; padding: 0 !important; line-height: 1; }
+}

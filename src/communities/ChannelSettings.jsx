@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { UserAvatar, UserName } from "../profiles/liveProfiles.jsx";
 import { listMembers } from "./communityService.js";
-import { ChannelGlyph, IconPicker, Modal, RoleIcon, Switch, TriState, useCommunity, useDraft } from "./communityUi.jsx";
+import { RoomIconPicker } from "./RoomIcons.jsx";
+import { ChannelGlyph, Modal, RoleIcon, Switch, TriState, useCommunity, useDraft } from "./communityUi.jsx";
 import {
   CHANNEL_PERMS, CHANNEL_TYPES, CONTENT_OPTIONS, MAX_CATEGORIES, MAX_CHANNELS, PERM_GROUPS, SLOWMODE_OPTIONS, TOPIC_MAX,
   channelSlug, newId, sortedRoles
@@ -133,6 +134,7 @@ export function CreateChannelModal({ categoryId = "", onClose, onCreated }) {
   const [type, setType] = useState("text");
   const [name, setName] = useState("");
   const [priv, setPriv] = useState(false);
+  const [iconSel, setIconSel] = useState("");
   const [cat, setCat] = useState(categoryId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -149,7 +151,7 @@ export function CreateChannelModal({ categoryId = "", onClose, onCreated }) {
     let deny = catOver && !priv ? { ...catOver.deny } : {};
     if (type === "announcement") { deny = { ...deny, sendMessages: [...new Set([...(deny.sendMessages || []), "everyone"])] }; if (struct.roles.mod) allow = { ...allow, sendMessages: [...new Set([...(allow.sendMessages || []), "mod"])] }; }
     if (priv) deny = { ...deny, viewChannels: ["everyone"] };
-    const channel = { name: channelSlug(name), type, categoryId: cat, position, topic: "", slowmode: 0, content: "default", icon: "", iconUrl: "", synced: Boolean(cat) && !priv && type !== "announcement", allow, deny };
+    const channel = { name: channelSlug(name), type, categoryId: cat, position, topic: "", slowmode: 0, content: "default", icon: iconSel, iconUrl: "", synced: Boolean(cat) && !priv && type !== "announcement", allow, deny };
     try { await save({ channels: { ...struct.channels, [id]: channel } }, { action: "channel_create", targetType: "channel", targetId: id, detail: `#${channel.name} (${type}${priv ? ", private" : ""})` }); onCreated?.(id); onClose(); }
     catch (saveError) { setError(saveError?.code === "permission-denied" ? "You need Manage Channels to do that." : "Couldn't create the channel."); setBusy(false); }
   }
@@ -166,6 +168,7 @@ export function CreateChannelModal({ categoryId = "", onClose, onCreated }) {
             ))}
           </div>
         </fieldset>
+        <RoomIconPicker label="Room icon (optional)" icon={iconSel} onChange={patch => setIconSel(patch.icon || "")} />
         <label className="tt-cm-field"><span>Channel name</span>
           <div className="tt-cm-chname"><ChannelGlyph channel={{ type }} /><input value={name} onChange={event => setName(event.target.value)} maxLength={40} placeholder="new-channel" required autoFocus /></div>
           {name && <small>Shows as #{channelSlug(name)}</small>}
@@ -294,7 +297,7 @@ export function ChannelSettingsModal({ channelId, onClose, onDeleted }) {
               </div>
               <small>{draft.content === "nsfw" ? "Members must confirm they're 18 or over (or have a date of birth showing it) before they can see this channel." : draft.content === "spoiler" ? "Posts are blurred until someone taps to reveal them." : "Posts show normally."}</small>
             </fieldset>
-            <IconPicker label="Channel icon" emoji={draft.icon} url={draft.iconUrl} onChange={patch => set(patch)} hint="Replaces the # in the channel list. An emoji or a small square image." />
+            <RoomIconPicker label="Room icon" icon={draft.icon} onChange={patch => set(patch)} />
           </div>}
           {tab === "permissions" && <div className="tt-cm-form">
             <h3 className="tt-cm-settings-h">Channel permissions</h3>

@@ -21,6 +21,7 @@ import {
 import { ChannelGlyph, CommunityCtx, CommunityName, Modal, RoleIcon, Switch, formatWait, useCommunity } from "./communityUi.jsx";
 import { CategorySettingsModal, ChannelSettingsModal, CreateCategoryModal, CreateChannelModal } from "./ChannelSettings.jsx";
 import CommunitySettingsModal, { QuickRoleMenu } from "./CommunitySettings.jsx";
+import { RoomMark, cleanRoomName } from "./RoomIcons.jsx";
 import ChatChannel from "./ChatChannel.jsx";
 import { MentionDot, renderMentions } from "../mentions/MentionPicker.jsx"; // TC-54
 import { markMentionsRead, useUnreadMentions } from "../mentions/mentionService.js";
@@ -862,10 +863,10 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
           const on = view === "channel" && active === id;
           const n = roomUnread(id);
           return <button key={id} type="button" role="tab" aria-selected={on} className={`tt30-room-pill ${on ? "is-active" : ""}`} onClick={() => selectChannel(id)}>
-            <ChannelGlyph channel={ch} /><span>{ch.name}</span>
-            {(ch.deny?.viewChannels || []).includes("everyone") && <i className="tt30-room-lock" aria-label="Private">🔒</i>}
+            <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
             {n > 0 && !on && <em className="tt30-room-dot" aria-label={`${n} new`} />}
             {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
+            <RoomMark channel={ch} size={14} />
           </button>;
         })}
         <button type="button" role="tab" aria-selected={view === "members"} className={`tt30-room-pill is-members ${view === "members" ? "is-active" : ""}`} onClick={openMembers}><Icon name="users" size={15} /><span>Members</span></button>
@@ -886,11 +887,11 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
         {community.tags?.length > 0 && <div className="tt30-tags">{community.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
       </section>
       {canRead && view === "channel" && channel && <section className="tt30-card">
-        <div className="tt30-card-head"><h3 className="tt30-card-title"><ChannelGlyph channel={channel} /> {channel.name}</h3>
+        <div className="tt30-card-head"><h3 className="tt30-card-title">{cleanRoomName(channel.name)} <RoomMark channel={channel} size={14} /></h3>
           {canManageRooms && <button type="button" className="tt30-link" onClick={close(() => setModal({ kind: "channelSettings", id: active }))}>Edit</button>}</div>
         {channel.topic && <p className="tt30-about">{channel.topic}</p>}
-        {channel.slowmode > 0 && <p className="tt30-muted">🐢 Slowmode {slowLabel(channel.slowmode)}</p>}
-        <h4 className="tt30-sub">📌 Pinned</h4>
+        {channel.slowmode > 0 && <p className="tt30-muted">Slowmode {slowLabel(channel.slowmode)}</p>}
+        <h4 className="tt30-sub">Pinned</h4>
         {pins.length ? <ul className="tt30-pins">{pins.slice(0, 4).map(post => <li key={post.id}><button type="button" onClick={close(() => revealPost(post.id))}>{post.title || post.text || "📷 Image"}</button></li>)}</ul>
           : <p className="tt30-muted">Nothing pinned in this room yet.</p>}
       </section>}
@@ -933,8 +934,8 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
             <button type="button" className="tt30-iconbtn" aria-label="Community info" onClick={() => setInfoSheet(true)}><Icon name="more" size={20} stroke={2.6} /></button>
           </> : <>
             <div className="tt30-topbar-room">
-              {view === "members" ? <b className="tt30-room-name">Members</b> : channel ? <><ChannelGlyph channel={channel} className="tt30-room-glyph" /><b className="tt30-room-name">{channel.name}</b>{channel.topic && <span className="tt30-room-topic" title={channel.topic}>{channel.topic}</span>}</> : <b className="tt30-room-name">{community.name}</b>}
-              {view === "channel" && channel?.slowmode > 0 && <span className="tt-cm-slowchip" title="Slowmode is on">🐢 {slowLabel(channel.slowmode)}</span>}
+              {view === "members" ? <b className="tt30-room-name">Members</b> : channel ? <><b className="tt30-room-name">{cleanRoomName(channel.name)}</b><RoomMark channel={channel} size={15} className="tt30-room-glyph" />{channel.topic && <span className="tt30-room-topic" title={channel.topic}>{channel.topic}</span>}</> : <b className="tt30-room-name">{community.name}</b>}
+              {view === "channel" && channel?.slowmode > 0 && <span className="tt-cm-slowchip" title="Slowmode is on">Slowmode {slowLabel(channel.slowmode)}</span>}
               {view === "channel" && channel?.content === "nsfw" && <span className="tt-cm-chflag is-nsfw">18+</span>}
               {view === "channel" && channel && canManageRooms && <button type="button" className="tt-cm-icon-button" aria-label="Edit channel" title="Edit channel" onClick={() => setModal({ kind: "channelSettings", id: active })}>⚙</button>}
             </div>
@@ -986,7 +987,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
               <button type="button" className="tt-cm-chanbar-members" onClick={() => (window.matchMedia("(max-width: 750px)").matches ? setMembersSheet(true) : (setView("members"), setSheet(false)))} aria-haspopup="dialog" aria-label="Members" title="Members"><Icon name="users" size={17} /><span>{(community.memberCount || 0).toLocaleString()}</span></button>
               {view === "members" && <div className="tt-cm-chanbar-copy"><h2>Members</h2><p>{(community.memberCount || 0).toLocaleString()} in c/{community.id}</p></div>}
               <span className="tt-cm-chanbar-flags">
-                {view === "channel" && channel?.slowmode > 0 && <span className="tt-cm-slowchip" title="Slowmode is on">🐢 {slowLabel(channel.slowmode)}</span>}
+                {view === "channel" && channel?.slowmode > 0 && <span className="tt-cm-slowchip" title="Slowmode is on">Slowmode {slowLabel(channel.slowmode)}</span>}
                 {view === "channel" && channel?.content === "nsfw" && <span className="tt-cm-chflag is-nsfw">18+</span>}
                 {view === "channel" && channel && base.has("manageChannels") && <button type="button" className="tt-cm-icon-button" aria-label="Edit channel" title="Edit channel" onClick={() => setModal({ kind: "channelSettings", id: active })}>⚙</button>}
               </span>
@@ -1014,13 +1015,14 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                   {roomList.map(([id, ch]) => {
                     const on = view === "channel" && active === id; const n = roomUnread(id);
                     return <button key={id} type="button" role="tab" aria-selected={on} className={`tt30-roomrow ${on ? "is-active" : ""}`} onClick={() => selectChannel(id)}>
-                      <ChannelGlyph channel={ch} /><span>{ch.name}</span>
-                      {(ch.deny?.viewChannels || []).includes("everyone") && <i className="tt30-room-lock" aria-label="Private">🔒</i>}
+                      <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
                       {n > 0 && !on && <em className="tt30-room-dot" aria-label={`${n} new`} />}
                       {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
+                      {(ch.deny?.viewChannels || []).includes("everyone") && <svg className="tt31-private" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
+                      <RoomMark channel={ch} size={14} />
                     </button>;
                   })}
-                  <button type="button" role="tab" aria-selected={view === "members"} className={`tt30-roomrow ${view === "members" ? "is-active" : ""}`} onClick={openMembers}><Icon name="users" size={15} /><span>Members</span></button>
+                  <button type="button" role="tab" aria-selected={view === "members"} className={`tt30-roomrow ${view === "members" ? "is-active" : ""}`} onClick={openMembers}><span className="tt30-rname">Members</span><Icon name="users" size={14} /></button>
                 </> : <p className="tt30-rooms-locked">🔒 Join to unlock the rooms</p>}
               </div>
             </section>
