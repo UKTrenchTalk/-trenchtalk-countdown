@@ -1,0 +1,35 @@
+name: crypto-mirror
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Fetch only, no Firestore writes"
+        type: boolean
+        default: false
+concurrency: crypto-mirror
+permissions:
+  contents: read
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/crypto-mirror
+            src/communities/communityService.js
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund --no-package-lock
+        working-directory: scripts/crypto-mirror
+      - name: Mirror (dry run automatically if FIREBASE_SERVICE_ACCOUNT secret is not set)
+        working-directory: scripts/crypto-mirror
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: node crypto-mirror.mjs
