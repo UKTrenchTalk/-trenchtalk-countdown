@@ -4,6 +4,7 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 
 import { collection, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch, onSnapshot } from "firebase/firestore";
 import Messages from "./components/Messages.jsx";
+import EmailVerifyBanner from "./components/EmailVerifyBanner.jsx";
 
 import { auth, db } from "./firebase.js";
 import { pushFor } from "./notifications/notifyServer.js"; // out16
@@ -2736,6 +2737,7 @@ useEffect(() => {
       {/* out16: notifications pop-up + live toasts (replaces the old tt-push-prompt) */}
       <ReportHost user={user} />
       {user && <AlertWatcher key={user.uid} />}
+      {user && <EmailVerifyBanner key={"ev-" + user.uid} user={user} />}
       {user && <NotificationCenter key={user.uid} user={user} ready={!needsTerms && !showOnboarding} drawerOpen={mobileSidebarOpen} activePage={activePage} onNavigate={navigate} onOpenCommunity={openCommunity} onOpenPost={openPostDetail} />}
 
       {accountModalOpen && (

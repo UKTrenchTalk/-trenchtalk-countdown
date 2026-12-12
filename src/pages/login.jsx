@@ -5,6 +5,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   sendPasswordResetEmail,
+  sendEmailVerification,
   updateProfile,
   deleteUser,
   signOut
@@ -274,6 +275,7 @@ export default function Login() {
         createdUser = result.user;
 
         await reserveUsername(createdUser, validation.username);
+        try { await sendEmailVerification(createdUser); } catch (mailError) { console.warn('Verification email not sent:', mailError); } // never blocks sign-up
         saveCredential(createdUser.uid, createdUser.email || email, password); // TC-49: 1-click account switching
 
         setNotice(

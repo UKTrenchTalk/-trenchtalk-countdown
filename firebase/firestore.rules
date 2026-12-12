@@ -349,16 +349,18 @@ service cloud.firestore {
       match /conversations/{otherUid} {
         function inboxKeys() {
           return ['uid', 'displayName', 'username', 'avatarUrl', 'conversationId', 'createdAt',
-                  'updatedAt', 'lastMessage', 'unreadCount'];
+                  'updatedAt', 'lastMessage', 'unreadCount', 'isGroup', 'memberCount'];
         }
         function validInbox(m, k) {
           return m.uid == otherUid
             && (!k.hasAny(['displayName']) || isStr(m.displayName, 60))
             && (!k.hasAny(['username']) || isStr(m.username, 20))
             && (!k.hasAny(['avatarUrl']) || isStr(m.avatarUrl, 600))
-            && (!k.hasAny(['conversationId']) || m.conversationId in [userId + '_' + otherUid, otherUid + '_' + userId])
+            && (!k.hasAny(['conversationId']) || m.conversationId in [userId + '_' + otherUid, otherUid + '_' + userId] || m.conversationId == otherUid)
             && (!k.hasAny(['lastMessage']) || isStr(m.lastMessage, 200))
             && (!k.hasAny(['unreadCount']) || (m.unreadCount is int && m.unreadCount >= 0 && m.unreadCount <= 100000))
+            && (!k.hasAny(['isGroup']) || m.isGroup is bool)
+            && (!k.hasAny(['memberCount']) || (m.memberCount is int && m.memberCount >= 2 && m.memberCount <= 50))
             && (!k.hasAny(['createdAt']) || m.createdAt is timestamp)
             && (!k.hasAny(['updatedAt']) || m.updatedAt is timestamp);
         }
@@ -378,6 +380,20 @@ service cloud.firestore {
           && incoming().keys().hasOnly(inboxKeys()) && validInbox(incoming(), incoming().keys())
           && incoming().get('unreadCount', 0) <= 1;
         allow update: if isUser(otherUid) && areFriends()
+          && changedKeys().hasOnly(inboxKeys()) && validInbox(incoming(), changedKeys())
+          && incoming().get('unreadCount', 0) <= resource.data.get('unreadCount', 0) + 1;
+
+        // Group DMs: a member of the group (users/{me}/conversations/{groupId}) can write another member's inbox entry.
+        function inGroup() {
+          return signedIn() && exists(/databases/$(database)/documents/conversations/$(otherUid))
+            && get(/databases/$(database)/documents/conversations/$(otherUid)).data.get('isGroup', false) == true
+            && request.auth.uid in get(/databases/$(database)/documents/conversations/$(otherUid)).data.participants
+            && userId in get(/databases/$(database)/documents/conversations/$(otherUid)).data.participants;
+        }
+        allow create: if inGroup()
+          && incoming().keys().hasOnly(inboxKeys()) && validInbox(incoming(), incoming().keys())
+          && incoming().get('unreadCount', 0) <= 1;
+        allow update: if inGroup()
           && changedKeys().hasOnly(inboxKeys()) && validInbox(incoming(), changedKeys())
           && incoming().get('unreadCount', 0) <= resource.data.get('unreadCount', 0) + 1;
       }
@@ -679,6 +695,18 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/users/$(incoming().participants[0])/friends/$(incoming().participants[1]))
         && existsAfter(/databases/$(database)/documents/users/$(incoming().participants[1])/friends/$(incoming().participants[0]));
 
+      // Group DMs: auto-ID document with isGroup, a name and 3-50 participants (creator included).
+      allow create: if signedIn() && notRestricted()
+        && incoming().keys().hasOnly(['participants', 'createdAt', 'updatedAt', 'lastMessage', 'isGroup', 'name', 'createdBy'])
+        && incoming().isGroup == true
+        && incoming().createdBy == request.auth.uid
+        && incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 60
+        && incoming().participants is list
+        && incoming().participants.size() >= 3 && incoming().participants.size() <= 50
+        && request.auth.uid in incoming().participants
+        && !conversationId.matches('.*_.*')
+        && (!('lastMessage' in incoming()) || isStr(incoming().lastMessage, 200));
+
       allow update: if signedIn()
         && request.auth.uid in resource.data.participants
         && incoming().participants == resource.data.participants
@@ -734,7 +762,7 @@ service cloud.firestore {
           && resource.data.senderUid != request.auth.uid
           && changedKeys().hasOnly(['readBy', 'readAt'])
           && incoming().readBy is list
-          && incoming().readBy.size() <= 2
+          && incoming().readBy.size() <= 50
           && incoming().readBy.hasAll(resource.data.get('readBy', []))
           && request.auth.uid in incoming().readBy;
 
