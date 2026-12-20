@@ -346,21 +346,31 @@ html.tt-tauri .ttiv-bar { padding-top: calc(8px + var(--tt-titlebar-h, 0px)); }
 }
 
 .ttdm-pay-btn {
+  flex: 0 0 36px;
   width: 36px;
   height: 36px;
-  border-radius: 11px;
-  border: 1px solid color-mix(in srgb, var(--tt-primary) 35%, transparent);
-  background: color-mix(in srgb, var(--tt-primary) 12%, transparent);
-  color: var(--tt-primary);
   display: grid;
   place-items: center;
+  align-self: flex-end;
+  margin-bottom: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--tt-text-muted);
   cursor: pointer;
-  flex: none;
   transition: background 0.15s ease, color 0.15s ease;
 }
 .ttdm-pay-btn:hover {
-  background: var(--tt-primary);
-  color: var(--tt-primary-ink);
+  background: var(--tt-hover);
+  color: var(--tt-text);
+}
+@media (max-width: 750px) {
+  .ttdm-pay-btn {
+    flex-basis: 38px;
+    width: 38px;
+    height: 40px;
+    margin-bottom: 2px;
+  }
 }
 
 .ttdm-system-row {
