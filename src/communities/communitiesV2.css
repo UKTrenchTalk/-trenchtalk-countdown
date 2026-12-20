@@ -727,3 +727,61 @@
 .tt30-topbar-actions .tt-cm-servermenu-button svg,
 .tt-cm-view.tt30-room .tt30-hero .tt-cm-servermenu-button svg { display: block; flex: none; width: 18px; height: 18px; margin: 0; }
 .tt30-topbar-actions .tt-cm-servermenu { overflow: visible; }
+
+/* Mobile community layout lock (<= 750px): prevent tabs strip from stretching
+   the chat column wider than the viewport and clipping messages/Send button. */
+@media (max-width: 750px) {
+  .tt-cm-view,
+  .tt-cm-view.tt30-room,
+  .tt-cm-view .tt-cm-main,
+  .tt-cm-view.tt30-room .tt-cm-main,
+  .tt-cm-view .tt-cm-chat,
+  .tt-cm-view .tt-cm-messages,
+  .tt-cm-view .tt-cm-composer {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .tt-cm-view,
+  .tt-cm-view.tt30-room,
+  .tt-cm-view .tt-cm-main,
+  .tt-cm-view.tt30-room .tt-cm-main {
+    overflow-x: hidden !important;
+  }
+  .ttv2-mode-tabs,
+  .tt-cm-view.tt30-room .tt-cm-main > .ttv2-mode-tabs {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    padding: 6px 10px !important;
+    gap: 6px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ttv2-mode-tab {
+    height: 34px !important;
+    padding: 0 12px !important;
+    font-size: 12.5px !important;
+  }
+  .tt-cm-view .tt-cm-msg-body,
+  .tt-cm-view .tt-cm-msg-text {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+  }
+  .tt-cm-view .tt-cm-composer form,
+  .tt-cm-view .tt-cm-composer-row {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .ttv2-featured-hero {
+    min-height: 220px !important;
+    padding: 18px 18px !important;
+  }
+}
