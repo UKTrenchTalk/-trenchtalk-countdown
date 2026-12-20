@@ -2,6 +2,7 @@
 // (communities/{id}/posts), shown oldest → newest with the composer pinned to the bottom.
 import { uploadTieredImage } from "../premium/uploads.js"; // TC-46: HD uploads for Premium
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Icon from "../components/Icon.jsx";
 import { UserAvatar, useLiveProfile, profileName } from "../profiles/liveProfiles.jsx";
 import {
@@ -16,7 +17,7 @@ import { dispatchMentions } from "../mentions/mentionService.js";
 import { guardHuman } from "../security/suspicion.js";
 import SwipeRow from "../components/SwipeToReply.jsx"; // TC-55
 import "./chat13.css";
-import { checkAutoMod, enabledSlashCommands, executeSlashCommand } from "./communityBots.js";
+import { checkAutoMod, enabledSlashCommands, executeSlashCommand, resolveBotsConfig } from "./communityBots.js";
 import { BotEmbedCard } from "./CommunityFeaturesV2.jsx";
 
 const PAGE = 40;
@@ -75,6 +76,18 @@ function useFitHeight(ref, channelKey) {
   return height;
 }
 
+/* ---------- Server Posts (owner posts as the community) ---------- */
+const serverAvatarOf = (community, post) => community?.iconUrl || community?.avatar || community?.icon || post?.senderAvatar || "";
+function ServerAvatar({ community, post, size = 40 }) {
+  const src = serverAvatarOf(community, post);
+  return (
+    <span className="tt-cm-icon tt-srv-avatar" style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }} aria-hidden="true">
+      {src ? <img src={src} alt="" loading="lazy" /> : <span>{(community?.name || post?.senderName || "C")[0].toUpperCase()}</span>}
+    </span>
+  );
+}
+const ServerBadge = () => <span className="tt-srv-badge" title="Official server post">SERVER</span>;
+
 /* ---------- one message row ---------- */
 const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfile, onReply, onJump }) {
   const ctx = useCommunity();
@@ -98,6 +111,9 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
   useEffect(() => { if (menu && canModerate) getMember(community.id, post.authorUid).then(setAuthorDoc).catch(() => setAuthorDoc(null)); }, [menu, canModerate, community.id, post.authorUid]);
   const above = authorDoc && outranks(community, struct, member, user.uid, authorDoc, post.authorUid);
   const replyAuthor = useLiveProfile(post.replyTo?.authorUid || "");
+  const server = Boolean(post.isServerPost);
+  const serverName = community?.name || post.senderName || "Server";
+  const serverTitle = post.serverTitle || "";
   async function react() {
     if (!canReact) return;
     try {
@@ -111,7 +127,7 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
     try { await removeMember(actor, community.id, post.authorUid, { ban }); } catch (error) { window.alert(denied(error, "That didn't work.")); }
   }
   return (
-    <SwipeRow as="div" onReply={() => onReply(post)} disabled={!canSend || post.pending} id={`tt-msg-${post.id}`} className={`tt-chat-row ${head ? "is-head" : "is-cont"} ${post.pending ? "is-pending" : ""} ${post.pinned ? "is-pinned" : ""} ${hot ? "is-hot" : ""} ${menu ? "is-menu-open" : ""}`}
+    <SwipeRow as="div" onReply={() => onReply(post)} disabled={!canSend || post.pending} id={`tt-msg-${post.id}`} className={`tt-chat-row ${head ? "is-head" : "is-cont"} ${server ? "is-server" : ""} ${post.pending ? "is-pending" : ""} ${post.pinned ? "is-pinned" : ""} ${hot ? "is-hot" : ""} ${menu ? "is-menu-open" : ""}`}
       onMouseEnter={() => setHot(true)} onMouseLeave={() => { setHot(false); setMenu(false); }}
       onClick={event => { if (event.target.closest("button, a, input, textarea, .tt-chat-actions")) return; if (window.matchMedia?.("(hover: none)").matches) setHot(value => !value); }}>
       {post.replyTo && <button type="button" className="tt-chat-quote" onClick={() => onJump(post.replyTo.id)} title="Jump to the original message">
@@ -121,16 +137,17 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
         <span>{post.replyTo.text || "Attachment"}</span>
       </button>}
       <div className="tt-chat-gutter">
-        {head ? <UserAvatar uid={post.authorUid} size={40} onClick={() => onOpenProfile?.(post.authorUid)} />
+        {head ? (server ? <ServerAvatar community={community} post={post} size={40} /> : <UserAvatar uid={post.authorUid} size={40} onClick={() => onOpenProfile?.(post.authorUid)} />)
           : <time className="tt-chat-hovertime" dateTime={new Date(ms).toISOString()}>{clock(ms)}</time>}
       </div>
       <div className="tt-chat-body">
         {head && <div className="tt-chat-meta">
-          <CommunityName uid={post.authorUid} badge onClick={() => onOpenProfile?.(post.authorUid)} />
+          {server ? <><span className="tt-srv-name">{serverName}</span><ServerBadge /></> : <CommunityName uid={post.authorUid} badge onClick={() => onOpenProfile?.(post.authorUid)} />}
           <time dateTime={new Date(ms).toISOString()} title={new Date(ms).toLocaleString()}>{post.pending ? "sending…" : stamp(ms)}</time>
           {post.pinned && <span className="tt-chat-pin"><Icon name="bookmark" size={11} /> Pinned</span>}
         </div>}
-        {post.title && <h3 className="tt-chat-title">{post.title}</h3>}
+        {server && serverTitle && <h3 className="tt-chat-title tt-srv-title">{serverTitle}</h3>}
+        {!server && post.title && <h3 className="tt-chat-title">{post.title}</h3>}
         <div className={`tt-cm-spoiler ${reveal ? "is-revealed" : ""}`} onClick={() => setReveal(true)} role={reveal ? undefined : "button"} tabIndex={reveal ? undefined : 0}
           onKeyDown={event => { if (!reveal && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setReveal(true); } }} aria-label={reveal ? undefined : "Spoiler, click to reveal"}>
           {!reveal && <span className="tt-cm-spoiler-tag">SPOILER · tap to reveal</span>}
@@ -165,10 +182,139 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
   );
 });
 
+
+/* ---------- + quick actions menu + Create Server Post modal ---------- */
+function ServerPostModal({ channel, channelId, canAttach = true, onClose, onPosted }) {
+  const { user, community } = useCommunity();
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [images, setImages] = useState([]);
+  const [uploading, setUploading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const fileRef = useRef(null);
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  async function addImage(file) {
+    if (!file || images.length >= MAX_IMAGES) return;
+    setUploading(true); setError("");
+    try { const url = await uploadTieredImage(file); setImages(list => [...list, url].slice(0, MAX_IMAGES)); }
+    catch (uploadError) { setError(uploadError.message); }
+    finally { setUploading(false); }
+  }
+  async function submit(event) {
+    event.preventDefault();
+    const text = body.trim();
+    if ((!text && !images.length) || busy || uploading) return;
+    setBusy(true); setError("");
+    try {
+      await createPost(user, community.id, {
+        channel: channelId, text, imageUrls: images, coinMint: "",
+        serverPost: { title: title.trim(), name: community.name || "", avatar: serverAvatarOf(community) }
+      }, post => onPosted?.(post));
+      onClose();
+    } catch (postError) {
+      setError(postError?.code === "permission-denied" ? "Only the community owner can post as the server here." : "Couldn't post. Try again.");
+      setBusy(false);
+    }
+  }
+  return createPortal(
+    <div className="tt-cm-modal-backdrop tt-srv-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <form className="tt-cm-modal tt-srv-modal" role="dialog" aria-modal="true" aria-labelledby="tt-srv-modal-title" onSubmit={submit}>
+        <header className="tt-srv-modal-head">
+          <ServerAvatar community={community} size={44} />
+          <div className="tt-srv-modal-copy">
+            <span className="tt-srv-modal-name"><b>{community.name}</b><ServerBadge /></span>
+            <h2 id="tt-srv-modal-title">Create Server Post</h2>
+            <small>Posted as the server in #{channel.name}</small>
+          </div>
+          <button type="button" className="tt-cm-icon-button" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button>
+        </header>
+        <label className="tt-srv-field"><span>Title <em>(optional)</em></span>
+          <input value={title} onChange={e => setTitle(e.target.value)} maxLength={100} placeholder="Community Rules" autoFocus />
+        </label>
+        <label className="tt-srv-field"><span>Message</span>
+          <textarea value={body} onChange={e => setBody(e.target.value)} maxLength={MAX_POST} rows={7} placeholder={"1. Be respectful\n2. No scams or spam\n3. ..."} />
+        </label>
+        {images.length > 0 && <div className="tt-chat-attachments">
+          {images.map(url => <span key={url} className="tt-chat-thumb"><img src={url} alt="" /><button type="button" aria-label="Remove image" onClick={() => setImages(list => list.filter(item => item !== url))}>×</button></span>)}
+        </div>}
+        {error && <p className="tt-cm-error" role="alert">{error}</p>}
+        <div className="tt-srv-modal-actions">
+          {canAttach && <><input ref={fileRef} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => { addImage(e.target.files?.[0]); e.target.value = ""; }} />
+          <button type="button" className="tt-srv-attach" disabled={uploading || images.length >= MAX_IMAGES} onClick={() => fileRef.current?.click()}>
+            {uploading ? <span className="ttdm-spinner" /> : <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="m20.5 16-4.8-4.8L7 19.5" /></svg>}
+            Add image
+          </button></>}
+          <span className="tt-srv-spacer" />
+          <button type="button" className="tt-srv-cancel" onClick={onClose}>Cancel</button>
+          <button type="submit" className="tt-button-primary tt-srv-submit" disabled={busy || uploading || (!body.trim() && !images.length)}>{busy ? "Posting…" : "Post as Server"}</button>
+        </div>
+      </form>
+    </div>,
+    document.body
+  );
+}
+
+const PLUS_ICONS = {
+  server: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 10v4h3l6 4V6l-6 4H3z" /><path d="M16 9a4 4 0 0 1 0 6" /></svg>,
+  poll: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7" /></svg>,
+  raid: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></svg>,
+  call: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></svg>,
+  price: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v10M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.4 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1 0-2-.5-2.5-1.5" /></svg>,
+  rules: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z" /><path d="M9 12h7M9 16h7M9 8h3" /></svg>,
+  clear: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
+};
+
+function PlusActionsMenu({ items, anchorRef, onClose }) {
+  const ref = useRef(null);
+  const [pos, setPos] = useState(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = anchorRef.current?.getBoundingClientRect(); if (!a) return;
+      const vv = window.visualViewport;
+      const vw = vv ? vv.width : window.innerWidth;
+      const vh = window.innerHeight;
+      const w = ref.current?.offsetWidth || 210;
+      const h = ref.current?.offsetHeight || 0;
+      const left = Math.max(8, Math.min(a.left, vw - w - 8));
+      const top = Math.max(8, a.top - h - 8);
+      setPos({ left, top, maxHeight: Math.max(120, Math.min(vh, a.top - 16)) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("resize", place);
+    return () => { window.removeEventListener("resize", place); window.visualViewport?.removeEventListener("resize", place); };
+  }, [anchorRef, items.length]);
+  useEffect(() => {
+    const onDown = (event) => { if (ref.current?.contains(event.target) || anchorRef.current?.contains(event.target)) return; onClose(); };
+    const onKey = (event) => { if (event.key === "Escape") { onClose(); anchorRef.current?.focus(); } };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown, true); document.removeEventListener("keydown", onKey); };
+  }, [anchorRef, onClose]);
+  return createPortal(
+    <div ref={ref} className="tt-plus-menu" role="menu" aria-label="Room actions" style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight } : { left: -9999, top: -9999 }}>
+      {items.map(item => (
+        <button key={item.id} type="button" role="menuitem" className={`tt-plus-item ${item.danger ? "is-danger" : ""}`} onClick={() => item.run()}>
+          <span className="tt-plus-ico">{PLUS_ICONS[item.id]}</span><span>{item.label}</span>
+        </button>
+      ))}
+    </div>,
+    document.body
+  );
+}
+
 /* ---------- composer ---------- */
 function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPosted, onConfirmed, onFailed }) {
-  const { user, profile, community, base } = useCommunity();
+  const { user, profile, community, base, isOwner } = useCommunity();
   const recentSentRef = useRef([]);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [serverOpen, setServerOpen] = useState(false);
+  const plusRef = useRef(null);
   const [slashIdx, setSlashIdx] = useState(0);
   const [text, setText] = useState("");
   const [images, setImages] = useState([]);
@@ -198,6 +344,22 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
   const waiting = slow && nextAt > now ? nextAt - now : 0;
   const canMod = base?.has("kickMembers") || base?.has("banMembers") || base?.has("manageMessages") || base?.has("timeoutMembers");
   const canManageCommunity = base?.has("manageCommunity");
+  const botsCfg = resolveBotsConfig(community);
+  const botOn = (key) => botsCfg[key]?.enabled !== false;
+  function insertCommand(value) {
+    setPlusOpen(false);
+    setText(value);
+    requestAnimationFrame(() => { const el = area.current; if (!el) return; el.focus(); el.setSelectionRange(value.length, value.length); });
+  }
+  const plusItems = [
+    isOwner && { id: "server", label: "Server Post", run: () => { setPlusOpen(false); setServerOpen(true); } },
+    botOn("pollRaid") && { id: "poll", label: "Create Poll", run: () => insertCommand('/poll "Question" | Option 1 | Option 2') },
+    botOn("pollRaid") && { id: "raid", label: "Start Raid", run: () => insertCommand("/raid ") },
+    botOn("alpha") && { id: "call", label: "Alpha Call", run: () => insertCommand("/call ") },
+    botOn("alpha") && { id: "price", label: "Token Price", run: () => insertCommand("/price ") },
+    botOn("automod") && { id: "rules", label: "Post Rules", run: () => insertCommand("/rules") },
+    canMod && botOn("automod") && { id: "clear", label: "Clear Chat", danger: true, run: () => insertCommand("/clear 10") }
+  ].filter(Boolean);
   const slashMatches = useMemo(() => {
     const t = text.trimStart();
     if (!t.startsWith("/") || t.includes(" ")) return [];
@@ -293,6 +455,11 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
         {mint && <TokenCard mint={mint} compact />}
       </div>}
       <div className={`tt-chat-inputrow ${replyTo ? "has-reply" : ""}`}>
+        {plusItems.length > 0 && <button ref={plusRef} type="button" className={`tt-chat-attach tt-chat-plus ${plusOpen ? "is-open" : ""}`} title="Room actions" aria-label="Room actions" aria-haspopup="menu" aria-expanded={plusOpen} onClick={() => setPlusOpen(value => !value)}>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>}
+        {plusOpen && plusItems.length > 0 && <PlusActionsMenu items={plusItems} anchorRef={plusRef} onClose={() => setPlusOpen(false)} />}
+        {serverOpen && isOwner && <ServerPostModal channel={channel} channelId={channelId} canAttach={canAttach} onClose={() => setServerOpen(false)} onPosted={post => { onPosted?.(post); }} />}
         <input ref={fileRef} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => { addImage(e.target.files?.[0]); e.target.value = ""; }} />
         {canAttach && <button type="button" className="tt-chat-attach" title={`Add image (up to ${MAX_IMAGES}, 8 MB each)`} aria-label="Add image" disabled={uploading || images.length >= MAX_IMAGES} onClick={() => fileRef.current?.click()}>
           {uploading ? <span className="ttdm-spinner" /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 8v8M8 12h8" /></svg>}
@@ -418,7 +585,8 @@ export default function ChatChannel({ channelId, channel, perms, visible, onOpen
     const ms = msOf(post.createdAt);
     const newDay = !previous || dayKey(msOf(previous.createdAt)) !== dayKey(ms);
     if (newDay) rows.push(<div key={`d-${dayKey(ms)}`} className="tt-chat-day" role="separator"><span>{dayLabel(ms)}</span></div>);
-    const head = newDay || !previous || previous.authorUid !== post.authorUid || ms - msOf(previous.createdAt) > GROUP_MS || Boolean(post.replyTo) || Boolean(post.title);
+    const head = newDay || !previous || previous.authorUid !== post.authorUid || ms - msOf(previous.createdAt) > GROUP_MS || Boolean(post.replyTo) || Boolean(post.title) || Boolean(post.serverTitle)
+      || Boolean(previous.isServerPost) !== Boolean(post.isServerPost);
     rows.push(<ChatRow key={post.id} post={post} head={head} perms={perms} channel={channel} onOpenProfile={onOpenProfile} onReply={setReplyTo} onJump={jump} />);
     previous = post;
   }

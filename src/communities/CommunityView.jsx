@@ -165,6 +165,15 @@ export function Replies({ post, perms, onOpenProfile }) {
 }
 
 /* ---------- post ---------- */
+function ServerPostAvatar({ community, post, size = 42 }) {
+  const src = community?.iconUrl || community?.avatar || community?.icon || post?.senderAvatar || "";
+  return (
+    <span className="tt-cm-icon tt-srv-avatar" style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }} aria-hidden="true">
+      {src ? <img src={src} alt="" loading="lazy" /> : <span>{(community?.name || post?.senderName || "C")[0].toUpperCase()}</span>}
+    </span>
+  );
+}
+
 const PostCard = memo(function PostCard({ post, perms, channel, onOpenProfile }) {
   const ctx = useCommunity();
   const { user, profile, community, member, struct, actor } = ctx;
@@ -200,10 +209,12 @@ const PostCard = memo(function PostCard({ post, perms, channel, onOpenProfile })
   }
   return (
     <article id={`tt-cmpost-${post.id}`} className={`tt-cm-post ${post.pinned ? "is-pinned" : ""} ${post.pending ? "is-pending" : ""} ${menu ? "is-menu-open" : ""}`}>
-      <UserAvatar uid={post.authorUid} size={42} onClick={() => onOpenProfile?.(post.authorUid)} />
+      {post.isServerPost ? <ServerPostAvatar community={community} post={post} size={42} /> : <UserAvatar uid={post.authorUid} size={42} onClick={() => onOpenProfile?.(post.authorUid)} />}
       <div className="tt-cm-post-body">
         <header className="tt-cm-post-meta">
-          <CommunityName uid={post.authorUid} badge onClick={() => onOpenProfile?.(post.authorUid)} />
+          {post.isServerPost
+            ? <><span className="tt-srv-name">{community?.name || post.senderName || "Server"}</span><span className="tt-srv-badge" title="Official server post">SERVER</span></>
+            : <CommunityName uid={post.authorUid} badge onClick={() => onOpenProfile?.(post.authorUid)} />}
           <time>{post.pending ? "sending…" : timeAgo(post.createdAt)}</time>
           {post.pinned && <span className="tt-cm-pin-label"><Icon name="bookmark" size={12} /> Pinned</span>}
           {(canDelete || canPin || canModerate || !mine || staff) && (
@@ -220,7 +231,8 @@ const PostCard = memo(function PostCard({ post, perms, channel, onOpenProfile })
             </div>
           )}
         </header>
-        {post.title && <h3 className="tt-cm-post-title">{post.title}</h3>}
+        {post.isServerPost && post.serverTitle && <h3 className="tt-cm-post-title tt-srv-title">{post.serverTitle}</h3>}
+        {!post.isServerPost && post.title && <h3 className="tt-cm-post-title">{post.title}</h3>}
         <div className={`tt-cm-spoiler ${reveal ? "is-revealed" : ""}`} onClick={() => setReveal(true)} role={reveal ? undefined : "button"} tabIndex={reveal ? undefined : 0}
           onKeyDown={event => { if (!reveal && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setReveal(true); } }} aria-label={reveal ? undefined : "Spoiler, click to reveal"}>
           {!reveal && <span className="tt-cm-spoiler-tag">SPOILER · tap to reveal</span>}

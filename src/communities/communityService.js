@@ -394,7 +394,7 @@ export function extractMint(text) {
 }
 
 /** slowmode: true when the channel has slowmode and you can't bypass it (writes the server-checked clock). */
-export async function createPost(user, id, { channel, title = "", text, imageUrls = [], coinMint = "", slowmode = false, replyTo = null }, onLocal = null) {
+export async function createPost(user, id, { channel, title = "", text, imageUrls = [], coinMint = "", slowmode = false, replyTo = null, serverPost = null }, onLocal = null) {
   const batch = writeBatch(db);
   const ref = doc(collection(db, "communities", id, "posts"));
   const data = {
@@ -404,6 +404,14 @@ export async function createPost(user, id, { channel, title = "", text, imageUrl
   if (String(title).trim()) data.title = String(title).trim().slice(0, 100);
   // out13 chat: inline reply quote (a snapshot, so it still shows if the original is deleted).
   if (replyTo?.id) data.replyTo = { id: String(replyTo.id).slice(0, 40), authorUid: String(replyTo.authorUid || "").slice(0, 128), text: String(replyTo.text || "").slice(0, 140) };
+  // Server Post: posted by the owner, shown as the community itself (rules only allow this for the owner).
+  if (serverPost) {
+    data.isServerPost = true;
+    data.serverTitle = String(serverPost.title || "").trim().slice(0, 100);
+    data.senderId = user.uid;
+    data.senderName = String(serverPost.name || "").slice(0, 100);
+    data.senderAvatar = String(serverPost.avatar || "").slice(0, 600);
+  }
   batch.set(ref, data);
   if (slowmode) batch.set(doc(db, "communities", id, "slow", `${channel}_${user.uid}`), { at: serverTimestamp() });
   // out13: per-user posting cooldown, checked by firestore.rules (users/{uid}/rate/cpost).

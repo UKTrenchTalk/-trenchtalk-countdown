@@ -1440,7 +1440,15 @@ service cloud.firestore {
         allow read: if canReadCommunity(communityId) && canSeeChannel(resource.data.channel);
 
         allow create: if isMemberOf(communityId)
-          && incoming().keys().hasOnly(['authorUid', 'channel', 'title', 'text', 'imageUrls', 'coinMint', 'likeCount', 'replyCount', 'pinned', 'createdAt', 'replyTo', 'botData'])
+          && incoming().keys().hasOnly(['authorUid', 'channel', 'title', 'text', 'imageUrls', 'coinMint', 'likeCount', 'replyCount', 'pinned', 'createdAt', 'replyTo', 'botData',
+                                     'isServerPost', 'serverTitle', 'senderId', 'senderName', 'senderAvatar'])
+          // Server Posts (owner only): shown under the community's name and icon.
+          && (!incoming().keys().hasAny(['isServerPost', 'serverTitle', 'senderId', 'senderName', 'senderAvatar'])
+              || (incoming().get('isServerPost', false) == true && meX().own
+                  && isStr(incoming().get('serverTitle', ''), 100)
+                  && incoming().get('senderId', request.auth.uid) == request.auth.uid
+                  && isStr(incoming().get('senderName', ''), 100)
+                  && isStr(incoming().get('senderAvatar', ''), 600)))
           && (!('botData' in incoming()) || incoming().botData is map)
           && incoming().keys().hasAll(['authorUid', 'channel', 'text', 'imageUrls', 'coinMint', 'likeCount', 'replyCount', 'pinned', 'createdAt'])
           && incoming().authorUid == request.auth.uid

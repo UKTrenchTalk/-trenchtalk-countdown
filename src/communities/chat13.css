@@ -139,3 +139,49 @@
 @media (prefers-reduced-motion: reduce) {
   .tt-chat-row.is-flash, .tt-chat-newpill, .tt-chat-skel i { animation: none; }
 }
+
+/* ---- Room actions (+) menu, Server Posts ---- */
+.tt-chat-plus { color: var(--tt-text-muted); transition: transform .18s ease, color .15s ease, background .15s ease; }
+.tt-chat-plus.is-open { color: var(--tt-text); background: var(--tt-hover, rgba(127,127,127,.12)); transform: rotate(45deg); }
+.tt-plus-menu {
+  position: fixed; z-index: 12000; display: flex; flex-direction: column; gap: 1px; width: max-content; min-width: 168px; max-width: calc(100vw - 16px);
+  padding: 5px; border-radius: 12px; border: 1px solid var(--tt-border); background: var(--tt-surface); color: var(--tt-text);
+  box-shadow: 0 2px 6px rgb(0 0 0 / .08), 0 16px 36px -12px rgb(0 0 0 / .4); overflow-y: auto; animation: tt-plus-in .14s ease;
+}
+@keyframes tt-plus-in { from { opacity: 0; transform: translateY(4px) scale(.98); } to { opacity: 1; transform: none; } }
+.tt-plus-item { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--tt-text); font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; white-space: nowrap; }
+.tt-plus-item:hover, .tt-plus-item:focus-visible { background: var(--tt-hover, rgba(127,127,127,.12)); outline: none; }
+.tt-plus-ico { display: grid; place-items: center; width: 18px; color: var(--tt-text-muted); }
+.tt-plus-item.is-danger, .tt-plus-item.is-danger .tt-plus-ico { color: var(--tt-danger, #e5484d); }
+.tt-srv-backdrop { z-index: 12000; }
+.tt-srv-modal { width: min(480px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.tt-cm-modal.tt-srv-modal > .tt-srv-modal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 2px; }
+.tt-srv-modal-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tt-srv-modal-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--tt-text-muted); }
+.tt-srv-modal-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tt-text); }
+.tt-cm-modal .tt-srv-modal-copy h2 { margin: 0; font-size: 19px; }
+.tt-srv-modal-copy small { color: var(--tt-text-faint); font-size: 12px; }
+.tt-srv-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 700; color: var(--tt-text-muted); }
+.tt-srv-field em { font-style: normal; font-weight: 500; color: var(--tt-text-faint); }
+.tt-srv-field input, .tt-srv-field textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--tt-border); border-radius: 12px; background: var(--tt-field-bg, var(--tt-surface-2)); color: var(--tt-text); font: inherit; font-size: 15px; font-weight: 400; outline: none; }
+.tt-srv-field textarea { resize: vertical; min-height: 140px; line-height: 1.45; white-space: pre-wrap; }
+.tt-srv-field input:focus, .tt-srv-field textarea:focus { border-color: var(--tt-primary); box-shadow: 0 0 0 3px var(--tt-focus, rgba(212,251,12,.18)); }
+.tt-srv-modal-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tt-srv-spacer { flex: 1; }
+.tt-srv-attach { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px solid var(--tt-border); border-radius: 10px; background: none; color: var(--tt-text-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tt-srv-attach:hover { color: var(--tt-text); }
+.tt-srv-cancel { min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--tt-text-muted); font: inherit; font-weight: 700; cursor: pointer; }
+.tt-srv-cancel:hover { color: var(--tt-text); background: var(--tt-hover, rgba(127,127,127,.1)); }
+.tt-srv-submit { min-height: 36px; padding: 0 16px; border-radius: 10px; font-weight: 800; cursor: pointer; }
+.tt-srv-submit:disabled { opacity: .5; cursor: default; }
+.tt-srv-avatar { border-radius: 50%; }
+.tt-srv-name { font-weight: 700; color: var(--tt-text); cursor: default; overflow-wrap: anywhere; }
+.tt-srv-badge { display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: 4px; background: var(--tt-primary); color: var(--tt-primary-ink, #071006); font-size: 9.5px; font-weight: 900; letter-spacing: .5px; line-height: 1; vertical-align: middle; }
+.tt-srv-title { font-weight: 800; }
+.tt-chat-row.is-server .tt-chat-body .tt-cm-post-text, .tt-cm-post .tt-srv-title + * .tt-cm-post-text { white-space: pre-wrap; }
+@media (max-width: 750px) {
+  .tt-plus-menu { min-width: 160px; }
+  .tt-plus-item { min-height: 40px; font-size: 14.5px; }
+  .tt-srv-modal-actions { gap: 6px; }
+  .tt-srv-field input, .tt-srv-field textarea { font-size: 16px; }
+}
