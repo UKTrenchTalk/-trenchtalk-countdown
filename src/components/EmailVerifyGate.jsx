@@ -8,6 +8,26 @@ import "./EmailVerifyGate.css";
 // their address yet. Replaces the old fixed top "verify your email" bar, which covered back buttons.
 const OWNER_UID = "lnnNJFyoPZb6ON7oZ8VHFGsHEHf1"; // same owner as src/admin/adminService.js
 
+// TC-90b: remember whether the signup verification email was actually accepted by Firebase, so the gate
+// can show a real error instead of claiming "we sent a link" when the send failed.
+const SEND_KEY = (uid) => "tt-verify-send-" + uid;
+export function describeVerifySendError(e) {
+  const code = e?.code || "";
+  if (code === "auth/too-many-requests") return "Too many verification emails were requested for this account. Wait a few minutes, then tap Resend.";
+  if (code === "auth/network-request-failed") return "Network error while sending the verification email. Check your connection, then tap Resend.";
+  if (code === "auth/unauthorized-continue-uri" || code === "auth/invalid-continue-uri") return "The verification email could not be sent because the site address is not authorised in Firebase (" + code + ").";
+  return "The verification email could not be sent" + (code ? " (" + code + ")" : "") + ". Tap Resend to try again.";
+}
+export function rememberVerifySend(uid, error) {
+  if (!uid) return;
+  try {
+    sessionStorage.setItem(SEND_KEY(uid), JSON.stringify(error ? { ok: false, message: describeVerifySendError(error), at: Date.now() } : { ok: true, at: Date.now() }));
+  } catch { /* ignore */ }
+}
+function readVerifySend(uid) {
+  try { return JSON.parse(sessionStorage.getItem(SEND_KEY(uid)) || "null"); } catch { return null; }
+}
+
 export function needsEmailVerification(user, profile) {
   if (!user || user.emailVerified) return false;
   const usesPassword = user.providerData?.some((p) => p.providerId === "password");
@@ -24,6 +44,11 @@ export default function EmailVerifyGate({ user, onVerified }) {
   const [checking, setChecking] = useState(false);
   const [sending, setSending] = useState(false);
   const busyRef = useRef(false);
+  const [sentOk, setSentOk] = useState(() => readVerifySend(user?.uid)?.ok !== false);
+  useEffect(() => {
+    const rec = readVerifySend(user?.uid);
+    if (rec && rec.ok === false) { setSentOk(false); setNoteKind("warn"); setNote(rec.message); }
+  }, [user?.uid]);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -75,10 +100,15 @@ export default function EmailVerifyGate({ user, onVerified }) {
       await sendEmailVerification(auth.currentUser);
       setNoteKind("ok");
       setNote("Verification email sent. Check your inbox and spam folder.");
+      setSentOk(true);
+      rememberVerifySend(auth.currentUser.uid, null);
       setCooldown(60);
     } catch (e) {
+      console.warn("Verification email not sent:", e?.code || e);
       setNoteKind("warn");
-      setNote(e?.code === "auth/too-many-requests" ? "Too many requests. Try again in a few minutes." : "Could not send the email. Try again soon.");
+      setNote(describeVerifySendError(e));
+      setSentOk(false);
+      rememberVerifySend(auth.currentUser?.uid, e);
       setCooldown(15);
     }
     setSending(false);
@@ -96,7 +126,7 @@ export default function EmailVerifyGate({ user, onVerified }) {
           <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m3.5 6.5 8.5 6.5 8.5-6.5" /></svg>
         </div>
         <h1 id="tt-vgate-title">Verify your email</h1>
-        <p className="tt-vgate-text">We sent a verification link to</p>
+        <p className="tt-vgate-text">{sentOk ? "We sent a verification link to" : "We couldn't send the verification link to"}</p>
         <p className="tt-vgate-email">{user?.email || "your email address"}</p>
         <p className="tt-vgate-text">Open the link in that email to finish creating your account. Don't forget to check your spam or junk folder.</p>
         <p className="tt-vgate-auto">This page checks automatically, so you'll be let in as soon as you verify.</p>

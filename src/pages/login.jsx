@@ -28,6 +28,7 @@ import { splashPhase } from "../components/Splash.jsx";
 import { humanCheckAvailable, recentlyVerified, requestHumanCheck } from "../security/turnstile.js";
 import { saveCredential } from "../accounts/accountVault.js";
 import SignupCaptcha from "../components/SignupCaptcha.jsx";
+import { rememberVerifySend } from "../components/EmailVerifyGate.jsx";
 
 // USERNAMES THAT CANNOT BE REGISTERED
 const RESERVED_USERNAMES = [
@@ -406,7 +407,7 @@ export default function Login() {
             emailVerifiedByCode: !verifyStep.fallbackMode,
           });
           if (verifyStep.fallbackMode) {
-            try { await sendEmailVerification(createdUser); } catch (mailError) { console.warn("Verification email not sent:", mailError); }
+            try { await sendEmailVerification(createdUser); rememberVerifySend(createdUser.uid, null); } catch (mailError) { console.warn("Verification email not sent:", mailError?.code || mailError); rememberVerifySend(createdUser.uid, mailError); }
           }
           saveCredential(createdUser.uid, createdUser.email || verifyStep.email, verifyStep.password); // TC-49: 1-click account switching
 
@@ -469,7 +470,7 @@ export default function Login() {
           const result = await createUserWithEmailAndPassword(auth, email, password);
           createdUser = result.user;
           await reserveUsername(createdUser, validation.username, { emailVerifiedByCode: false });
-          try { await sendEmailVerification(createdUser); } catch (mailError) { console.warn("Verification email not sent:", mailError); }
+          try { await sendEmailVerification(createdUser); rememberVerifySend(createdUser.uid, null); } catch (mailError) { console.warn("Verification email not sent:", mailError?.code || mailError); rememberVerifySend(createdUser.uid, mailError); }
           saveCredential(createdUser.uid, createdUser.email || email, password);
           const uname = validation.username;
           setVerifyStep(null);
