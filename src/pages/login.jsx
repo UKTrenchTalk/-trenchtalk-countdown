@@ -14,6 +14,7 @@ import {
 import {
   doc,
   getDoc,
+  onSnapshot,
   runTransaction,
   serverTimestamp
 } from "firebase/firestore";
@@ -85,22 +86,51 @@ function messageFor(error) {
 const CREDENTIAL_ERRORS = ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email", "auth/user-disabled", "auth/invalid-login-credentials"];
 
 
-// Decorative featured community on the login hero. Change this object to spotlight a different one.
-// Member counts are omitted: community docs aren't readable while signed out, and we never invent numbers.
+// Featured community on the login hero. TC-81: pulled live from the admin-picked Featured Community
+// (siteConfig/communities -> communities/{id}); the old hardcoded card is the fallback while loading
+// or when nothing is featured / the featured community can't be read.
 const FEATURED_COMMUNITY = {
   name: "TrenchTalk",
   handle: "c/trenchtalkhq",
-  line: "Official updates and news"
+  line: "Official updates and news",
+  iconUrl: ""
 };
 
-function FeaturedCard({ compact = false, className = "" }) {
-  const { name, handle, line } = FEATURED_COMMUNITY;
+function useLiveFeaturedCommunity() {
+  const [featured, setFeatured] = useState(FEATURED_COMMUNITY);
+  useEffect(() => {
+    let alive = true;
+    let stopCommunity = () => {};
+    const stopConfig = onSnapshot(doc(db, "siteConfig", "communities"), cfgSnap => {
+      stopCommunity(); stopCommunity = () => {};
+      const cfg = cfgSnap.exists() ? cfgSnap.data() : null;
+      const id = String(cfg?.featuredCommunityId || "").trim();
+      if (!id) { if (alive) setFeatured(FEATURED_COMMUNITY); return; }
+      stopCommunity = onSnapshot(doc(db, "communities", id), snap => {
+        if (!alive) return;
+        if (!snap.exists()) { setFeatured(FEATURED_COMMUNITY); return; }
+        const c = snap.data() || {};
+        setFeatured({
+          name: String(c.name || id),
+          handle: "c/" + (c.slug || id),
+          line: String(cfg?.featuredTagline || "").trim() || String(c.description || "").trim() || FEATURED_COMMUNITY.line,
+          iconUrl: String(c.iconUrl || c.avatarUrl || c.avatar || "")
+        });
+      }, () => { if (alive) setFeatured(FEATURED_COMMUNITY); });
+    }, () => { if (alive) setFeatured(FEATURED_COMMUNITY); });
+    return () => { alive = false; stopConfig(); stopCommunity(); };
+  }, []);
+  return featured;
+}
+
+function FeaturedCard({ compact = false, className = "", featured = FEATURED_COMMUNITY }) {
+  const { name, handle, line, iconUrl } = featured;
   const focusForm = () => { try { document.getElementById("email")?.focus(); } catch { /* ignore */ } };
   return (
-    <button type="button" className={`tt-lg-feat ${compact ? "is-compact" : ""} ${className}`} onClick={focusForm} aria-label={`Featured community: ${name}`}>
+    <button type="button" className={"tt-lg-feat " + (compact ? "is-compact" : "") + " " + className} onClick={focusForm} aria-label={"Featured community: " + name}>
       <em>Featured community</em>
       <div className="tt-lg-feat-row">
-        <span className="tt-lg-feat-av" aria-hidden="true"><TTIcon size={compact ? 22 : 36} /></span>
+        <span className="tt-lg-feat-av" aria-hidden="true">{iconUrl ? <img src={iconUrl} alt="" onError={e => { e.currentTarget.style.display = "none"; }} /> : <TTIcon size={compact ? 22 : 36} />}</span>
         <span className="tt-lg-feat-meta">
           <strong>{name}</strong>
           <span>{handle}</span>
@@ -126,6 +156,7 @@ function launchLockedNow() {
 }
 
 export default function Login() {
+  const liveFeatured = useLiveFeaturedCommunity();
   const [mode, setMode] = useState("login");
   const [showPassword, setShowPassword] = useState(false);
   const [notice, setNotice] = useState("");
@@ -737,7 +768,11 @@ export default function Login() {
         .tt-lg-feat-meta { min-width: 0; }
         .tt-lg-feat strong { display: block; font-size: 16px; font-weight: 800; color: #fff; letter-spacing: -.01em; }
         .tt-lg-feat-meta > span { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
-        .tt-lg-feat p { margin: 10px 0 0; font-size: 13.5px; font-weight: 500; line-height: 1.4; color: var(--faint); }
+        .tt-lg-feat p { margin: 10px 0 0; font-size: 13.5px; font-weight: 500; line-height: 1.4; color: var(--faint); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+        .tt-lg-feat-av { overflow: hidden; }
+        .tt-lg-feat-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .tt-lg-feat-meta { max-width: 170px; }
+        .tt-lg-feat strong, .tt-lg-feat-meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .tt-lg-feat-phone { display: none; }
 
         /* copy */
@@ -937,7 +972,7 @@ export default function Login() {
               </div>
             </div></div>
             <div className="tt-lg-in" style={{ left: "52%", top: "51%", "--d": "1.2s" }}><div className="tt-lg-float" style={{ "--dur": "7s", "--dy": "-10px", "--dx": "8px", "--dl": "-2s" }}><div className="tt-lg-react">🔥 24 &nbsp;🚀 9 &nbsp;💎 5</div></div></div>
-            <div className="tt-lg-in" style={{ left: "7%", top: "62%", "--d": ".5s" }}><div className="tt-lg-float" style={{ "--dur": "11s", "--dy": "-14px", "--dx": "8px", "--r0": "-1deg", "--r1": ".6deg" }}><FeaturedCard /></div></div>
+            <div className="tt-lg-in" style={{ left: "7%", top: "62%", "--d": ".5s" }}><div className="tt-lg-float" style={{ "--dur": "11s", "--dy": "-14px", "--dx": "8px", "--r0": "-1deg", "--r1": ".6deg" }}><FeaturedCard featured={liveFeatured} /></div></div>
           </div>
         </div>
 
@@ -960,7 +995,7 @@ export default function Login() {
         </div>
 
         <div className="tt-lg-feat-phone tt-lg-rise" style={{ "--d": ".3s" }}>
-          <FeaturedCard compact />
+          <FeaturedCard compact featured={liveFeatured} />
         </div>
       </section>
 

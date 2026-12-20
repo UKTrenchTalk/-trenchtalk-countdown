@@ -1181,6 +1181,8 @@ service cloud.firestore {
       // A private community's posts and members are members-only; private channels'
       // posts are hidden by the channel permissions below.
       allow read: if signedIn();
+      // TC-81: signed-out visitors may fetch one PUBLIC community by id (login Featured Community card). No listing.
+      allow get: if resource.data.visibility == 'public';
 
       allow create: if signedIn() && notRestricted()
         && communityId.matches('^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$')
@@ -1604,6 +1606,8 @@ service cloud.firestore {
     // Site-wide admin configuration (Featured Community, etc.)
     match /siteConfig/{configId} {
       allow read: if signedIn();
+      // TC-81: the Featured Community pointer is public so the signed-out login page can show it.
+      allow get: if configId == 'communities';
       allow write: if isStaff();
     }
 
