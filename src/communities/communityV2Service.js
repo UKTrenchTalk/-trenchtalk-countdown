@@ -129,11 +129,11 @@ export function watchFeedPosts(communityId, cb) {
   }, () => cb([]));
 }
 
-export async function createFeedPost(user, communityId, { text, imageUrls = [], coinMint = "", pinned = false }) {
+export async function createFeedPost(user, communityId, { text, imageUrls = [], coinMint = "", pinned = false, raidData = null }) {
   const clean = String(text || "").trim().slice(0, 2000);
-  if (!clean && !imageUrls.length) throw new Error("Write something or attach an image.");
+  if (!clean && !imageUrls.length && !raidData) throw new Error("Write something or attach an image.");
   const ca = coinMint || extractContractAddress(clean);
-  const ref = await addDoc(collection(db, "communities", communityId, "feedPosts"), {
+  const payload = {
     authorUid: user.uid,
     text: clean,
     imageUrls: (imageUrls || []).slice(0, 4),
@@ -142,7 +142,9 @@ export async function createFeedPost(user, communityId, { text, imageUrls = [], 
     commentCount: 0,
     pinned: Boolean(pinned),
     createdAt: serverTimestamp(),
-  });
+  };
+  if (raidData) payload.raidData = raidData;
+  const ref = await addDoc(collection(db, "communities", communityId, "feedPosts"), payload);
   return ref.id;
 }
 
@@ -315,19 +317,61 @@ export function watchRaids(communityId, cb) {
   ), snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => cb([]));
 }
 
-export async function createRaid(user, communityId, { url, target = 25, note = "" }) {
+export async function createRaid(user, communityId, { url, target = 25, note = "", skipGeneral = false }) {
   const cleanUrl = String(url || "").trim();
   if (!/^https?:\/\//i.test(cleanUrl)) throw new Error("Enter a valid https:// post URL.");
+  const safeTarget = Math.max(5, Math.min(10000, Number(target) || 25));
+  const safeNote = String(note || "").trim().slice(0, 200);
   const ref = await addDoc(collection(db, "communities", communityId, "raids"), {
     createdBy: user.uid,
     url: cleanUrl.slice(0, 500),
-    target: Math.max(5, Math.min(10000, Number(target) || 25)),
-    note: String(note || "").trim().slice(0, 200),
+    target: safeTarget,
+    note: safeNote,
     engageCount: 1,
     engagedUids: [user.uid],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  const raidData = {
+    kind: "raid",
+    botName: "Raid Bot",
+    raidId: ref.id,
+    url: cleanUrl.slice(0, 500),
+    target: safeTarget,
+    note: safeNote,
+  };
+  // Post a simple Raid Started card to Community Feed
+  createFeedPost(user, communityId, {
+    text: safeNote ? `A new raid has started: ${safeNote}` : "A new raid has started!",
+    raidData,
+  }).catch(() => {});
+  // Post a simple Raid Started card to #general (unless already posted there via /raid)
+  if (!skipGeneral) {
+    (async () => {
+      try {
+        let targetChannel = "general";
+        const cSnap = await getDoc(doc(db, "communities", communityId));
+        const channels = cSnap.exists() ? (cSnap.data()?.channels || {}) : {};
+        if (!channels.general) {
+          const first = Object.keys(channels).find(k => channels[k]?.type !== "voice");
+          if (first) targetChannel = first;
+        }
+        await addDoc(collection(db, "communities", communityId, "posts"), {
+          authorUid: user.uid,
+          channel: targetChannel,
+          title: "",
+          text: safeNote ? `Raid started: ${safeNote}` : "A raid has started!",
+          imageUrls: [],
+          coinMint: "",
+          likeCount: 0,
+          replyCount: 0,
+          pinned: false,
+          createdAt: serverTimestamp(),
+          botData: raidData,
+        });
+      } catch {}
+    })();
+  }
   return ref.id;
 }
 

@@ -267,7 +267,7 @@ export async function executeSlashCommand({ text, community, channelId, user, pr
     const target = Number(parts[1]) || 25;
     const note = parts.slice(parts[1] && !Number.isNaN(Number(parts[1])) ? 2 : 1).join(" ");
     if (!url || !/^https?:\/\//i.test(url)) return { handled: true, error: "Usage: /raid <https://x.com/...> [target]" };
-    const raidId = await createRaid(user, community.id, { url, target, note });
+    const raidId = await createRaid(user, community.id, { url, target, note, skipGeneral: channelId === "general" });
     await postBotMessage(user, community.id, channelId, `Raid started: ${url} (Target: ${target})`, {
       kind: "raid",
       botName: "Raid Bot",

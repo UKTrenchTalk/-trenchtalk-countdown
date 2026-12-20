@@ -148,6 +148,23 @@ function FeedPostCard({ communityId, post, user, isMember, canMod, onOpenProfile
         </div>
       )}
 
+      {post.raidData?.url && (
+        <div className="ttv2-bot-card" style={{ marginTop: 4 }}>
+          <div className="ttv2-row" style={{ alignItems: "center", gap: 10 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+              <strong style={{ fontSize: 14 }}>Raid Started · Target {post.raidData.target || 25}</strong>
+              {post.raidData.note && <span style={{ fontSize: 13, color: "var(--tt-text-muted)" }}>{post.raidData.note}</span>}
+            </div>
+            <button type="button" className="ttv2-btn is-primary" style={{ height: 34, fontSize: 13, flexShrink: 0 }} onClick={async () => {
+              openRaidMiniPopup(buildXRaidIntent(post.raidData.url, "reply", post.raidData.note));
+              if (isMember && post.raidData.raidId) await engageRaid(user, communityId, post.raidData.raidId).catch(() => {});
+            }}>
+              Raid
+            </button>
+          </div>
+        </div>
+      )}
+
       {post.coinMint && (
         <div>
           <a className="ttv2-pill-ca" href={`https://dexscreener.com/solana/${post.coinMint}`} target="_blank" rel="noreferrer">
@@ -581,39 +598,20 @@ export function BotEmbedCard({ communityId, botData, user, isMember }) {
   if (botData.kind === "raid") {
     return (
       <div className="ttv2-bot-card">
-        <div className="ttv2-bot-head"><span className="ttv2-bot-tag">BOT</span><span>Raid Bot · Target {botData.target || 25}</span></div>
-        {botData.note && <div style={{ fontSize: 13.5 }}>{botData.note}</div>}
-        <div className="ttv2-row" style={{ flexWrap: "wrap", gap: 8 }}>
-          <small style={{ color: "var(--tt-text-muted)", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "55%" }}>{botData.url}</small>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            {extractXTweetId(botData.url) && (
-              <>
-                <button type="button" className="ttv2-btn" style={{ height: 30, fontSize: 12, padding: "0 10px" }} onClick={async () => {
-                  openRaidMiniPopup(buildXRaidIntent(botData.url, "like"));
-                  if (isMember && !raidEngaged && botData.raidId) {
-                    setRaidEngaged(true);
-                    await engageRaid(user, communityId, botData.raidId).catch(() => {});
-                  }
-                }}>Like</button>
-                <button type="button" className="ttv2-btn" style={{ height: 30, fontSize: 12, padding: "0 10px" }} onClick={async () => {
-                  openRaidMiniPopup(buildXRaidIntent(botData.url, "retweet"));
-                  if (isMember && !raidEngaged && botData.raidId) {
-                    setRaidEngaged(true);
-                    await engageRaid(user, communityId, botData.raidId).catch(() => {});
-                  }
-                }}>Repost</button>
-              </>
-            )}
-            <button type="button" className="ttv2-btn is-primary" style={{ height: 30, fontSize: 12 }} onClick={async () => {
-              openRaidMiniPopup(buildXRaidIntent(botData.url, "reply", botData.note));
-              if (isMember && !raidEngaged && botData.raidId) {
-                setRaidEngaged(true);
-                await engageRaid(user, communityId, botData.raidId).catch(() => {});
-              }
-            }}>
-              {raidEngaged ? "Raided ✓" : "Raid Reply"}
-            </button>
+        <div className="ttv2-row" style={{ alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+            <div className="ttv2-bot-head"><span className="ttv2-bot-tag">RAID</span><span>Raid Started · Target {botData.target || 25}</span></div>
+            {botData.note && <div style={{ fontSize: 13.5 }}>{botData.note}</div>}
           </div>
+          <button type="button" className="ttv2-btn is-primary" style={{ height: 34, fontSize: 13, flexShrink: 0 }} onClick={async () => {
+            openRaidMiniPopup(buildXRaidIntent(botData.url, "reply", botData.note));
+            if (isMember && !raidEngaged && botData.raidId) {
+              setRaidEngaged(true);
+              await engageRaid(user, communityId, botData.raidId).catch(() => {});
+            }
+          }}>
+            {raidEngaged ? "Raided ✓" : "Raid"}
+          </button>
         </div>
       </div>
     );

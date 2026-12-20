@@ -119,8 +119,8 @@
 .ttv2-featured-hero {
   position: relative;
   width: 100%;
-  min-height: 230px;
-  border-radius: 24px;
+  min-height: clamp(330px, 40vh, 460px);
+  border-radius: 26px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 35%, var(--tt-border));
   background-color: #111318;
@@ -129,7 +129,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 22px 24px;
+  padding: 28px 32px;
   cursor: pointer;
   box-shadow: 0 20px 44px -24px rgba(0, 0, 0, 0.55);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
