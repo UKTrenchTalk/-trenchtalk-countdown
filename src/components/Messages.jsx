@@ -1282,9 +1282,6 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             <small className={typingUsers.length ? "is-typing" : ""}>{typingUsers.length ? "typing…" : isGroup ? memberCount + " members · tap for settings" : liveActive.username ? `@${liveActive.username}` : "Friend"}{!typingUsers.length && !isGroup && presenceLabel(liveActive.lastActive, presenceNow) && <span className={`tt25-presence ${isOnline(liveActive.lastActive, presenceNow) ? "is-online" : ""}`}> · {presenceLabel(liveActive.lastActive, presenceNow)}</span>}</small>
           </div>
           <div className="ttdm-head-right">
-            <button type="button" className="ttdm-head-pill is-pay" onClick={() => setSendMoneyOpen(true)} title="Send money in this chat">
-              <MoneySvg size={15} /><span>Send</span>
-            </button>
             {isGroup ? (
               <button type="button" className="ttdm-head-pill" onClick={() => setGroupInfoOpen(true)} title="Group settings, members, kick & leave">
                 <SettingsSvg size={15} /><span>Group</span>
