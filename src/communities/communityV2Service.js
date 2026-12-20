@@ -40,6 +40,17 @@ export async function setFeaturedCommunity(actor, { featuredCommunityId, feature
   }, { merge: true });
 }
 
+// TC-82: separate Frontpage (login page) featured slot. Field absent -> login falls back to the
+// Communities-tab featured community; "" -> explicitly cleared (login shows its default card).
+export async function setLoginFeaturedCommunity(actor, { loginFeaturedCommunityId, loginFeaturedTagline = "" }) {
+  await setDoc(doc(db, "siteConfig", "communities"), {
+    loginFeaturedCommunityId: String(loginFeaturedCommunityId || "").trim(),
+    loginFeaturedTagline: String(loginFeaturedTagline || "").trim().slice(0, 180),
+    loginUpdatedBy: actor?.uid || "",
+    loginUpdatedAt: serverTimestamp(),
+  }, { merge: true });
+}
+
 /* ==================== Application-Only Communities ==================== */
 export async function submitApplication(user, communityId, answers = [], note = "") {
   const cleanAnswers = (answers || []).slice(0, 3).map(a => ({

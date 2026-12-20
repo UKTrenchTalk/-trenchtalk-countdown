@@ -104,7 +104,13 @@ function useLiveFeaturedCommunity() {
     const stopConfig = onSnapshot(doc(db, "siteConfig", "communities"), cfgSnap => {
       stopCommunity(); stopCommunity = () => {};
       const cfg = cfgSnap.exists() ? cfgSnap.data() : null;
-      const id = String(cfg?.featuredCommunityId || "").trim();
+      // TC-82: the Frontpage has its own featured slot (loginFeaturedCommunityId). Only when that
+      // field was never set do we fall back to the Communities-tab featured community.
+      const hasOwnSlot = !!cfg && Object.prototype.hasOwnProperty.call(cfg, "loginFeaturedCommunityId");
+      const id = hasOwnSlot
+        ? String(cfg.loginFeaturedCommunityId || "").trim()
+        : String(cfg?.featuredCommunityId || "").trim();
+      const tagline = String((hasOwnSlot ? cfg.loginFeaturedTagline : cfg?.featuredTagline) || "").trim();
       if (!id) { if (alive) setFeatured(FEATURED_COMMUNITY); return; }
       stopCommunity = onSnapshot(doc(db, "communities", id), snap => {
         if (!alive) return;
@@ -113,7 +119,7 @@ function useLiveFeaturedCommunity() {
         setFeatured({
           name: String(c.name || id),
           handle: "c/" + (c.slug || id),
-          line: String(cfg?.featuredTagline || "").trim() || String(c.description || "").trim() || FEATURED_COMMUNITY.line,
+          line: tagline || String(c.description || "").trim() || FEATURED_COMMUNITY.line,
           iconUrl: String(c.iconUrl || c.avatarUrl || c.avatar || "")
         });
       }, () => { if (alive) setFeatured(FEATURED_COMMUNITY); });
