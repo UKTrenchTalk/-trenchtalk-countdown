@@ -152,3 +152,17 @@
    so the full-screen phone DM chat was pushed up and its composer went off-screen. Fade only, no transform. */
 @keyframes tt22-fade { from { opacity: 0; } }
 .tt-dashboard .tt-page > * { animation-name: tt22-fade; }
+
+/* TC-89: bottom nav gap — the floating dock left a strip under it where scrolled
+   cards showed through. Paint an opaque anchor from the dock down to the screen
+   edge (incl. safe area), full width, behind the dock. */
+@media (max-width: 750px) {
+  .tt-dashboard .tt-tabbar::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    left: calc(-1 * max(var(--tt20-dock-gap, 10px), env(safe-area-inset-left)));
+    right: calc(-1 * max(var(--tt20-dock-gap, 10px), env(safe-area-inset-right)));
+    top: 100%;
+    bottom: calc(-1 * (var(--tt20-dock-gap, 10px) + env(safe-area-inset-bottom)) - 2px);
+    background: var(--tt-bg);
+  }
+}

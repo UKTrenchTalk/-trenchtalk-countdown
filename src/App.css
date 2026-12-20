@@ -1939,3 +1939,26 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .ttdm-head-pill { padding: 7px 9px; }
   .ttdm-encrypted-label { display: none; }
 }
+
+/* TC-89: phone drawer profile card — crisp text on Android.
+   The card sits in a transformed drawer; promoting the text rows to their own
+   layer and not clipping them stops the dark bands Android drew through and
+   under the name, handle and stats (background-clip/text-shadow name effects,
+   custom card colours). */
+.tt-mini-drawer { isolation: isolate; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.tt-mini-drawer .tt-mini-body { position: relative; z-index: 1; }
+.tt-mini-drawer .tt-mini-nameline,
+.tt-mini-drawer .tt-mini-sub,
+.tt-mini-drawer .tt-mini-handle,
+.tt-mini-drawer .tt-mini-stats,
+.tt-mini-drawer .tt-mini-stats > span {
+  text-decoration: none; -webkit-text-decoration: none;
+  overflow: visible;
+  transform: translateZ(0);
+  -webkit-font-smoothing: antialiased;
+}
+.tt-mini-drawer .tt-mini-name { overflow: hidden; text-decoration: none; }
+.tt-mini-drawer .tt-mini-identity { overflow: visible; }
+/* halo / decorations may rise above the avatar: keep them inside the banner without clipping the top of the ring */
+.tt-mini-drawer .tt-mini-banner { overflow: visible; }
+.tt-mini-drawer .tt-deco-wrap { z-index: 2; }
