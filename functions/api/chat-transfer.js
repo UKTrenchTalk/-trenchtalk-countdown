@@ -528,8 +528,8 @@ export async function onRequestPost({ request, env }) {
     // 2. CONFIRM ON-CHAIN FUNDING
     if (body.action === "confirm") {
       const transferId = String(body.transferId || "").replace(/[^A-Za-z0-9_-]/g, "");
-      const fundingSignature = String(body.fundingSignature || "").trim();
-      if (!transferId || !fundingSignature) return json({ error: "Missing transferId or fundingSignature." }, 400);
+      let fundingSignature = String(body.fundingSignature || "").trim();
+      if (!transferId) return json({ error: "Missing transferId." }, 400);
 
       const trDoc = await fsGet(projectId, token, "chatTransfers/" + transferId);
       if (!trDoc) return json({ error: "Transfer not found." }, 404);
@@ -556,6 +556,11 @@ export async function onRequestPost({ request, env }) {
 
       if (!funded) {
         return json({ error: "On-chain funding hasn't confirmed on Solana yet. Wait a few seconds and retry." }, 409);
+      }
+
+      if (!fundingSignature || fundingSignature === "onchain_detected") {
+        const sigs = await solanaRpc(env, "getSignaturesForAddress", [tr.escrowAddress, { limit: 1 }]).catch(() => null);
+        fundingSignature = String(sigs?.[0]?.signature || "");
       }
 
       const now = new Date();

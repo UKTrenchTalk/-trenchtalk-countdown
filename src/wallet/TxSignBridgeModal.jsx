@@ -2,8 +2,9 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { openExternal, copyText } from "../native/openExternal.js";
-import { shortAddress } from "./solanaService.js";
-import { createTxSignSession, subscribeTxSignSession } from "./walletBridgeService.js";
+import { PublicKey } from "@solana/web3.js";
+import { makeConnection, shortAddress } from "./solanaService.js";
+import { USDC_MINT_ADDRESS, createTxSignSession, subscribeTxSignSession } from "./walletBridgeService.js";
 
 export default function TxSignBridgeModal({
   uid,
@@ -49,7 +50,35 @@ export default function TxSignBridgeModal({
         if (alive) { setError(e?.message || "Could not start signing session."); setStatus("error"); }
       }
     })();
-    return () => { alive = false; unsub(); };
+    // Fallback on-chain poller: if Phantom's popup glitches or closes right after broadcasting,
+    // detect the real on-chain arrival at the escrow address and finish automatically.
+    let done = false;
+    const origOnConfirmed = (sig) => {
+      if (done || !alive) return;
+      done = true;
+      setStatus("confirmed");
+      onConfirmed?.(sig);
+    };
+    const poll = purpose === "chat_transfer" && toAddress ? setInterval(async () => {
+      if (done || !alive) return;
+      try {
+        const conn = makeConnection();
+        const owner = new PublicKey(toAddress);
+        if (asset === "SOL") {
+          const lamports = await conn.getBalance(owner, "confirmed");
+          if (lamports >= Math.floor(Number(amount) * 1e9 * 0.99) && lamports > 5000) {
+            origOnConfirmed("onchain_detected");
+          }
+        } else if (asset === "USDC") {
+          const tok = await conn.getParsedTokenAccountsByOwner(owner, { mint: new PublicKey(USDC_MINT_ADDRESS) }, "confirmed");
+          const ui = (tok?.value || []).reduce((s, a) => s + Number(a.account?.data?.parsed?.info?.tokenAmount?.uiAmount || 0), 0);
+          if (ui >= Number(amount) * 0.99) {
+            origOnConfirmed("onchain_detected");
+          }
+        }
+      } catch { /* ignore transient RPC errors */ }
+    }, 4000) : null;
+    return () => { alive = false; done = true; unsub(); if (poll) clearInterval(poll); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, asset, amount, toAddress]);
 
