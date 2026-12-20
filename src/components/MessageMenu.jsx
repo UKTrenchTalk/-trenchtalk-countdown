@@ -6,7 +6,7 @@
 // Everything is positioned with fixed coordinates measured once after render; entrances are transform/opacity.
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ReactionIcon, REACTION_LABELS } from "./ReactionIcons.jsx";
+import { REACTION_LABELS } from "./ReactionIcons.jsx";
 
 const GAP = 8;
 const EDGE = 8;
@@ -95,13 +95,13 @@ export default function MessageMenu({ menu, mine, touch, reactions, actions, onR
       <div className="tt45-menu-backdrop" onPointerDown={guard(() => {})} onClick={guard(onClose)} />
       {cloneHtml && placed?.clone && <div className="tt45-menu-clone ttdm-shell tt44" aria-hidden="true" style={{ left: placed.clone.left, top: placed.clone.top, width: placed.clone.width }} dangerouslySetInnerHTML={cloneHtml} />}
       {touch && <div ref={pillRef} className="tt45-react-pill" role="toolbar" aria-label="React" style={placed?.pill ? { left: placed.pill.left, top: placed.pill.top } : { left: -9999, top: 0 }}>
-        {reactions.map((emoji, i) => <button key={emoji} type="button" className="tt-rx-btn" style={{ "--i": i }} title={REACTION_LABELS[emoji] || `React ${emoji}`} aria-label={REACTION_LABELS[emoji] || `React ${emoji}`} onClick={() => onReact(emoji)}><ReactionIcon emoji={emoji} size={18} /></button>)}
+        {reactions.map((emoji, i) => <button key={emoji} type="button" style={{ "--i": i }} title={REACTION_LABELS[emoji] || `React ${emoji}`} aria-label={REACTION_LABELS[emoji] || `React ${emoji}`} onClick={() => onReact(emoji)}>{emoji}</button>)}
       </div>}
       <div ref={cardRef} className={`tt45-menu-card ${mine ? "is-mine" : "is-theirs"}`} role="dialog" aria-modal="true" aria-label="Message actions" tabIndex={-1}
         style={placed?.card ? { left: placed.card.left, top: placed.card.top } : { left: -9999, top: 0 }}
         onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
         {!touch && <div className="tt45-card-reactions" role="toolbar" aria-label="React">
-          {reactions.map(emoji => <button key={emoji} type="button" className="tt-rx-btn" title={REACTION_LABELS[emoji] || `React ${emoji}`} aria-label={REACTION_LABELS[emoji] || `React ${emoji}`} onClick={() => onReact(emoji)}><ReactionIcon emoji={emoji} size={17} /></button>)}
+          {reactions.map(emoji => <button key={emoji} type="button" title={REACTION_LABELS[emoji] || `React ${emoji}`} aria-label={REACTION_LABELS[emoji] || `React ${emoji}`} onClick={() => onReact(emoji)}>{emoji}</button>)}
         </div>}
         {actions.map(a => <button key={a.key} type="button" className={`tt45-menu-item ${a.danger ? "danger" : ""}`} onClick={a.run}>
           <span className="tt45-menu-label">{a.label}</span>

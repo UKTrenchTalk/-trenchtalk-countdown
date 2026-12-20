@@ -17,7 +17,7 @@ import Icon from "./Icon.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import MessageMenu from "./MessageMenu.jsx";
 import { cloudinaryVariant, imageDims, prepareImage, withDims } from "./imageTools.js";
-import { UserAvatar, UserName, getCachedProfile, useLiveProfile, profileName } from "../profiles/liveProfiles.jsx";
+import { UserAvatar, UserName, getCachedProfile, useLiveProfile, profileName, subscribeProfile } from "../profiles/liveProfiles.jsx";
 import { presenceLabel, isOnline } from "../presence25.js";
 import { cleanText, limits, retryMessage, safeUrl } from "../security/guard.js";
 import { addRateStamp, cooldownMessage } from "../security/rateStamp.js";
@@ -26,7 +26,7 @@ import "../messages44.css";
 import { useMentionPicker, renderMentions } from "../mentions/MentionPicker.jsx"; // TC-54
 import { dispatchMentions, markMentionsRead, useUnreadMentions } from "../mentions/mentionService.js";
 import { GroupInfoModal, GroupSvg, InviteCard, MoneySvg, NativeGroupBadge, SendMoneyModal, SettingsSvg, TransferCard } from "./ChatExtras.jsx";
-import { ReactionIcon, REACTION_LABELS } from "./ReactionIcons.jsx";
+import { REACTION_LABELS } from "./ReactionIcons.jsx";
 import { uploadProfileImage } from "../Services/cloudinaryService.js";
 
 const MAX_MESSAGE_LENGTH = 2000;
@@ -204,7 +204,35 @@ function EditBox({ message, onSave, onCancel }) {
 }
 
 // ---- one message row (memoised: only re-renders when its own message / flags change) ----
-const MessageRow = memo(function MessageRow({ message, mine, start, end, status, showStatusLabel, editing, quotedUid, peerUid, meUid, peer, me, actions, group }) {
+// Group chat "Seen by": names resolve live; 1-2 names inline, "3+" with a tooltip listing everyone.
+function SeenByName({ uid }) {
+  return <>{profileName(useLiveProfile(uid))}</>;
+}
+function SeenBy({ uids }) {
+  const key = uids.join(",");
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (uids.length <= 2) return undefined;
+    const unsubs = key.split(",").map(uid => subscribeProfile(uid, () => bump(v => v + 1)));
+    return () => unsubs.forEach(u => u && u());
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!uids.length) return null;
+  if (uids.length > 2) {
+    const all = uids.map(uid => profileName(getCachedProfile(uid) || {})).join(", ");
+    return <small className="ttdm-seen-by is-many" title={all} tabIndex={0} aria-label={`Seen by ${all}`}>Seen by {uids.length}+<span className="ttdm-seen-tip" role="tooltip">{all}</span></small>;
+  }
+  return <small className="ttdm-seen-by">Seen by <SeenByName uid={uids[0]} />{uids[1] && <>, <SeenByName uid={uids[1]} /></>}</small>;
+}
+
+// "Who is typing": 1 -> "A is typing…", 2 -> "A and B are typing…", 3+ -> "A, B and N others are typing…".
+function typingLabel(names) {
+  if (names.length === 1) return <><b>{names[0]}</b> is typing…</>;
+  if (names.length === 2) return <><b>{names[0]}</b> and <b>{names[1]}</b> are typing…</>;
+  const others = names.length - 2;
+  return <><b>{names[0]}</b>, <b>{names[1]}</b> and <b>{others} other{others === 1 ? "" : "s"}</b> are typing…</>;
+}
+
+const MessageRow = memo(function MessageRow({ message, mine, start, end, status, showStatusLabel, editing, quotedUid, peerUid, meUid, peer, me, actions, group, seenBy = "" }) {
   if (message.type === "system") {
     return <div className="ttdm-system-row" data-id={message.id}><span>{message.text}</span></div>;
   }
@@ -254,11 +282,13 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
         </>}
         {(!hasText || message.deleted) && !editing && meta}
       </div>
-      {reactions.length > 0 && <div className="ttdm-reactions">{reactions.map(([emoji, ids]) => <button type="button" key={emoji} className={ids.includes(meUid) ? "selected" : ""} title={REACTION_LABELS[emoji] || emoji} onClick={() => actions.react(message, emoji)}><ReactionIcon emoji={emoji} size={13} /> <span>{ids.length}</span></button>)}</div>}
-      {showStatusLabel && <small className={`ttdm-read-state ${status === "seen" ? "is-seen" : ""}`}>{status === "seen" ? "Seen" : status === "sending" ? "Sending…" : "Sent"}</small>}
+      {reactions.length > 0 && <div className="ttdm-reactions">{reactions.map(([emoji, ids]) => <button type="button" key={emoji} className={ids.includes(meUid) ? "selected" : ""} title={REACTION_LABELS[emoji] || emoji} onClick={() => actions.react(message, emoji)}>{emoji} <span>{ids.length}</span></button>)}</div>}
+      {showStatusLabel && !(group && seenBy) && <small className={`ttdm-read-state ${status === "seen" ? "is-seen" : ""}`}>{status === "seen" ? "Seen" : status === "sending" ? "Sending…" : "Sent"}</small>}
+      {group && seenBy && <SeenBy uids={seenBy.split(",")} />}
+      {group && !seenBy && mine && message.optimistic && showStatusLabel && <small className="ttdm-read-state">Sending…</small>}
     </div>
     {!message.deleted && !message.optimistic && <div className="ttdm-hover-actions" role="toolbar" aria-label="Message actions">
-      {QUICK_REACTIONS.map(emoji => <button type="button" key={emoji} className="tt-rx-btn" title={REACTION_LABELS[emoji] || `React ${emoji}`} aria-label={REACTION_LABELS[emoji] || `React ${emoji}`} onClick={() => actions.react(message, emoji)}><ReactionIcon emoji={emoji} size={15} /></button>)}
+      {QUICK_REACTIONS.map(emoji => <button type="button" key={emoji} title={REACTION_LABELS[emoji] || `React ${emoji}`} aria-label={REACTION_LABELS[emoji] || `React ${emoji}`} onClick={() => actions.react(message, emoji)}>{emoji}</button>)}
       <button type="button" title="Reply" aria-label="Reply" onClick={() => actions.reply(message)}><Icon name="reply" size={16} /></button>
       {mine && !isImage && !isRichCard && <button type="button" title="Edit" aria-label="Edit" onClick={() => actions.edit(message)}><Icon name="pen" size={15} /></button>}
       {mine && <button type="button" className="danger" title="Delete" aria-label="Delete" onClick={() => actions.remove(message)}><Icon name="trash" size={15} /></button>}
@@ -1206,6 +1236,16 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     const byId = new Map(messages.map(m => [m.id, m]));
     let lastMineId = "";
     for (const m of messages) if (m.senderUid === user.uid) lastMineId = m.id;
+    // Group "Seen by": each reader is listed under the newest message they have read (readBy is written per message).
+    const seenUnder = new Map();
+    if (isGroup) {
+      const latest = new Map();
+      for (const m of messages) {
+        if (m.optimistic) continue;
+        for (const uid of m.readBy || []) if (uid !== m.senderUid) latest.set(uid, m.id);
+      }
+      for (const [uid, id] of latest) seenUnder.set(id, [...(seenUnder.get(id) || []), uid]);
+    }
     for (let i = 0; i < messages.length; i += 1) {
       const m = messages[i], prev = messages[i - 1], next = messages[i + 1];
       const ms = msgTime(m) || Date.now();
@@ -1217,7 +1257,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       const joinsNext = Boolean(next && new Date(nextMs).toDateString() === dayKey && next.senderUid === m.senderUid && nextMs - ms < GROUP_WINDOW_MS && !next.replyTo);
       const mine = m.senderUid === user.uid;
       const status = !mine ? "" : m.optimistic ? "sending" : (isGroup ? (m.readBy || []).length > 1 : (m.readBy || []).includes(activeUid)) ? "seen" : "sent";
-      out.push({ kind: "message", key: m.id, message: m, mine, start: !joinsPrev, end: !joinsNext, status, showStatusLabel: mine && m.id === lastMineId, quotedUid: m.replyTo ? byId.get(m.replyTo.id)?.senderUid || "" : "" });
+      out.push({ kind: "message", key: m.id, message: m, mine, start: !joinsPrev, end: !joinsNext, status, showStatusLabel: mine && m.id === lastMineId, quotedUid: m.replyTo ? byId.get(m.replyTo.id)?.senderUid || "" : "", seenBy: (seenUnder.get(m.id) || []).join(",") });
     }
     return out;
   }, [messages, user.uid, activeUid, isGroup]);
@@ -1314,6 +1354,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
                 end={item.end}
                 status={item.status}
                 showStatusLabel={item.showStatusLabel}
+                seenBy={item.seenBy}
                 editing={editingId === item.message.id}
                 quotedUid={item.quotedUid}
                 peerUid={activeContact.uid}
@@ -1323,7 +1364,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
                 me={me}
                 actions={actions}
               />)}
-            {typingUsers.length > 0 && <div className="ttdm-typing-row" aria-live="polite"><span className="ttdm-typing-bubble"><span className="ttdm-typing-dots"><i /><i /><i /></span></span><small><b>{isGroup ? "Someone" : profileName(liveActive)}</b> is typing…</small></div>}
+            {typingUsers.length > 0 && <div className="ttdm-typing-row" aria-live="polite"><span className="ttdm-typing-bubble"><span className="ttdm-typing-dots"><i /><i /><i /></span></span><small>{typingLabel(typingUsers.map(t => { const live = t.uid ? getCachedProfile(t.uid) : null; return (live && profileName(live)) || t.displayName || (!isGroup ? profileName(liveActive) : "Someone"); }))}</small></div>}
           </div>
         </div>
 
