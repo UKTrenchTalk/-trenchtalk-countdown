@@ -11,10 +11,11 @@ on:
 concurrency: crypto-mirror
 permissions:
   contents: read
+  actions: write  # lets a run queue the next mirror run (GitHub cron is throttled)
 jobs:
   mirror:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,3 +34,22 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
         run: node crypto-mirror.mjs
+
+      # GitHub's scheduled cron is heavily throttled here (runs every ~4-7h instead of every 5 min),
+      # which left the bots silent for hours. So each successful run waits, then queues the next run.
+      # Scheduled runs act as a watchdog that restarts the chain if it ever stops.
+      - name: Queue the next mirror run
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sleep 480
+          pending=$(gh run list --workflow crypto-mirror.yml --limit 20 --json databaseId,status \
+            --jq '[.[] | select(.status == "queued" or .status == "pending" or .status == "waiting")] | length')
+          if [ "$pending" = "0" ]; then
+            gh workflow run crypto-mirror.yml --ref main
+            echo "queued next run"
+          else
+            echo "next run already queued ($pending)"
+          fi
