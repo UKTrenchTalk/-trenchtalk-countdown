@@ -28,7 +28,7 @@ export default function WalletConnectQr({ onConnected, onBack }) {
       {error ? <p className="tt-wallet-error" role="alert">{error}</p>
         : qr ? <img src={qr} alt="WalletConnect QR code" width={240} height={240} style={{ background: "#fff", borderRadius: 12, display: "block", margin: "6px auto" }} />
         : <div style={{ display: "grid", placeItems: "center", height: 240 }}><span className="tt-wallet-spinner" /></div>}
-      {!error && <p className="tt-wallet-muted" style={{ textAlign: "center" }} role="status">{qr ? "Scan with Phantom, Solflare, or MetaMask on your phone" : "Generating QR code…"}</p>}
+      {!error && <p className="tt-wallet-muted" style={{ textAlign: "center" }} role="status">{qr ? "Scan inside MetaMask, Trust Wallet, or Solflare app — not your phone camera" : "Generating QR code…"}</p>}
       <div className="tt-wallet-actions" style={{ display: "flex", gap: 8, marginTop: 10 }}>
         <button type="button" className="tt-wallet-secondary" onClick={onBack}>Back</button>
         {error && wcConfigured() && <button type="button" className="tt-wallet-secondary" onClick={() => setAttempt(n => n + 1)}>Try again</button>}

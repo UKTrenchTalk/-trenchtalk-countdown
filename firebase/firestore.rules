@@ -266,6 +266,13 @@ service cloud.firestore {
       // TC-46: premium fields only ever mirror publicProfiles/{uid} (which the redeem / admin rules guard).
       allow update: if (isUser(userId) || isStaff()) && premiumMirrorOk(userId);
 
+      // Cross-device Solana wallet sync (public address + provider name only; never private keys).
+      allow update: if isUser(userId)
+        && changedKeys().hasOnly(['walletAddress', 'walletProvider', 'walletLinkedAt'])
+        && (!changedKeys().hasAny(['walletAddress']) || isStr(incoming().walletAddress, 64))
+        && (!changedKeys().hasAny(['walletProvider']) || isStr(incoming().walletProvider, 48))
+        && (!changedKeys().hasAny(['walletLinkedAt']) || incoming().walletLinkedAt == request.time);
+
       allow delete: if false;
 
       // TC-46: coin watchlist + alerts (alerts need Premium).
@@ -399,77 +406,6 @@ service cloud.firestore {
         allow update: if inGroup()
           && changedKeys().hasOnly(inboxKeys()) && validInbox(incoming(), changedKeys())
           && incoming().get('unreadCount', 0) <= resource.data.get('unreadCount', 0) + 1;
-      }
-
-      // ----- TrenchTalk Instant Wallet balance & chat transfer ledger -----
-      match /wallet/{walletDoc} {
-        allow read: if isUser(userId);
-        allow create: if isUser(userId) && walletDoc == 'main'
-          && incoming().keys().hasOnly(['balances', 'primarySolanaAddress', 'walletLabel', 'preferredChain', 'updatedAt', 'createdAt'])
-          && incoming().balances is map
-          && incoming().balances.keys().hasOnly(['SOL', 'USDC', 'TRENCH'])
-          && incoming().balances.SOL == 0
-          && incoming().balances.USDC == 0
-          && incoming().balances.TRENCH is number && incoming().balances.TRENCH >= 0 && incoming().balances.TRENCH <= 100;
-
-        // Metadata-only update (connected wallet address / label / chain)
-        allow update: if isUser(userId) && walletDoc == 'main'
-          && !changedKeys().hasAny(['balances'])
-          && changedKeys().hasOnly(['primarySolanaAddress', 'walletLabel', 'preferredChain', 'updatedAt', 'lastTransferId', 'lastDepositSig']);
-
-        // Atomic balance update tied to a chatTransfers doc in the same transaction (send, claim, or cancel/refund)
-        allow update: if isUser(userId) && walletDoc == 'main'
-          && incoming().balances is map
-          && incoming().balances.keys().hasOnly(['SOL', 'USDC', 'TRENCH'])
-          && incoming().balances.SOL is number && incoming().balances.SOL >= 0
-          && incoming().balances.USDC is number && incoming().balances.USDC >= 0
-          && incoming().balances.TRENCH is number && incoming().balances.TRENCH >= 0
-          && 'lastTransferId' in incoming() && isStr(incoming().lastTransferId, 128)
-          && (
-            // Send (escrow deduction): transfer created as pending by userId
-            (
-              existsAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId))
-              && !exists(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId))
-              && getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.senderUid == userId
-              && getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.status == 'pending'
-              && incoming().balances[getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
-                 <= resource.data.balances[getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
-            )
-            ||
-            // Claim (credit): transfer transitions pending -> claimed by userId
-            (
-              exists(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId))
-              && get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.status == 'pending'
-              && getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.status == 'claimed'
-              && getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.claimedBy == userId
-              && incoming().balances[get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
-                 <= resource.data.balances[get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
-                    + get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.amount + 0.000001
-            )
-            ||
-            // Cancel/Refund (credit back to sender): transfer transitions pending -> cancelled by sender
-            (
-              exists(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId))
-              && get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.status == 'pending'
-              && get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.senderUid == userId
-              && getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.status == 'cancelled'
-              && incoming().balances[get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
-                 <= resource.data.balances[get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
-                    + get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.amount + 0.000001
-            )
-          );
-
-        allow delete: if false;
-      }
-
-      match /walletTransactions/{txId} {
-        allow read: if isUser(userId);
-        allow create: if isUser(userId)
-          && incoming().keys().hasOnly(['type', 'asset', 'amount', 'note', 'transferId', 'conversationId', 'counterpartyUid', 'counterpartyName', 'txSignature', 'createdAt'])
-          && incoming().type in ['chat_send', 'chat_claim', 'chat_refund', 'deposit']
-          && incoming().asset in ['SOL', 'USDC', 'TRENCH']
-          && incoming().amount is number && incoming().amount > 0 && incoming().amount <= 1000000;
-        allow update, delete: if false;
       }
 
       // ----- Synced app settings -----
@@ -840,7 +776,7 @@ service cloud.firestore {
           && (
             incoming().type == 'text' ? incoming().text.size() > 0
             : incoming().type == 'system' ? incoming().text.size() > 0
-            : incoming().type == 'transfer' ? ('transferId' in incoming() && isStr(incoming().transferId, 128) && incoming().transferAmount is number && incoming().transferAmount > 0 && incoming().transferAsset in ['SOL', 'USDC', 'TRENCH'])
+            : incoming().type == 'transfer' ? ('transferId' in incoming() && isStr(incoming().transferId, 128) && incoming().transferAmount is number && incoming().transferAmount > 0 && incoming().transferAsset in ['SOL', 'USDC'])
             : validAttachment(incoming().attachment)
           )
           && (!('senderName' in incoming()) || isStr(incoming().senderName, 60))
@@ -892,7 +828,9 @@ service cloud.firestore {
       }
     }
 
-    // ---------------- Send & Claim Money via Chat ----------------
+    // ---------------- Real On-Chain SOL/USDC Chat Transfers ----------------
+    // All writes happen server-side in /api/chat-transfer (Cloudflare Pages Function) after verifying
+    // Firebase ID tokens and real Solana RPC balances/transactions.
     match /chatTransfers/{transferId} {
       function convParticipants(cid) {
         return get(/databases/$(database)/documents/conversations/$(cid)).data.participants;
@@ -907,41 +845,42 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/conversations/$(resource.data.conversationId))
               && request.auth.uid in convParticipants(resource.data.conversationId))
         );
+      allow write: if false;
+    }
 
-      allow create: if signedIn() && notRestricted()
-        && incoming().keys().hasOnly(['senderUid', 'senderName', 'senderAvatarUrl', 'recipientUid', 'recipientName',
-                                      'conversationId', 'isGroup', 'asset', 'amount', 'note', 'status', 'createdAt', 'updatedAt'])
-        && incoming().senderUid == request.auth.uid
-        && incoming().status == 'pending'
-        && incoming().asset in ['SOL', 'USDC', 'TRENCH']
-        && incoming().amount is number && incoming().amount > 0 && incoming().amount <= 1000000
-        && (!('note' in incoming()) || isStr(incoming().note, 140))
-        && incoming().conversationId is string
-        && exists(/databases/$(database)/documents/conversations/$(incoming().conversationId))
-        && request.auth.uid in convParticipants(incoming().conversationId);
+    // Strictly server-only encrypted escrow keypairs (NEVER readable or writable by clients)
+    match /chatTransferEscrows/{transferId} {
+      allow read, write: if false;
+    }
 
-      // Recipient claims pending transfer
-      allow update: if signedIn() && notRestricted()
-        && resource.data.status == 'pending'
-        && incoming().status == 'claimed'
-        && incoming().claimedBy == request.auth.uid
-        && request.auth.uid != resource.data.senderUid
-        && (
-          resource.data.recipientUid == request.auth.uid
-          || (resource.data.recipientUid == null
-              && exists(/databases/$(database)/documents/conversations/$(resource.data.conversationId))
-              && request.auth.uid in convParticipants(resource.data.conversationId))
-        )
-        && changedKeys().hasOnly(['status', 'claimedBy', 'claimedByName', 'claimedAt', 'updatedAt']);
-
-      // Sender cancels/refunds unclaimed transfer
+    // Cross-device PC App / Phone Camera -> Phantom wallet link sessions
+    match /walletLinkSessions/{sessionId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending';
       allow update: if signedIn()
-        && resource.data.status == 'pending'
-        && resource.data.senderUid == request.auth.uid
-        && incoming().status == 'cancelled'
-        && changedKeys().hasOnly(['status', 'cancelledAt', 'updatedAt']);
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status in ['pending', 'connected']
+        && isStr(request.resource.data.get('address', ''), 64)
+        && isStr(request.resource.data.get('provider', ''), 48);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
 
-      allow delete: if false;
+    // Cross-device PC App / Browser Bridge transaction signing handoff sessions
+    match /txSignSessions/{txId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.asset in ['SOL', 'USDC'];
+      allow update: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status in ['pending', 'confirmed', 'rejected', 'failed']
+        && isStr(request.resource.data.get('signature', ''), 128);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
     // ---------------- Posts (feed) ----------------

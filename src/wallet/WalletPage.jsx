@@ -20,14 +20,21 @@ import {
   walletReturnTarget, androidAppVersion, isWindowsApp, isPhoneUA, saveWatchAddress, takeReturnResult, WALLET_RETURN_MIN_ANDROID
 } from "./deeplinkWallets.js";
 import { WalletConnectAdapter, WC_WALLET_NAME } from "./walletConnect.js";
+import QRCode from "qrcode";
 import WalletConnectQr, { QrIcon } from "./WalletConnectQr.jsx";
 import {
-  SUPPORTED_ASSETS,
+  clearLinkedWallet,
+  createWalletLinkSession,
+  saveLinkedWallet,
+  subscribeLinkedWallet,
+  subscribeWalletLinkSession,
+} from "./walletBridgeService.js";
+import {
+  claimChatTransfer,
   formatAssetAmount,
-  saveWalletPreferences,
-  subscribeWalletBalance,
-  subscribeWalletTransactions,
+  subscribeUserChatTransfers,
 } from "./chatTransferService.js";
+import TxSignBridgeModal from "./TxSignBridgeModal.jsx";
 import "./Wallet.css";
 
 // Solana wallets we list by name. `match` = prefixes of the wallet-standard name the wallet
@@ -239,7 +246,79 @@ function OpenInBrowserCard({ url }) {
   );
 }
 
-function ConnectSheet({ onClose }) {
+function BridgeConnectBox({ uid, onLinked }) {
+  const [session, setSession] = useState(null);
+  const [qrUrl, setQrUrl] = useState("");
+  const [status, setStatus] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!uid) return undefined;
+    let alive = true;
+    let unsub = () => {};
+    (async () => {
+      try {
+        const s = await createWalletLinkSession(uid);
+        if (!alive) return;
+        setSession(s);
+        const qr = await QRCode.toDataURL(s.phantomQrUrl, { margin: 2, width: 204 });
+        if (alive) setQrUrl(qr);
+        unsub = subscribeWalletLinkSession(s.sessionId, (doc) => {
+          if (alive && doc?.status === "connected" && doc.address) {
+            onLinked?.({ address: doc.address, provider: doc.provider || "Phantom" });
+          }
+        });
+      } catch (e) {
+        if (alive) setStatus(e?.message || "Could not start wallet link session.");
+      }
+    })();
+    return () => { alive = false; unsub(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
+
+  const openBrowser = async () => {
+    if (!session?.bridgeUrl) return;
+    const res = await openExternal(session.bridgeUrl);
+    if (res === "copied") setStatus("Link copied — paste it into Chrome/Edge where Phantom is installed.");
+    else if (res === "opened") setStatus("Opening your browser… approve in Phantom and this page updates automatically.");
+  };
+
+  const copyLink = async () => {
+    if (!session?.bridgeUrl) return;
+    if (await copyText(session.bridgeUrl)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    }
+  };
+
+  return (
+    <div className="tt-wallet-bridge-box">
+      <div className="tt-wallet-bridge-head">
+        <strong>Connect Phantom / Solflare / Backpack</strong>
+        <p>Approve in your browser extension or scan with your phone's normal camera to open Phantom directly.</p>
+      </div>
+      <button type="button" className="tt-wallet-primary" onClick={openBrowser} disabled={!session} style={{ width: "100%" }}>
+        Open in Browser (Phantom / Solflare / Backpack) ↗
+      </button>
+      <div className="tt-wallet-bridge-qr">
+        {qrUrl ? (
+          <img src={qrUrl} alt="Scan with phone camera to open Phantom" width={192} height={192} />
+        ) : (
+          <div style={{ height: 192, display: "grid", placeItems: "center" }}><span className="tt-wallet-spinner" /></div>
+        )}
+        <small>Scan with your phone's normal camera → opens Phantom</small>
+      </div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" className="tt-wallet-secondary" onClick={copyLink} disabled={!session} style={{ flex: 1 }}>
+          {copied ? "Bridge link copied ✓" : "Copy bridge link"}
+        </button>
+      </div>
+      {status && <p className="tt-wallet-muted" style={{ margin: 0, fontSize: "0.78rem" }} role="status">{status}</p>}
+    </div>
+  );
+}
+
+function ConnectSheet({ uid, onClose, onBridgeLinked }) {
   const { wallets, select, wallet: current, connect } = useWallet();
   const phone = isPhone();
   const appVersion = androidAppVersion();
@@ -248,124 +327,95 @@ function ConnectSheet({ onClose }) {
   const returnTarget = walletReturnTarget();
   const pageUrl = typeof window !== "undefined" ? `${window.location.origin}/?page=wallet` : "";
   const ready = (item) => item.readyState === WalletReadyState.Installed || item.readyState === WalletReadyState.Loadable;
-
-  // Detect installed PC extensions via Wallet Standard
-  const detected = wallets.filter(
-    (item) => ready(item) && !OUR_ADAPTERS.has(item.adapter.name) && !(item.adapter.name === MWA_NAME && inAndroidApp)
-  );
-  const detectedKnown = new Set(detected.map((item) => knownFor(item.adapter.name)?.name).filter(Boolean));
+  const detected = wallets.filter(item => ready(item) && !OUR_ADAPTERS.has(item.adapter.name) && !(item.adapter.name === MWA_NAME && inAndroidApp));
+  const detectedKnown = new Set(detected.map(item => knownFor(item.adapter.name)?.name).filter(Boolean));
   const deeplinkRows = returnTarget
-    ? KNOWN_WALLETS.filter((known) => known.app && !detectedKnown.has(known.name))
-        .map((known) => ({ known, wallet: wallets.find((item) => item.adapter.name === deeplinkWalletName(known.app)) }))
-        .filter((row) => row.wallet)
+    ? KNOWN_WALLETS.filter(known => known.app && !detectedKnown.has(known.name)).map(known => ({ known, wallet: wallets.find(item => item.adapter.name === deeplinkWalletName(known.app)) })).filter(row => row.wallet)
     : [];
-  const otherRows = KNOWN_WALLETS.filter((known) => !detectedKnown.has(known.name) && !deeplinkRows.some((row) => row.known === known));
+  const otherRows = KNOWN_WALLETS.filter(known => !detectedKnown.has(known.name) && !deeplinkRows.some(row => row.known === known));
 
   const choose = (name) => {
     if (current?.adapter.name === name) connect().catch(() => {});
     else select(name);
     onClose();
   };
+  const [qrView, setQrView] = useState(false);
+  const [showBridge, setShowBridge] = useState(inWindowsApp || detected.length === 0);
 
-  const [tab, setTab] = useState(phone ? "qr" : "desktop"); // desktop | qr | watch
+  if (qrView) {
+    return (
+      <Sheet title="WalletConnect QR" onClose={onClose} labelledBy="tt-wallet-connect-title">
+        <WalletConnectQr onBack={() => setQrView(false)} onConnected={() => choose(WC_WALLET_NAME)} />
+      </Sheet>
+    );
+  }
 
   return (
-    <Sheet title="Add a Wallet" onClose={onClose} labelledBy="tt-wallet-connect-title">
-      <div className="tt-wallet-connect-tabs" role="tablist" aria-label="Wallet connection methods">
-        <button type="button" role="tab" aria-selected={tab === "desktop"} className={`tt-wallet-ctab ${tab === "desktop" ? "is-active" : ""}`} onClick={() => setTab("desktop")}>
-          Desktop Extensions {detected.length > 0 && <span className="tt-wallet-ctab-badge">{detected.length}</span>}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "qr"} className={`tt-wallet-ctab ${tab === "qr" ? "is-active" : ""}`} onClick={() => setTab("qr")}>
-          Mobile QR
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "watch"} className={`tt-wallet-ctab ${tab === "watch" ? "is-active" : ""}`} onClick={() => setTab("watch")}>
-          Watch Address
+    <Sheet title="Connect a wallet" onClose={onClose} labelledBy="tt-wallet-connect-title">
+      <p className="tt-wallet-muted">Your connected Solana address syncs across every browser, phone, and the PC app.</p>
+
+      {uid && showBridge && (
+        <BridgeConnectBox
+          uid={uid}
+          onLinked={(w) => { onBridgeLinked?.(w); onClose(); }}
+        />
+      )}
+
+      {detected.length > 0 && (
+        <>
+          <h3 className="tt-wallet-section">Desktop extensions</h3>
+          <div className="tt-wallet-picker">
+            {detected.map(wallet => {
+              const known = knownFor(wallet.adapter.name);
+              const mwa = wallet.adapter.name === MWA_NAME;
+              return <PickRow key={wallet.adapter.name} wallet={wallet} known={known} label={mwa ? "Other Android wallet" : wallet.adapter.name} sub={mwa ? "Any wallet app that supports Mobile Wallet Adapter" : "Detected"} onClick={() => choose(wallet.adapter.name)} />;
+            })}
+          </div>
+        </>
+      )}
+
+      {deeplinkRows.length > 0 && (
+        <>
+          <h3 className="tt-wallet-section">Connect with your wallet app</h3>
+          <div className="tt-wallet-picker">
+            {deeplinkRows.map(({ known, wallet }) => (
+              <PickRow key={known.name} known={known} label={known.name} sub="Approve in the app, then you're sent straight back" onClick={() => choose(wallet.adapter.name)} />
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="tt-wallet-picker" style={{ marginTop: 8 }}>
+        {uid && !showBridge && (
+          <button type="button" className="tt-wallet-pick" onClick={() => setShowBridge(true)}>
+            <span style={{ width: 40, height: 40, display: "grid", placeItems: "center", borderRadius: 12, background: "var(--tt-surface)" }}><QrIcon size={22} /></span>
+            <span className="tt-wallet-pick-text"><strong>Phone camera → Phantom / Browser Bridge</strong><small>Scan with normal phone camera or approve in another browser</small></span>
+            <Icon name="chevron" size={18} />
+          </button>
+        )}
+        <button type="button" className="tt-wallet-pick" onClick={() => setQrView(true)}>
+          <span style={{ width: 40, height: 40, display: "grid", placeItems: "center", borderRadius: 12, background: "var(--tt-surface)" }}><QrIcon size={22} /></span>
+          <span className="tt-wallet-pick-text"><strong>WalletConnect QR</strong><small>Scan inside MetaMask, Trust Wallet, or Solflare app — not your phone camera</small></span>
+          <Icon name="chevron" size={18} />
         </button>
       </div>
 
-      {tab === "qr" && (
-        <div className="tt-wallet-qr-wrap">
-          <WalletConnectQr onBack={() => setTab("desktop")} onConnected={() => choose(WC_WALLET_NAME)} />
-        </div>
+      {inAndroidApp && !returnTarget && (
+        <p className="tt-wallet-note">Update the TrenchTalk app ({WALLET_RETURN_MIN_ANDROID} or newer) to connect Phantom, Solflare or Backpack in one tap.</p>
       )}
 
-      {tab === "watch" && (
-        <div className="tt-wallet-watch-panel">
-          <p className="tt-wallet-muted">Paste any public Solana address to track balances and activity without signing permissions.</p>
-          <WatchForm onDone={onClose} />
-        </div>
+      {otherRows.length > 0 && !inWindowsApp && (
+        <>
+          <h3 className="tt-wallet-section">{phone ? "Open TrenchTalk in a wallet app" : "Install a wallet extension"}</h3>
+          <div className="tt-wallet-picker">
+            {otherRows.map(known => phone && known.browse
+              ? <PickRow key={known.name} known={known} label={known.name} sub={`Opens TrenchTalk inside the ${known.name} app`} href={known.browse(pageUrl)} self />
+              : <PickRow key={known.name} known={known} label={known.name} sub={phone ? "Get the app" : "Get the extension"} href={known.install} />)}
+          </div>
+        </>
       )}
 
-      {tab === "desktop" && (
-        <div className="tt-wallet-desktop-connect">
-          <p className="tt-wallet-muted">
-            {detected.length > 0
-              ? "Click any detected browser extension on your PC to connect in one step."
-              : "Install a Solana browser extension below, or switch to Mobile QR to scan from your phone."}
-          </p>
-
-          {detected.length > 0 && (
-            <>
-              <h3 className="tt-wallet-section">Detected on this PC</h3>
-              <div className="tt-wallet-pc-grid">
-                {detected.map((wallet) => {
-                  const known = knownFor(wallet.adapter.name);
-                  const mwa = wallet.adapter.name === MWA_NAME;
-                  return (
-                    <button type="button" key={wallet.adapter.name} className="tt-wallet-pc-card is-detected" onClick={() => choose(wallet.adapter.name)}>
-                      <WalletBadge wallet={wallet} known={known} size={42} />
-                      <div className="tt-wallet-pc-card-meta">
-                        <strong>{mwa ? "Android Wallet" : wallet.adapter.name}</strong>
-                        <span className="tt-wallet-detected-pill">Detected</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-
-          {deeplinkRows.length > 0 && (
-            <>
-              <h3 className="tt-wallet-section">Connect with your wallet app</h3>
-              <div className="tt-wallet-picker">
-                {deeplinkRows.map(({ known, wallet }) => (
-                  <PickRow key={known.name} known={known} label={known.name} sub="Approve in the app, then return automatically" onClick={() => choose(wallet.adapter.name)} />
-                ))}
-              </div>
-            </>
-          )}
-
-          {inWindowsApp && <OpenInBrowserCard url={pageUrl} />}
-          {inAndroidApp && !returnTarget && (
-            <p className="tt-wallet-note">Update the TrenchTalk app ({WALLET_RETURN_MIN_ANDROID} or newer) to connect Phantom, Solflare or Backpack in one tap.</p>
-          )}
-
-          {otherRows.length > 0 && !inWindowsApp && (
-            <>
-              <h3 className="tt-wallet-section">{detected.length > 0 ? "More desktop extensions" : "Popular PC extensions"}</h3>
-              <div className="tt-wallet-pc-grid">
-                {otherRows.map((known) => (
-                  <a
-                    key={known.name}
-                    className="tt-wallet-pc-card"
-                    href={phone && known.browse ? known.browse(pageUrl) : known.install}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <WalletBadge known={known} size={38} />
-                    <div className="tt-wallet-pc-card-meta">
-                      <strong>{known.name}</strong>
-                      <small>{phone && known.browse ? "Open app" : "Install extension ↗"}</small>
-                    </div>
-                  </a>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
+      <WatchForm onDone={onClose} />
       <p className="tt-wallet-trust"><Icon name="check" size={13} /> Solana wallets only. TrenchTalk never sees or asks for your private key or seed phrase.</p>
     </Sheet>
   );
@@ -379,6 +429,7 @@ function ResumeSheet({ result, onClose, onSent }) {
   const [step, setStep] = useState(result.ok ? "pending" : "failed");
   const [error, setError] = useState(result.ok ? "" : result.error);
   const [signature, setSignature] = useState("");
+  const [bridgeSign, setBridgeSign] = useState(null);
   const started = useRef(false);
   useEffect(() => {
     if (!result.ok || started.current) return;
@@ -413,7 +464,7 @@ function ResumeSheet({ result, onClose, onSent }) {
 
 /* ----------------------------------- Send ----------------------------------- */
 
-function SendSheet({ assets, initialMint, onClose, onSent }) {
+function SendSheet({ uid, assets, initialMint, useBridgeSigner, onClose, onSent }) {
   const [hidden] = useHideBalances();
   const { connection } = useConnection();
   const { publicKey, sendTransaction, wallet } = useWallet();
@@ -587,17 +638,14 @@ function ReceiveSheet({ address, onClose }) {
 
 /* ---------------------------------- Main ------------------------------------ */
 
-function WalletHome({ user, profile, onNavigate }) {
-  const [ttWallet, setTtWallet] = useState({ balances: { SOL: 0, USDC: 0, TRENCH: 100 }, ready: false });
-  const [chatTxs, setChatTxs] = useState([]);
-  const [walletTab, setWalletTab] = useState("all"); // all | instant | solana
-  const [copiedHandle, setCopiedHandle] = useState(false);
-
-  useEffect(() => subscribeWalletBalance(user?.uid, setTtWallet), [user?.uid]);
-  useEffect(() => subscribeWalletTransactions(user?.uid, setChatTxs, 25), [user?.uid]);
+function WalletHome({ user, profile }) {
   const [hidden, toggleHidden] = useHideBalances();
   const { connection } = useConnection();
   const { publicKey, wallet, connected, connecting, disconnect, wallets } = useWallet();
+  const [linked, setLinked] = useState({ address: "", provider: "" });
+  const [chatData, setChatData] = useState({ pendingClaims: [], totals: { sentSol: 0, sentUsdc: 0, receivedSol: 0, receivedUsdc: 0 } });
+  const [claimingId, setClaimingId] = useState("");
+  const [claimNote, setClaimNote] = useState("");
   const [sheet, setSheet] = useState(null); // {type:"connect"|"send"|"receive", mint}
   const [portfolio, setPortfolio] = useState(null);
   const [activity, setActivity] = useState([]);
@@ -608,135 +656,107 @@ function WalletHome({ user, profile, onNavigate }) {
   const [returnResult] = useState(() => takeReturnResult());
   const [resume, setResume] = useState(() => (returnResult?.kind === "sign" ? returnResult : null));
   const [returnNote, setReturnNote] = useState(() => (returnResult && !returnResult.ok && returnResult.kind === "connect" && !/cancelled/.test(returnResult.error) ? returnResult.error : ""));
-  const address = publicKey?.toBase58() || "";
+
+  const uid = user?.uid || "";
+  useEffect(() => subscribeLinkedWallet(uid, setLinked), [uid]);
+  useEffect(() => subscribeUserChatTransfers(uid, setChatData), [uid]);
+
+  // Sync any newly connected local wallet to users/{uid} so every browser/device/PC app sees it
   useEffect(() => {
-    if (user?.uid && address) saveWalletPreferences(user.uid, { primarySolanaAddress: address }).catch(() => {});
-  }, [user?.uid, address]);
+    if (!uid || !connected || !publicKey) return;
+    const addr = publicKey.toBase58();
+    const prov = wallet?.adapter?.name?.replace(/ app$/, "") || "Solana";
+    if (linked.address !== addr && !wallet?.adapter?.watchOnly) {
+      saveLinkedWallet(uid, { address: addr, provider: prov });
+    }
+  }, [uid, connected, publicKey, wallet, linked.address]);
+
+  const localAddress = connected && publicKey ? publicKey.toBase58() : "";
+  const address = localAddress || linked.address || "";
+  const activePubkey = useMemo(() => (address ? parseAddress(address) : null), [address]);
+  const isConnectedAnywhere = Boolean(activePubkey);
+  const isSyncedOnly = !localAddress && Boolean(linked.address);
+  const watchOnly = Boolean(connected && wallet?.adapter?.watchOnly);
+  const providerName = localAddress
+    ? (watchOnly ? "Watch-only" : wallet?.adapter?.name?.replace(/ app$/, "") || "Solana")
+    : (linked.provider ? `${linked.provider} (Synced)` : "Synced Wallet");
+
   const requestRef = useRef(0);
-  const watchOnly = !!wallet?.adapter?.watchOnly;
 
   const refresh = useCallback(async ({ prices = false } = {}) => {
-    if (!publicKey) return;
+    if (!activePubkey) return;
     const id = ++requestRef.current;
     setLoading(true); setError("");
     if (prices) clearPriceCache();
     try {
-      const nextPortfolio = await loadPortfolio(connection, publicKey);
+      const nextPortfolio = await loadPortfolio(connection, activePubkey);
       if (id !== requestRef.current) return;
       setPortfolio(nextPortfolio);
-      const nextActivity = await loadActivity(connection, publicKey).catch(() => null);
+      const nextActivity = await loadActivity(connection, activePubkey).catch(() => null);
       if (id === requestRef.current && nextActivity) setActivity(nextActivity);
     } catch (err) {
       if (id === requestRef.current) setError(friendlyError(err));
     } finally {
       if (id === requestRef.current) setLoading(false);
     }
-  }, [connection, publicKey]);
+  }, [connection, activePubkey]);
 
   useEffect(() => {
-    if (connected && publicKey) refresh();
+    if (isConnectedAnywhere && activePubkey) refresh();
     else { setPortfolio(null); setActivity([]); }
-  }, [connected, publicKey, refresh]);
+  }, [isConnectedAnywhere, activePubkey, refresh]);
 
-  // Live balance updates while the page is open.
   useEffect(() => {
-    if (!publicKey || USING_PUBLIC_RPC) return undefined; // live updates need your own RPC
+    if (!activePubkey || USING_PUBLIC_RPC) return undefined;
     let timer;
-    const id = connection.onAccountChange(publicKey, () => { clearTimeout(timer); timer = setTimeout(() => refresh(), 1200); }, "confirmed");
+    const id = connection.onAccountChange(activePubkey, () => { clearTimeout(timer); timer = setTimeout(() => refresh(), 1200); }, "confirmed");
     return () => { clearTimeout(timer); connection.removeAccountChangeListener(id).catch(() => {}); };
-  }, [connection, publicKey, refresh]);
+  }, [connection, activePubkey, refresh]);
 
   const assets = useMemo(() => portfolio ? [portfolio.sol, ...portfolio.tokens] : [], [portfolio]);
   const visibleTokens = useMemo(() => (portfolio?.tokens || []).filter(token => showSmall || token.usd >= 0.01), [portfolio, showSmall]);
   const hiddenCount = (portfolio?.tokens.length || 0) - visibleTokens.length;
-  const known = knownFor(wallet?.adapter.name);
+  const known = knownFor(localAddress ? wallet?.adapter.name : linked.provider);
 
   const copyAddress = async () => {
     try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
   };
 
-  const copyHandle = () => {
-    const h = profile?.username ? `@${profile.username}` : user?.email || "";
-    if (!h) return;
-    navigator.clipboard?.writeText(h).then(() => { setCopiedHandle(true); setTimeout(() => setCopiedHandle(false), 1800); }).catch(() => {});
+  const handleDisconnect = async () => {
+    if (connected) await disconnect().catch(() => {});
+    if (uid && linked.address) await clearLinkedWallet(uid);
+    setLinked({ address: "", provider: "" });
   };
+
+  const handleQuickClaim = async (tr) => {
+    if (!address) { setSheet({ type: "connect" }); return; }
+    setClaimingId(tr.id); setClaimNote("");
+    try {
+      const res = await claimChatTransfer({
+        transferId: tr.id,
+        claimerName: profile?.displayName || profile?.username || "Member",
+        destinationAddress: address,
+      });
+      setClaimNote(`Claimed +${formatAssetAmount(res.amount, res.asset)} ${res.asset} straight to your wallet!`);
+      setTimeout(() => refresh(), 1800);
+    } catch (e) {
+      setClaimNote(e?.message || "Could not claim transfer.");
+    } finally {
+      setClaimingId("");
+    }
+  };
+
+  const { sentSol, sentUsdc, receivedSol, receivedUsdc } = chatData.totals;
+  const paidParts = [];
+  if (sentSol > 0) paidParts.push(`${formatAssetAmount(sentSol, "SOL")} SOL`);
+  if (sentUsdc > 0) paidParts.push(`${formatAssetAmount(sentUsdc, "USDC")} USDC`);
+  const paidSummary = paidParts.length ? paidParts.join(" · ") : "0 SOL";
+  const recvParts = [];
+  if (receivedSol > 0) recvParts.push(`${formatAssetAmount(receivedSol, "SOL")} SOL`);
+  if (receivedUsdc > 0) recvParts.push(`${formatAssetAmount(receivedUsdc, "USDC")} USDC`);
 
   return (
     <section className={`tt-wallet-page ${hidden ? "is-balances-hidden" : ""}`}>
-      <div className="tt-wallet-top-strip">
-        <div className="tt-wallet-view-tabs" role="tablist" aria-label="Wallet views">
-          <button type="button" role="tab" aria-selected={walletTab === "all"} className={walletTab === "all" ? "is-active" : ""} onClick={() => setWalletTab("all")}>Overview</button>
-          <button type="button" role="tab" aria-selected={walletTab === "instant"} className={walletTab === "instant" ? "is-active" : ""} onClick={() => setWalletTab("instant")}>TrenchTalk Pay</button>
-          <button type="button" role="tab" aria-selected={walletTab === "solana"} className={walletTab === "solana" ? "is-active" : ""} onClick={() => setWalletTab("solana")}>Solana On-Chain</button>
-        </div>
-        <div className="tt-wallet-top-pills">
-          <span className="tt-wallet-chain-pill"><i /> Solana Mainnet</span>
-          <button type="button" className="tt-wallet-add-btn" onClick={() => setSheet({ type: "connect" })}>+ Add / Switch Wallet</button>
-        </div>
-      </div>
-
-      {user && walletTab !== "solana" && (
-        <section className="tt-wallet-instant-card" aria-label="TrenchTalk Instant Wallet">
-          <div className="tt-wallet-instant-head">
-            <div>
-              <span className="tt-eyebrow">INSTANT CHAT WALLET</span>
-              <h2>TrenchTalk Pay Balance</h2>
-              <p>Money you claim in DMs or Group Chats lands here immediately.</p>
-            </div>
-            <div className="tt-wallet-instant-actions">
-              {onNavigate && (
-                <button type="button" className="tt-wallet-btn-lime" onClick={() => onNavigate("messages")}>
-                  Send in Chat
-                </button>
-              )}
-              {profile?.username && (
-                <button type="button" className="tt-wallet-btn-ghost" onClick={copyHandle}>
-                  {copiedHandle ? "Copied handle ✓" : `@${profile.username}`}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="tt-wallet-instant-grid">
-            {SUPPORTED_ASSETS.map((a) => (
-              <div key={a.id} className="tt-wallet-instant-tile">
-                <span className="tt-wallet-tile-sym">{a.symbol}</span>
-                <strong><Secret hidden={hidden}>{formatAssetAmount(ttWallet.balances?.[a.id] || 0, a.id)}</Secret></strong>
-                <small>{a.name}</small>
-              </div>
-            ))}
-          </div>
-
-          {chatTxs.length > 0 && (
-            <div className="tt-wallet-chat-history">
-              <div className="tt-wallet-chat-history-head">
-                <strong>Recent Chat Transfers</strong>
-                <span>{chatTxs.length} records</span>
-              </div>
-              <div className="tt-wallet-chat-tx-list">
-                {chatTxs.slice(0, walletTab === "instant" ? 20 : 5).map((tx) => {
-                  const isIn = tx.type === "chat_claim" || tx.type === "chat_refund" || tx.type === "deposit";
-                  return (
-                    <div key={tx.id} className="tt-wallet-chat-tx">
-                      <span className={`tt-wallet-activity-mark ${isIn ? "is-in" : "is-out"}`}>{isIn ? "↓" : "↑"}</span>
-                      <div className="tt-wallet-chat-tx-info">
-                        <strong>
-                          {tx.type === "chat_claim" ? "Claimed from chat" : tx.type === "chat_refund" ? "Refunded transfer" : "Sent in chat"}
-                          {tx.counterpartyName ? ` · ${tx.counterpartyName}` : ""}
-                        </strong>
-                        <small>{tx.note || (tx.createdAt?.toDate ? tx.createdAt.toDate().toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Just now")}</small>
-                      </div>
-                      <strong className={isIn ? "is-positive" : ""}>
-                        <Secret hidden={hidden}>{isIn ? "+" : "-"}{formatAssetAmount(tx.amount, tx.asset)} {tx.asset}</Secret>
-                      </strong>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </section>
-      )}
       <div className="tt-page-heading tt-wallet-heading">
         <div>
           <span className="tt-eyebrow">YOUR ACCOUNT</span>
@@ -745,7 +765,33 @@ function WalletHome({ user, profile, onNavigate }) {
         </div>
       </div>
 
-      {!connected && (
+      {claimNote && <p className="tt-wallet-note tt-wallet-banner" role="status">{claimNote}</p>}
+
+      {chatData.pendingClaims.length > 0 && (
+        <div className="tt-wallet-claims-strip">
+          <div className="tt-wallet-claims-strip-head">
+            <span>Pending chat transfers ({chatData.pendingClaims.length})</span>
+          </div>
+          {chatData.pendingClaims.map((tr) => (
+            <div key={tr.id} className="tt-wallet-claim-row">
+              <div>
+                <strong>{formatAssetAmount(tr.amount, tr.asset)} {tr.asset}</strong>
+                <small>From {tr.senderName || "Member"}{tr.note ? ` · “${tr.note}”` : ""}</small>
+              </div>
+              <button
+                type="button"
+                className="tt-wallet-claim-btn"
+                disabled={claimingId === tr.id}
+                onClick={() => handleQuickClaim(tr)}
+              >
+                {claimingId === tr.id ? "Claiming…" : address ? "Claim to Wallet" : "Connect & Claim"}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!isConnectedAnywhere && (
         <div className="tt-wallet-hero">
           <div className="tt-wallet-hero-art" aria-hidden="true">
             {KNOWN_WALLETS.slice(0, 5).map(item => {
@@ -754,7 +800,7 @@ function WalletHome({ user, profile, onNavigate }) {
             })}
           </div>
           <h2>{connecting ? "Connecting…" : "Connect a Solana wallet"}</h2>
-          <p>Phantom, Solflare, Backpack, MetaMask, Coinbase Wallet, Trust Wallet, OKX and other Solana wallets work, or watch any address read-only. TrenchTalk only reads your public address; your keys never leave your wallet.</p>
+          <p>Phantom, Solflare, Backpack, MetaMask, Coinbase Wallet, Trust Wallet, OKX and other Solana wallets work across PC, web, and mobile. TrenchTalk only reads your public address; your keys never leave your wallet.</p>
           {returnNote && <p className="tt-wallet-error" role="alert">{returnNote}</p>}
           <button type="button" className="tt-wallet-primary" disabled={connecting} onClick={() => setSheet({ type: "connect" })}>
             <Icon name="wallet" size={18} /> {connecting ? "Check your wallet" : "Connect wallet"}
@@ -762,13 +808,13 @@ function WalletHome({ user, profile, onNavigate }) {
         </div>
       )}
 
-      {connected && (
+      {isConnectedAnywhere && (
         <>
           <div className="tt-wallet-balance-card">
             <div className="tt-wallet-account-row">
-              <WalletBadge wallet={wallet} known={known} size={34} />
+              <WalletBadge wallet={localAddress ? wallet : null} known={known} size={34} />
               <div className="tt-wallet-account-text">
-                <strong>{watchOnly ? "Watch-only" : wallet?.adapter.name.replace(/ app$/, "")}</strong>
+                <strong>{providerName}</strong>
                 <button type="button" className="tt-wallet-address" onClick={copyAddress} title="Copy address">{copied ? "Copied" : shortAddress(address, 5)}</button>
               </div>
               <button type="button" className={`tt-wallet-icon-button tt-wallet-eye ${hidden ? "is-on" : ""}`} onClick={toggleHidden}
@@ -778,7 +824,7 @@ function WalletHome({ user, profile, onNavigate }) {
               <button type="button" className={`tt-wallet-icon-button ${loading ? "is-spinning" : ""}`} onClick={() => refresh({ prices: true })} aria-label="Refresh" title="Refresh">
                 <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
               </button>
-              <button type="button" className="tt-wallet-icon-button" onClick={() => disconnect()} aria-label={watchOnly ? "Remove address" : "Disconnect"} title={watchOnly ? "Remove address" : "Disconnect"}><Icon name="logout" size={19} /></button>
+              <button type="button" className="tt-wallet-icon-button" onClick={handleDisconnect} aria-label={watchOnly ? "Remove address" : "Disconnect"} title={watchOnly ? "Remove address" : "Disconnect"}><Icon name="logout" size={19} /></button>
             </div>
             <div className="tt-wallet-total">
               <span>Total balance</span>
@@ -789,6 +835,14 @@ function WalletHome({ user, profile, onNavigate }) {
               <button type="button" onClick={() => setSheet({ type: "send" })} disabled={!portfolio || watchOnly} title={watchOnly ? "Connect a wallet to send" : undefined}><span><Icon name="send" size={19} /></span>Send</button>
               <button type="button" onClick={() => setSheet({ type: "receive" })}><span><Icon name="down" size={19} /></span>Receive</button>
               <a href={solscanAccount(address)} target="_blank" rel="noopener noreferrer"><span><Icon name="search" size={19} /></span>Solscan</a>
+            </div>
+            <div className="tt-wallet-paid-row">
+              <span>Amount paid over TrenchTalk</span>
+              <strong>
+                <Secret hidden={hidden}>
+                  {paidSummary}{recvParts.length ? ` · Received ${recvParts.join(" · ")}` : ""}
+                </Secret>
+              </strong>
             </div>
           </div>
 
@@ -834,21 +888,35 @@ function WalletHome({ user, profile, onNavigate }) {
         </>
       )}
 
-      {sheet?.type === "connect" && <ConnectSheet onClose={() => setSheet(null)} />}
-      {sheet?.type === "send" && assets.length > 0 && <SendSheet assets={assets} initialMint={sheet.mint} onClose={() => setSheet(null)} onSent={() => setTimeout(() => refresh(), 1500)} />}
+      {sheet?.type === "connect" && (
+        <ConnectSheet
+          uid={uid}
+          onClose={() => setSheet(null)}
+          onBridgeLinked={(w) => setLinked(w)}
+        />
+      )}
+      {sheet?.type === "send" && assets.length > 0 && (
+        <SendSheet
+          uid={uid}
+          assets={assets}
+          initialMint={sheet.mint}
+          useBridgeSigner={isSyncedOnly}
+          onClose={() => setSheet(null)}
+          onSent={() => setTimeout(() => refresh(), 1500)}
+        />
+      )}
       {sheet?.type === "receive" && <ReceiveSheet address={address} onClose={() => setSheet(null)} />}
       {resume && <ResumeSheet result={resume} onClose={() => setResume(null)} onSent={() => setTimeout(() => refresh(), 1500)} />}
     </section>
   );
 }
 
-export default function WalletPage({ user, profile, onNavigate } = {}) {
+export default function WalletPage({ user, profile } = {}) {
   const [walletError, setWalletError] = useState("");
   const onError = useCallback((error) => {
     const text = friendlyError(error);
     if (!/cancelled/.test(text)) setWalletError(text);
   }, []);
-  // Wallet-standard wallets (extensions, in-wallet browsers) are found automatically; these are extra.
   const adapters = useMemo(() => [
     ...(walletReturnTarget() ? Object.keys(DEEPLINK_PROVIDERS).map(id => new DeeplinkWalletAdapter(id)) : []),
     new WalletConnectAdapter(),
@@ -858,7 +926,7 @@ export default function WalletPage({ user, profile, onNavigate } = {}) {
     <ConnectionProvider endpoint={RPC_URL} config={{ commitment: "confirmed" }}>
       <WalletProvider wallets={adapters} autoConnect onError={onError} localStorageKey="tt-wallet-name">
         {walletError && <p className="tt-wallet-error tt-wallet-banner" role="alert">{walletError} <button type="button" onClick={() => setWalletError("")}>Dismiss</button></p>}
-        <WalletHome user={user} profile={profile} onNavigate={onNavigate} />
+        <WalletHome user={user} profile={profile} />
       </WalletProvider>
     </ConnectionProvider>
   );

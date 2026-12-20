@@ -730,8 +730,117 @@ html.tt-tauri .ttiv-bar { padding-top: calc(8px + var(--tt-titlebar-h, 0px)); }
 /* Send Money Modal */
 .ttdm-pay-assets {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.ttdm-pay-wallet-pill {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tt-primary) 12%, var(--tt-surface-2));
+  border: 1px solid color-mix(in srgb, var(--tt-primary) 32%, var(--tt-border));
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--tt-text);
+  width: fit-content;
+}
+.ttdm-pay-wallet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tt-primary);
+  box-shadow: 0 0 8px var(--tt-primary);
+}
+.ttdm-pay-link-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+}
+.ttdm-pay-link-box strong {
+  font-size: 0.86rem;
+  color: var(--tt-text);
+}
+.ttdm-pay-link-sub {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--tt-text-muted);
+  line-height: 1.4;
+}
+.ttdm-pay-link-btns {
+  display: grid;
+  gap: 8px;
+}
+.ttdm-pay-link-qr {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  padding-top: 4px;
+}
+.ttdm-pay-link-qr img {
+  background: #fff;
+  border-radius: 10px;
+  padding: 4px;
+}
+.ttdm-pay-link-qr small {
+  font-size: 0.72rem;
+  color: var(--tt-text-muted);
+}
+.ttdm-gm-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.ttdm-gm-foot .ttdm-btn-ghost {
+  padding: 11px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.ttdm-gm-foot .ttdm-btn-ghost:hover:not(:disabled) {
+  border-color: var(--tt-text-muted);
+}
+.ttdm-gm-go {
+  flex: 1;
+  padding: 11px 18px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--tt-primary);
+  color: var(--tt-primary-ink, #09150d);
+  font-weight: 800;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease, filter 0.15s ease;
+}
+.ttdm-gm-go:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.ttdm-gm-go:active:not(:disabled) {
+  transform: scale(0.99);
+}
+.ttdm-gm-go:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ttdm-transfer-solscan {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--tt-primary);
+  text-decoration: none;
+  width: fit-content;
+}
+.ttdm-transfer-solscan:hover {
+  text-decoration: underline;
 }
 .ttdm-pay-asset {
   padding: 10px 8px;

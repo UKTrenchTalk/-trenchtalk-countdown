@@ -5,6 +5,7 @@ import App from './App.jsx'
 import SplashHost, { dismissBootSplash } from './components/Splash.jsx'
 import HumanCheckHost from "./components/HumanCheck.jsx";
 import DownloadPage from "./pages/DownloadPage.jsx";
+import WalletBridgePage from "./wallet/WalletBridgePage.jsx";
 import { initNativeBridge } from "./native/nativeBridge.js";
 import NativeTitleBar from "./native/TitleBar.jsx";
 import AppUpdateBanner from "./appUpdate/AppUpdateBanner.jsx"; // out16
@@ -18,13 +19,14 @@ import { initMobileChrome } from "./mobile/mobileChrome.js";
 initNativeBridge();
 initMobileChrome();
 const isDownloadPage = /^\/download\/?$/i.test(window.location.pathname);
-if (isDownloadPage) dismissBootSplash(); // TC-44: the HTML boot splash is only for the app itself
+const isWalletBridge = /^\/wallet-bridge\/?$/i.test(window.location.pathname);
+if (isDownloadPage || isWalletBridge) dismissBootSplash(); // TC-44: the HTML boot splash is only for the app itself
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <NativeTitleBar />
     <div className="tt-app-shell">
-      {isDownloadPage ? <DownloadPage /> : (
+      {isDownloadPage ? <DownloadPage /> : isWalletBridge ? <WalletBridgePage /> : (
         <>
           <App />
           <SplashHost />
