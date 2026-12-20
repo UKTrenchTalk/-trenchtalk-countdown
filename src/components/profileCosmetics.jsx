@@ -21,6 +21,27 @@ export const AVATAR_DECORATIONS = [
   ["aurora", "Aurora frame"],
   ["holo", "Holographic"],
   ["goldcrest", "Gold crest"],
+  // +20 new 3D / floating / glowing avatar decorations
+  ["cyberhalo", "Cyber Halo"],
+  ["angelwings", "Angel Wings"],
+  ["devilhorns", "Devil Horns"],
+  ["solarcorona", "Solar Corona"],
+  ["crystalshard", "Crystal Shard"],
+  ["liquidgold", "Liquid Gold 3D"],
+  ["plasmavortex", "Plasma Vortex"],
+  ["neoncrown", "Neon Crown 3D"],
+  ["saturnrings", "Saturn Rings"],
+  ["emeraldflame", "Emerald Flame"],
+  ["frostprism", "Frost Prism"],
+  ["voidportal", "Void Portal"],
+  ["diamondlaurel", "Diamond Laurel"],
+  ["glitchcube", "Glitch Cube"],
+  ["lightningarc", "Lightning Arc"],
+  ["matrixring", "Matrix Ring"],
+  ["rubycrest", "Ruby Crest"],
+  ["celestialmoon", "Celestial Moon"],
+  ["phoenixaura", "Phoenix Aura"],
+  ["obsidianbevel", "Obsidian Bevel"],
 ];
 
 export const PROFILE_EFFECTS = [
@@ -35,6 +56,27 @@ export const PROFILE_EFFECTS = [
   ["bubbles", "Bubbles"],
   ["gold", "Gold rain"],
   ["prism", "Prism shimmer"], // TC-46: Premium-exclusive
+  // +20 new animated profile effects
+  ["cybergrid", "Cyber Grid"],
+  ["stardust", "Stardust"],
+  ["neonrain", "Neon Rain"],
+  ["sakura", "Sakura Petals"],
+  ["lightning", "Storm Flash"],
+  ["holowave", "Holo Wave"],
+  ["lasergrid", "Laser Scan"],
+  ["fireflies", "Fireflies"],
+  ["icecrystals", "Frost Mist"],
+  ["vortex", "Cosmic Vortex"],
+  ["sunbeams", "Sunbeams"],
+  ["radar", "Radar Sweep"],
+  ["velvet", "Velvet Sheen"],
+  ["plasma", "Plasma Field"],
+  ["binary", "Code Rain"],
+  ["hearts", "Soft Glow"],
+  ["diamonddust", "Diamond Dust"],
+  ["lava", "Molten Glow"],
+  ["oceanwave", "Ocean Caustics"],
+  ["eclipse", "Solar Eclipse"],
 ];
 
 export const NAME_STYLES = [
@@ -50,6 +92,27 @@ export const NAME_STYLES = [
   ["aurora", "Aurora"],
   ["holo", "Holo"],
   ["molten", "Molten gold"],
+  // +20 new name styles
+  ["cyberpunk", "Cyberpunk"],
+  ["emerald", "Emerald"],
+  ["crimson", "Crimson"],
+  ["ice", "Glacial Ice"],
+  ["sunset", "Sunset"],
+  ["vaporwave", "Vaporwave"],
+  ["toxic", "Toxic Lime"],
+  ["obsidian", "Obsidian"],
+  ["rosegold", "Rose Gold"],
+  ["diamond", "Diamond"],
+  ["inferno", "Inferno"],
+  ["nebula", "Nebula"],
+  ["mint", "Electric Mint"],
+  ["royal", "Royal Purple"],
+  ["titanium", "Titanium"],
+  ["sakura", "Sakura"],
+  ["electric", "Electric Blue"],
+  ["copper", "Copper"],
+  ["phantom", "Phantom"],
+  ["solarpunk", "Solarpunk"],
 ];
 
 // Card styles (existing profileTheme values) + Nitro-style two-colour gradient.
@@ -72,6 +135,27 @@ export const THEME_PRESETS = [
   ["gold", "Bullion", "#1a1608", "#f5c84c", "#fff6d8"],
   ["candy", "Candy", "#ffe3f1", "#ff5fa8", "#4a1030"],
   ["mint", "Mint", "#e6fff4", "#2ed39a", "#0f3b2b"],
+  // +20 new curated profile themes
+  ["cyberpunk", "Cyberpunk", "#0d0a1f", "#00f0ff", "#f0f8ff"],
+  ["sakura", "Sakura", "#fff0f6", "#ff7eb6", "#4a1530"],
+  ["obsidian", "Obsidian", "#0c0d10", "#a0aec0", "#f7fafc"],
+  ["emerald", "Emerald", "#081c15", "#2dd4bf", "#e6fffa"],
+  ["crimson", "Crimson", "#1f0a0e", "#ff3b5c", "#fff0f2"],
+  ["arctic", "Arctic", "#eaf4ff", "#38bdf8", "#0c2d48"],
+  ["lavender", "Lavender", "#f3eeff", "#9f7aea", "#2d1b54"],
+  ["espresso", "Espresso", "#1c1410", "#d4a373", "#faf3eb"],
+  ["vapor", "Vaporwave", "#1a0b2e", "#ff6ec7", "#fce7f3"],
+  ["forest", "Deep Forest", "#0b1a12", "#4ade80", "#ecfdf5"],
+  ["cobalt", "Cobalt", "#0a1628", "#3b82f6", "#eff6ff"],
+  ["peach", "Peach", "#fff3eb", "#fb923c", "#431407"],
+  ["nebula", "Nebula", "#120c24", "#c084fc", "#f5f3ff"],
+  ["rosegold", "Rose Gold", "#241418", "#f4a29e", "#fff1f0"],
+  ["toxic", "Acid Lime", "#0e1508", "#a3e635", "#f7fee7"],
+  ["slate", "Slate Pro", "#161b22", "#58a6ff", "#f0f6fc"],
+  ["sahara", "Sahara", "#fdf6e3", "#d97706", "#3b2306"],
+  ["amethyst", "Amethyst", "#190e26", "#e879f9", "#fdf4ff"],
+  ["aqua", "Aqua Glass", "#e0fbfc", "#06b6d4", "#083344"],
+  ["volcano", "Volcano", "#1a0b07", "#f97316", "#fff7ed"],
 ];
 
 function mixHex(a, b, t) {
@@ -101,14 +185,14 @@ export const nameStyleId = (v) => known(NAME_STYLES, v);
 export function AvatarDecoration({ id }) {
   const deco = decorationId(id);
   if (deco === "none") return null;
-  return <span className={`tt-deco tt-deco-${deco}`} aria-hidden="true" />;
+  return <span className={"tt-deco tt-deco-" + deco} aria-hidden="true" />;
 }
 
 // Wraps any avatar element with its decoration.
 export function DecoratedAvatar({ decoration, className = "", children }) {
   const deco = decorationId(decoration);
   return (
-    <div className={`tt-deco-wrap ${deco !== "none" ? "has-deco" : ""} ${className}`}>
+    <div className={"tt-deco-wrap " + (deco !== "none" ? "has-deco " : "") + className}>
       {children}
       <AvatarDecoration id={deco} />
     </div>
@@ -119,5 +203,5 @@ export function DecoratedAvatar({ decoration, className = "", children }) {
 export function ProfileEffect({ id }) {
   const fx = effectId(id);
   if (fx === "none") return null;
-  return <div className={`tt-profile-effect tt-fx-${fx}`} aria-hidden="true" />;
+  return <div className={"tt-profile-effect tt-fx-" + fx} aria-hidden="true" />;
 }

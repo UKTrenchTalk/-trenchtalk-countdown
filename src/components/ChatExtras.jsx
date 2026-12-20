@@ -3,14 +3,22 @@ import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import {
   addDoc,
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
+  getDoc,
   serverTimestamp,
+  setDoc,
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
 import { db } from "../firebase.js";
+import { uploadProfileImage } from "../Services/cloudinaryService.js";
+import { addRateStamp } from "../security/rateStamp.js";
+import { safeUrl } from "../security/guard.js";
+import { joinCommunity } from "../communities/communityService.js";
 import { getCachedProfile, useLiveProfile } from "../profiles/liveProfiles.jsx";
 import { openExternal } from "../native/openExternal.js";
 import {
@@ -123,7 +131,8 @@ export function TrashSvg({ size = 15 }) {
 }
 
 /* ======================== Native TrenchTalk Group Badge ======================== */
-export function NativeGroupBadge({ size = "md", name = "" }) {
+export function NativeGroupBadge({ size = "md", name = "", avatarUrl = "" }) {
+  const safeAvatar = safeUrl(avatarUrl);
   const initials = String(name || "")
     .trim()
     .split(/\s+/)
@@ -131,8 +140,14 @@ export function NativeGroupBadge({ size = "md", name = "" }) {
     .map((w) => w[0]?.toUpperCase() || "")
     .join("");
   return (
-    <span className={`ttdm-group-badge is-native${size === "large" ? " large" : ""}`} aria-hidden="true">
-      {initials ? <span className="ttdm-group-initials">{initials}</span> : <GroupSvg size={size === "large" ? 30 : 20} />}
+    <span className={`ttdm-group-badge is-native${size === "large" ? " large" : ""}${safeAvatar ? " has-pic" : ""}`} aria-hidden="true">
+      {safeAvatar ? (
+        <img className="ttdm-group-pic" src={safeAvatar} alt="" />
+      ) : initials ? (
+        <span className="ttdm-group-initials">{initials}</span>
+      ) : (
+        <GroupSvg size={size === "large" ? 30 : 20} />
+      )}
       <i className="ttdm-group-corner"><GroupSvg size={size === "large" ? 13 : 10} /></i>
     </span>
   );
@@ -172,29 +187,231 @@ function MemberItem({ uid, isOwner, isMe, canKick, onKick, onOpenProfile }) {
   );
 }
 
+/* ======================== Reusable DM Invite Sender (Groups & Communities) ======================== */
+export async function sendDmInvite({
+  me,
+  myName,
+  myAvatar = "",
+  targetFriend,
+  inviteKind = "group",
+  inviteId,
+  inviteName,
+  inviteDescription = "",
+  inviteAvatarUrl = "",
+  inviteMemberCount = 0,
+}) {
+  if (!me?.uid || !targetFriend?.uid || !inviteId || !inviteName) {
+    throw new Error("Missing invite details.");
+  }
+  const dmId = [me.uid, targetFriend.uid].sort().join("_");
+  const convRef = doc(db, "conversations", dmId);
+  const convSnap = await getDoc(convRef);
+  if (!convSnap.exists()) {
+    await setDoc(convRef, {
+      participants: [me.uid, targetFriend.uid].sort(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      lastMessage: "",
+    });
+  }
+  if (inviteKind === "group") {
+    await updateDoc(doc(db, "conversations", inviteId), {
+      invitedUids: arrayUnion(targetFriend.uid),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  const preview = `Invited you to ${inviteKind === "community" ? "community" : "group"}: ${inviteName}`.slice(0, 190);
+  const msgRef = doc(collection(db, "conversations", dmId, "messages"));
+  const batch = writeBatch(db);
+  addRateStamp(batch, db, me.uid, "dm");
+  batch.set(msgRef, {
+    senderUid: me.uid,
+    senderName: String(myName || "Member").slice(0, 60),
+    senderAvatarUrl: String(myAvatar || "").slice(0, 600),
+    text: preview,
+    type: "invite",
+    inviteKind,
+    inviteId: String(inviteId).slice(0, 128),
+    inviteName: String(inviteName).slice(0, 80),
+    inviteDescription: String(inviteDescription || "").slice(0, 240),
+    inviteAvatarUrl: String(inviteAvatarUrl || "").slice(0, 600),
+    inviteMemberCount: Math.max(0, Math.round(Number(inviteMemberCount) || 0)),
+    createdAt: serverTimestamp(),
+    readBy: [me.uid],
+  });
+  await batch.commit();
+
+  await updateDoc(convRef, {
+    lastMessage: preview,
+    lastMessageAt: serverTimestamp(),
+    lastSenderUid: me.uid,
+    updatedAt: serverTimestamp(),
+  }).catch(() => {});
+
+  const meInbox = doc(db, "users", me.uid, "conversations", targetFriend.uid);
+  const themInbox = doc(db, "users", targetFriend.uid, "conversations", me.uid);
+  await setDoc(meInbox, {
+    uid: targetFriend.uid,
+    displayName: String(targetFriend.displayName || targetFriend.username || "Friend").slice(0, 60),
+    username: String(targetFriend.username || "").slice(0, 20),
+    avatarUrl: String(targetFriend.avatarUrl || "").slice(0, 600),
+    conversationId: dmId,
+    lastMessage: preview,
+    updatedAt: serverTimestamp(),
+    unreadCount: 0,
+  }, { merge: true }).catch(() => {});
+  await setDoc(themInbox, {
+    uid: me.uid,
+    displayName: String(myName || "Member").slice(0, 60),
+    username: "",
+    avatarUrl: String(myAvatar || "").slice(0, 600),
+    conversationId: dmId,
+    lastMessage: preview,
+    updatedAt: serverTimestamp(),
+    unreadCount: 1,
+  }, { merge: true }).catch(() => {});
+}
+
 /* ======================== Native Group Info & Management Modal ======================== */
 export function GroupInfoModal({
   groupId,
   groupName,
+  groupAvatarUrl = "",
+  groupDescription = "",
   createdBy,
   members = [],
   me,
   myName,
+  myAvatar = "",
   friends = [],
   onClose,
   onOpenProfile,
   onLeftOrDeleted,
+  onToast,
 }) {
   const isOwner = Boolean(createdBy && me?.uid === createdBy);
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(groupName || "");
+  const [editingDesc, setEditingDesc] = useState(false);
+  const [descInput, setDescInput] = useState(groupDescription || "");
+  const [uploadingPic, setUploadingPic] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [invitedIds, setInvitedIds] = useState(() => new Set());
   const [search, setSearch] = useState("");
+  const [inviteSearch, setInviteSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [confirmState, setConfirmState] = useState(null); // { kind: 'kick'|'leave'|'delete', uid?, name? }
 
   useEffect(() => { setNameInput(groupName || ""); }, [groupName]);
+  useEffect(() => { setDescInput(groupDescription || ""); }, [groupDescription]);
+
+  const invitableFriends = useMemo(() => {
+    const inGroup = new Set(members);
+    const q = inviteSearch.trim().toLowerCase();
+    return friends
+      .filter((f) => !f.isGroup && !inGroup.has(f.uid))
+      .filter((f) => !q || `${f.displayName || ""} ${f.username || ""}`.toLowerCase().includes(q))
+      .slice(0, 25);
+  }, [friends, members, inviteSearch]);
+
+  async function handleSaveDesc(e) {
+    e.preventDefault();
+    const next = descInput.trim().slice(0, 240);
+    if (busy) return;
+    setBusy(true); setErr("");
+    try {
+      await updateDoc(doc(db, "conversations", groupId), {
+        description: next,
+        updatedAt: serverTimestamp(),
+      });
+      setEditingDesc(false);
+      onToast?.("Group description updated.");
+    } catch (e2) {
+      setErr(e2?.message || "Could not update description.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleGroupPicFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || busy || uploadingPic) return;
+    setUploadingPic(true); setErr("");
+    try {
+      const url = await uploadProfileImage(file, "avatar");
+      await updateDoc(doc(db, "conversations", groupId), {
+        avatarUrl: url,
+        updatedAt: serverTimestamp(),
+      });
+      const batch = writeBatch(db);
+      members.forEach((uid) => {
+        batch.set(doc(db, "users", uid, "conversations", groupId), {
+          uid: groupId,
+          avatarUrl: url,
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+      });
+      await batch.commit();
+      onToast?.("Group picture updated.");
+    } catch (e2) {
+      setErr(e2?.message || "Could not upload group picture.");
+    } finally {
+      setUploadingPic(false);
+    }
+  }
+
+  async function handleRemoveGroupPic() {
+    if (busy || uploadingPic) return;
+    setUploadingPic(true); setErr("");
+    try {
+      await updateDoc(doc(db, "conversations", groupId), {
+        avatarUrl: "",
+        updatedAt: serverTimestamp(),
+      });
+      const batch = writeBatch(db);
+      members.forEach((uid) => {
+        batch.set(doc(db, "users", uid, "conversations", groupId), {
+          uid: groupId,
+          avatarUrl: "",
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+      });
+      await batch.commit();
+      onToast?.("Group picture removed.");
+    } catch (e2) {
+      setErr(e2?.message || "Could not remove group picture.");
+    } finally {
+      setUploadingPic(false);
+    }
+  }
+
+  async function handleSendInvite(friend) {
+    if (busy || invitedIds.has(friend.uid)) return;
+    setBusy(true); setErr("");
+    try {
+      await sendDmInvite({
+        me,
+        myName,
+        myAvatar,
+        targetFriend: friend,
+        inviteKind: "group",
+        inviteId: groupId,
+        inviteName: groupName || "Group chat",
+        inviteDescription: groupDescription || "",
+        inviteAvatarUrl: groupAvatarUrl || "",
+        inviteMemberCount: members.length,
+      });
+      setInvitedIds((prev) => new Set(prev).add(friend.uid));
+      onToast?.(`Invite sent to ${friend.displayName || friend.username || "friend"}'s DM!`);
+    } catch (e2) {
+      setErr(e2?.message || "Could not send invite.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const addableFriends = useMemo(() => {
     const inGroup = new Set(members);
@@ -393,7 +610,22 @@ export function GroupInfoModal({
         </div>
 
         <div className="ttdm-ginfo-hero">
-          <NativeGroupBadge size="large" name={groupName} />
+          <div className="ttdm-ginfo-pic-wrap">
+            <NativeGroupBadge size="large" name={groupName} avatarUrl={groupAvatarUrl} />
+            {isOwner && (
+              <div className="ttdm-ginfo-pic-actions">
+                <label className="ttdm-ginfo-edit-btn">
+                  {uploadingPic ? "Uploading…" : groupAvatarUrl ? "Change photo" : "Add photo"}
+                  <input type="file" accept="image/*" hidden disabled={uploadingPic} onChange={handleGroupPicFile} />
+                </label>
+                {groupAvatarUrl && (
+                  <button type="button" className="ttdm-ginfo-edit-btn is-subtle" disabled={uploadingPic} onClick={handleRemoveGroupPic}>
+                    Remove
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
           {editingName ? (
             <form className="ttdm-ginfo-rename" onSubmit={handleRename}>
               <input value={nameInput} maxLength={60} onChange={(e) => setNameInput(e.target.value)} autoFocus />
@@ -406,6 +638,32 @@ export function GroupInfoModal({
               {isOwner && (
                 <button type="button" className="ttdm-ginfo-edit-btn" onClick={() => setEditingName(true)}>
                   Rename
+                </button>
+              )}
+            </div>
+          )}
+          {editingDesc ? (
+            <form className="ttdm-ginfo-desc-form" onSubmit={handleSaveDesc}>
+              <textarea
+                value={descInput}
+                maxLength={240}
+                rows={2}
+                placeholder="Write a short group bio or description…"
+                onChange={(e) => setDescInput(e.target.value)}
+                autoFocus
+              />
+              <div className="ttdm-ginfo-desc-actions">
+                <small>{descInput.length}/240</small>
+                <button type="button" className="is-ghost" onClick={() => { setEditingDesc(false); setDescInput(groupDescription || ""); }}>Cancel</button>
+                <button type="submit" disabled={busy}>Save bio</button>
+              </div>
+            </form>
+          ) : (
+            <div className="ttdm-ginfo-desc-row">
+              <p className="ttdm-ginfo-desc">{groupDescription || (isOwner ? "Add a short bio so people know what this group is about." : "No group description yet.")}</p>
+              {isOwner && (
+                <button type="button" className="ttdm-ginfo-edit-btn" onClick={() => setEditingDesc(true)}>
+                  {groupDescription ? "Edit bio" : "Add bio"}
                 </button>
               )}
             </div>
@@ -481,6 +739,36 @@ export function GroupInfoModal({
                 )}
               </div>
             )}
+
+                        <div className="ttdm-ginfo-section">
+              <button type="button" className="ttdm-ginfo-add-toggle is-invite" onClick={() => setInviting((v) => !v)}>
+                <UserPlusSvg size={16} />
+                <span>{inviting ? "Hide DM invites" : "Invite friends via DM"}</span>
+              </button>
+              {inviting && (
+                <div className="ttdm-ginfo-add-box">
+                  <input
+                    className="ttdm-gm-input"
+                    placeholder="Search friends to send an invite card…"
+                    value={inviteSearch}
+                    onChange={(e) => setInviteSearch(e.target.value)}
+                  />
+                  <div className="ttdm-gm-list ttdm-ginfo-add-list">
+                    {invitableFriends.map((f) => {
+                      const sent = invitedIds.has(f.uid);
+                      return (
+                        <button type="button" key={f.uid} className="ttdm-gm-row" disabled={busy || sent} onClick={() => handleSendInvite(f)}>
+                          <span className="ttdm-member-av">{f.avatarUrl ? <img src={f.avatarUrl} alt="" /> : <span>{(f.displayName || "M")[0].toUpperCase()}</span>}</span>
+                          <span><b>{f.displayName || "Member"}</b>{f.username && <small> @{f.username}</small>}</span>
+                          <span className={"ttdm-add-pill" + (sent ? " is-sent" : "")}>{sent ? "Invited ✓" : "Send invite"}</span>
+                        </button>
+                      );
+                    })}
+                    {invitableFriends.length === 0 && <p className="ttdm-gm-empty">No friends left to invite.</p>}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="ttdm-ginfo-members">
               <div className="ttdm-ginfo-label">MEMBERS · {members.length}</div>
@@ -956,28 +1244,36 @@ export function TransferCard({ message, mine, meUid, myName, onToast }) {
     <div className={`ttdm-transfer-card is-${status} ${mine ? "is-mine" : ""}`}>
       <div className="ttdm-transfer-top">
         <span className="ttdm-transfer-badge">
-          <MoneySvg size={14} />
-          <span>ON-CHAIN SOLANA</span>
+          <span className="ttdm-transfer-coin-dot" aria-hidden="true"><MoneySvg size={13} /></span>
+          <span>{meta.symbol} · SOLANA</span>
         </span>
         <span className={`ttdm-transfer-status is-${status}`}>
-          {status === "claimed" ? <><CheckCircleSvg size={12} /> Claimed</> : status === "cancelled" ? "Refunded" : status === "claiming" ? "Claiming…" : "Ready to claim"}
+          {status === "claimed" ? (
+            <><CheckCircleSvg size={12} /><span>Claimed</span></>
+          ) : status === "cancelled" ? (
+            <span>Refunded</span>
+          ) : status === "claiming" ? (
+            <span>Claiming…</span>
+          ) : (
+            <><i className="ttdm-status-pulse" aria-hidden="true" /><span>Pending</span></>
+          )}
         </span>
       </div>
 
       <div className="ttdm-transfer-amt">
         <strong>{formatAssetAmount(amount, asset)}</strong>
-        <span>{meta.symbol}</span>
+        <span className="ttdm-transfer-ticker">{meta.symbol}</span>
       </div>
 
       {note && <p className="ttdm-transfer-note">“{note}”</p>}
 
       <div className="ttdm-transfer-meta">
         {status === "claimed"
-          ? `Claimed by ${transfer?.claimedBy === meUid ? "you" : (transfer?.claimedByName || "recipient")} · Sent on-chain`
+          ? `Claimed by ${transfer?.claimedBy === meUid ? "you" : (transfer?.claimedByName || "recipient")} · Confirmed on-chain`
           : status === "cancelled"
           ? "Refunded on-chain to sender's wallet"
           : transfer?.recipientUid
-          ? `For ${transfer.recipientUid === meUid ? "you" : (transfer.recipientName || "recipient")}`
+          ? `Sent to ${transfer.recipientUid === meUid ? "you" : (transfer.recipientName || "recipient")}`
           : "Open drop · First member to claim receives funds"}
       </div>
 
@@ -1016,6 +1312,127 @@ export function TransferCard({ message, mine, meUid, myName, onToast }) {
           {busy ? "Refunding on-chain…" : "Cancel & Refund"}
         </button>
       )}
+    </div>
+  );
+}
+
+
+/* ======================== In-Chat Rich DM Invite Card (Groups & Communities) ======================== */
+export function InviteCard({ message, mine, me, meUid, onJoinGroup, onOpenCommunity, onToast }) {
+  const kind = message.inviteKind === "community" ? "community" : "group";
+  const inviteId = message.inviteId || "";
+  const name = message.inviteName || (kind === "community" ? "Community" : "Group chat");
+  const desc = message.inviteDescription || "";
+  const avatarUrl = safeUrl(message.inviteAvatarUrl || "");
+  const memberCount = Number(message.inviteMemberCount) || 0;
+
+  const [busy, setBusy] = useState(false);
+  const [joined, setJoined] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    if (!inviteId || !meUid || kind !== "group") return;
+    let alive = true;
+    getDoc(doc(db, "conversations", inviteId))
+      .then((snap) => {
+        if (!alive || !snap.exists()) return;
+        const parts = snap.data()?.participants || [];
+        if (parts.includes(meUid)) setJoined(true);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [inviteId, meUid, kind]);
+
+  async function handleJoin() {
+    if (busy || !inviteId || !meUid) return;
+    setBusy(true); setErr("");
+    try {
+      if (kind === "group") {
+        const gRef = doc(db, "conversations", inviteId);
+        const gSnap = await getDoc(gRef);
+        if (!gSnap.exists()) throw new Error("This group no longer exists.");
+        const gData = gSnap.data() || {};
+        const currentParts = gData.participants || [];
+        if (!currentParts.includes(meUid)) {
+          await updateDoc(gRef, {
+            participants: arrayUnion(meUid),
+            invitedUids: arrayRemove(meUid),
+            lastMessage: `${me?.displayName || "Someone"} joined the group`,
+            updatedAt: serverTimestamp(),
+          });
+          await setDoc(doc(db, "users", meUid, "conversations", inviteId), {
+            uid: inviteId,
+            displayName: String(gData.name || name).slice(0, 60),
+            username: "",
+            avatarUrl: String(gData.avatarUrl || avatarUrl || "").slice(0, 600),
+            conversationId: inviteId,
+            isGroup: true,
+            memberCount: currentParts.length + 1,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            lastMessage: `Joined ${gData.name || name}`,
+            unreadCount: 0,
+          }, { merge: true });
+        }
+        setJoined(true);
+        onToast?.(`Joined ${gData.name || name}!`);
+        onJoinGroup?.(inviteId);
+      } else {
+        await joinCommunity(me || { uid: meUid }, inviteId);
+        setJoined(true);
+        onToast?.(`Joined ${name}!`);
+        onOpenCommunity?.(inviteId);
+      }
+    } catch (e) {
+      setErr(e?.code === "permission-denied" ? "Invite expired or unavailable." : (e?.message || "Could not join."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={`ttdm-invite-card is-${kind} ${mine ? "is-mine" : ""}`}>
+      <div className="ttdm-invite-head">
+        <span className="ttdm-invite-badge">
+          <GroupSvg size={13} />
+          <span>{kind === "community" ? "COMMUNITY INVITE" : "GROUP INVITE"}</span>
+        </span>
+        {memberCount > 0 && (
+          <span className="ttdm-invite-count">{memberCount} {memberCount === 1 ? "member" : "members"}</span>
+        )}
+      </div>
+      <div className="ttdm-invite-body">
+        <div className="ttdm-invite-av">
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="" />
+          ) : (
+            <NativeGroupBadge size="md" name={name} />
+          )}
+        </div>
+        <div className="ttdm-invite-info">
+          <strong>{name}</strong>
+          <p>{desc || (kind === "community" ? "You've been invited to join this TrenchTalk community." : "You've been invited to join this group chat.")}</p>
+        </div>
+      </div>
+      {err && <div className="ttdm-transfer-err">{err}</div>}
+      <div className="ttdm-invite-foot">
+        {joined ? (
+          <button
+            type="button"
+            className="ttdm-invite-btn is-joined"
+            onClick={() => (kind === "group" ? onJoinGroup?.(inviteId) : onOpenCommunity?.(inviteId))}
+          >
+            <CheckCircleSvg size={14} />
+            <span>{kind === "group" ? "Open group" : "Joined"}</span>
+          </button>
+        ) : mine ? (
+          <span className="ttdm-invite-sent-note">Invite card sent</span>
+        ) : (
+          <button type="button" className="ttdm-invite-btn" disabled={busy} onClick={handleJoin}>
+            {busy ? "Joining…" : `Join ${kind === "community" ? "community" : "group"}`}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

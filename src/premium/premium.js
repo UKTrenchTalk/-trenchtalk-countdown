@@ -49,11 +49,23 @@ export const limitsFor = (premium) => (premium ? LIMITS.premium : LIMITS.free);
 
 /* ---------------- cosmetics: which ones are Premium-only ---------------- */
 export const PREMIUM_COSMETICS = {
-  decoration: new Set(["rainbow", "flame", "diamond", "orbit", "halo", "crown", "rocket", "aurora", "holo", "goldcrest"]),
-  profileEffect: new Set(["confetti", "embers", "pump", "matrix", "aurora", "gold", "prism"]),
-  nameStyle: new Set(["neon", "gold", "chrome", "rainbow", "glitch", "aurora", "holo", "molten"]),
+  decoration: new Set([
+    "rainbow", "flame", "diamond", "orbit", "halo", "crown", "rocket", "aurora", "holo", "goldcrest",
+    "cyberhalo", "angelwings", "devilhorns", "liquidgold", "plasmavortex", "neoncrown", "saturnrings", "voidportal", "diamondlaurel", "phoenixaura",
+  ]),
+  profileEffect: new Set([
+    "confetti", "embers", "pump", "matrix", "aurora", "gold", "prism",
+    "cybergrid", "neonrain", "holowave", "lasergrid", "vortex", "radar", "plasma", "diamonddust", "lava", "eclipse",
+  ]),
+  nameStyle: new Set([
+    "neon", "gold", "chrome", "rainbow", "glitch", "aurora", "holo", "molten",
+    "cyberpunk", "vaporwave", "rosegold", "diamond", "inferno", "nebula", "royal", "electric", "phantom", "solarpunk",
+  ]),
   bannerGradient: new Set(["aurora", "neon", "gold", "candy", "liveaurora", "liveholo", "livegold"]),
-  themePreset: new Set(["sunset", "ocean", "royal", "ember", "gold", "candy"]),
+  themePreset: new Set([
+    "sunset", "ocean", "royal", "ember", "gold", "candy",
+    "cyberpunk", "obsidian", "crimson", "vapor", "nebula", "rosegold", "amethyst", "volcano",
+  ]),
 };
 /** Brand-new cosmetics made only for Premium (shown with a "New" tag). */
 export const PREMIUM_NEW = new Set(["aurora", "holo", "goldcrest", "prism", "molten", "liveaurora", "liveholo", "livegold"]);
