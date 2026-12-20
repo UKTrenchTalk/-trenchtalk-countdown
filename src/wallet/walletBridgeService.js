@@ -33,7 +33,7 @@ export function phantomBrowseUrl(targetUrl) {
 }
 
 function randomSessionId(prefix = "wl") {
-  const bytes = new Uint8Array(12);
+  const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return prefix + "_" + [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -112,15 +112,15 @@ export function subscribeWalletLinkSession(sessionId, cb) {
   );
 }
 
-export async function completeWalletLinkSession(sessionId, { uid, address, provider }) {
-  if (!sessionId || !uid || !address) throw new Error("Missing wallet session details.");
+export async function completeWalletLinkSession(sessionId, { uid = "", address, provider }) {
+  if (!sessionId || !address) throw new Error("Missing wallet session details.");
   await updateDoc(doc(db, "walletLinkSessions", sessionId), {
     status: "connected",
     address: String(address).trim(),
     provider: String(provider || "Phantom").slice(0, 40),
     connectedAt: serverTimestamp(),
   });
-  await saveLinkedWallet(uid, { address, provider });
+  if (uid) await saveLinkedWallet(uid, { address, provider });
 }
 
 // ---------------- Transaction Sign Sessions (PC app / synced wallet handoff) ----------------

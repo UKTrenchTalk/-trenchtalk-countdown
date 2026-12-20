@@ -41,14 +41,14 @@ export default function WalletBridgePage() {
   }, []);
 
   useEffect(() => {
-    if (!user || !signId) return;
+    if (!signId) return;
     getTxSignSession(signId)
       .then((d) => {
         if (!d) setErr("Signing request not found or expired.");
         else setTxDoc(d);
       })
       .catch((e) => setErr(e?.message || "Could not load signing request."));
-  }, [user, signId]);
+  }, [signId]);
 
   async function handleEmailSignIn(e) {
     e.preventDefault();
@@ -74,14 +74,14 @@ export default function WalletBridgePage() {
   }
 
   async function handleConnectWallet(item) {
-    if (!user || !sessionId || busy) return;
+    if (!sessionId || busy) return;
     setBusy(true); setErr("");
     try {
       const res = await item.provider.connect();
       const pub = res?.publicKey || item.provider.publicKey;
       const address = pub?.toBase58?.();
       if (!address) throw new Error("Wallet did not return an address.");
-      await completeWalletLinkSession(sessionId, { uid: user.uid, address, provider: item.name });
+      await completeWalletLinkSession(sessionId, { uid: user?.uid || "", address, provider: item.name });
       setDone({ kind: "connect", address, provider: item.name });
     } catch (e) {
       setErr(e?.message || "Connection was cancelled.");
@@ -91,7 +91,7 @@ export default function WalletBridgePage() {
   }
 
   async function handleApproveTx(item) {
-    if (!user || !signId || !txDoc || busy) return;
+    if (!signId || !txDoc || busy) return;
     setBusy(true); setErr("");
     try {
       const { signature } = await sendWithInjectedWallet({
@@ -137,9 +137,9 @@ export default function WalletBridgePage() {
           <p style={{ margin: 0, opacity: 0.8 }}>Open this link from TrenchTalk Wallet to link your wallet or approve a transfer.</p>
         )}
 
-        {user === undefined && <p style={{ margin: 0, opacity: 0.75 }}>Loading your TrenchTalk session…</p>}
+        
 
-        {user === null && (sessionId || signId) && (
+        {false && (
           <form onSubmit={handleEmailSignIn} style={{ display: "grid", gap: 10 }}>
             <h1 style={{ margin: 0, fontSize: 20 }}>Sign in to TrenchTalk</h1>
             <p style={{ margin: 0, fontSize: 13, opacity: 0.75 }}>Sign in once here so we can securely link your wallet to your account.</p>
@@ -159,7 +159,7 @@ export default function WalletBridgePage() {
           </form>
         )}
 
-        {user && done && (
+        {done && (
           <div style={{ display: "grid", gap: 12, textAlign: "center", padding: "8px 0" }}>
             <div style={{ width: 52, height: 52, borderRadius: "50%", margin: "0 auto", display: "grid", placeItems: "center", background: "rgba(200,255,46,0.16)", color: "#c8ff2e", fontSize: 24, fontWeight: 800 }}>✓</div>
             <h1 style={{ margin: 0, fontSize: 20 }}>
@@ -178,11 +178,11 @@ export default function WalletBridgePage() {
           </div>
         )}
 
-        {user && !done && sessionId && (
+        {!done && sessionId && (
           <div style={{ display: "grid", gap: 12 }}>
             <h1 style={{ margin: 0, fontSize: 20 }}>Connect Solana Wallet</h1>
             <p style={{ margin: 0, fontSize: 13.5, opacity: 0.8 }}>
-              Approve below to link your Solana wallet to <strong>{user.email}</strong>. Your PC app will update automatically.
+              Tap below to connect your Solana wallet to TrenchTalk. Your PC app will update automatically.
             </p>
             {err && <div style={{ color: "#ff7a7a", fontSize: 13 }}>{err}</div>}
             {wallets.length > 0 ? (
@@ -215,7 +215,7 @@ export default function WalletBridgePage() {
           </div>
         )}
 
-        {user && !done && signId && (
+        {!done && signId && (
           <div style={{ display: "grid", gap: 12 }}>
             <h1 style={{ margin: 0, fontSize: 20 }}>Approve On-Chain Transfer</h1>
             {txDoc ? (

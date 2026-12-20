@@ -854,31 +854,35 @@ service cloud.firestore {
     }
 
     // Cross-device PC App / Phone Camera -> Phantom wallet link sessions
+    // Only the signed-in user can create/delete; the 128-bit unguessable sessionId
+    // allows one-time pending -> connected completion from Phantom mobile / browser bridge
+    // without requiring a separate TrenchTalk sign-in inside Phantom's in-app browser.
     match /walletLinkSessions/{sessionId} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow get: if true;
+      allow list: if false;
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'pending';
-      allow update: if signedIn()
-        && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.status in ['pending', 'connected']
+      allow update: if resource.data.status == 'pending'
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.status == 'connected'
         && isStr(request.resource.data.get('address', ''), 64)
+        && request.resource.data.get('address', '').size() >= 32
         && isStr(request.resource.data.get('provider', ''), 48);
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
     // Cross-device PC App / Browser Bridge transaction signing handoff sessions
     match /txSignSessions/{txId} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow get: if true;
+      allow list: if false;
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'pending'
         && request.resource.data.asset in ['SOL', 'USDC'];
-      allow update: if signedIn()
-        && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.status in ['pending', 'confirmed', 'rejected', 'failed']
+      allow update: if resource.data.status == 'pending'
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.status in ['confirmed', 'rejected', 'failed']
         && isStr(request.resource.data.get('signature', ''), 128);
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
