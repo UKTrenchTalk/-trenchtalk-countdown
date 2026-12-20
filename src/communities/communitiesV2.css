@@ -686,12 +686,21 @@
 .tt-cm-view.tt30-room .tt-cm-main > .ttv2-mode-tabs {
   flex: none;
   flex-shrink: 0;
-  flex-wrap: wrap;
-  row-gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
   height: auto;
-  min-height: 50px;
-  padding: 8px 12px;
-  overflow: visible;
+  min-height: 44px;
+  padding: 6px 12px 6px;
+  margin: 0;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+}
+.tt-cm-view.tt30-room .tt-cm-main {
+  gap: 6px !important;
+}
+.tt-cm-view.tt30-room .tt-cm-main > .ttv2-mode-tabs + * {
+  margin-top: 0 !important;
 }
 .ttv2-mode-tab { flex: none; flex-shrink: 0; white-space: nowrap; }
 

@@ -1025,10 +1025,6 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
                 Raids &amp; Pulse
               </button>
-              <button type="button" role="tab" aria-selected={view === "members"} className={`ttv2-mode-tab ${view === "members" ? "is-active" : ""}`} onClick={openMembers}>
-                <Icon name="users" size={14} />
-                Members
-              </button>
             </div>
             {(!canRead && !member && community.accessMode === "paywall") || view === "paywall" ? (
               <PaywallGateCard community={community} onUnlock={(kind) => { if (kind === "wallet_copied") setError("Payment wallet address copied to clipboard!"); else run(() => requestToJoin(user, community.id)); }} />
