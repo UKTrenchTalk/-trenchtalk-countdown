@@ -1,5 +1,5 @@
 // Native TrenchTalk Group Chat Controls, Custom SVG Icons, and Real On-Chain SOL/USDC Send & Claim UI
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import {
   addDoc,
@@ -126,6 +126,31 @@ export function TrashSvg({ size = 15 }) {
     <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
       <path d="M10 11v6M14 11v6" />
+    </svg>
+  );
+}
+
+function CameraSvg({ size = 14 }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+      <circle cx="12" cy="13.5" r="3.4" />
+    </svg>
+  );
+}
+function PencilSvg({ size = 14 }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" />
+      <path d="M13.5 6.5l3 3" />
+    </svg>
+  );
+}
+function MailSvg({ size = 16 }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="M4 7l8 6 8-6" />
     </svg>
   );
 }
@@ -295,6 +320,11 @@ export function GroupInfoModal({
   const [editingDesc, setEditingDesc] = useState(false);
   const [descInput, setDescInput] = useState(groupDescription || "");
   const [uploadingPic, setUploadingPic] = useState(false);
+  const picInputRef = useRef(null);
+  // Local override so a new/removed group photo shows instantly, before Firestore snapshots arrive.
+  const [avatarOverride, setAvatarOverride] = useState(null);
+  const shownAvatar = avatarOverride !== null ? avatarOverride : groupAvatarUrl;
+  useEffect(() => { if (avatarOverride !== null && groupAvatarUrl === avatarOverride) setAvatarOverride(null); }, [groupAvatarUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const [adding, setAdding] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [invitedIds, setInvitedIds] = useState(() => new Set());
@@ -341,7 +371,10 @@ export function GroupInfoModal({
     if (!file || busy || uploadingPic) return;
     setUploadingPic(true); setErr("");
     try {
-      const url = await uploadProfileImage(file, "avatar");
+      // uploadProfileImage resolves to { url, publicId, imageType }, not a string.
+      const result = await uploadProfileImage(file, "avatar");
+      const url = String((typeof result === "string" ? result : result?.url || result?.secure_url) || "");
+      if (!url) throw new Error("Image upload failed. Please try again.");
       await updateDoc(doc(db, "conversations", groupId), {
         avatarUrl: url,
         updatedAt: serverTimestamp(),
@@ -354,7 +387,12 @@ export function GroupInfoModal({
           updatedAt: serverTimestamp(),
         }, { merge: true });
       });
-      await batch.commit();
+      setAvatarOverride(url);
+      try {
+        await batch.commit();
+      } catch (batchErr) {
+        console.warn("Group picture saved, but some inbox copies could not be updated:", batchErr);
+      }
       onToast?.("Group picture updated.");
     } catch (e2) {
       setErr(e2?.message || "Could not upload group picture.");
@@ -371,6 +409,7 @@ export function GroupInfoModal({
         avatarUrl: "",
         updatedAt: serverTimestamp(),
       });
+      setAvatarOverride("");
       const batch = writeBatch(db);
       members.forEach((uid) => {
         batch.set(doc(db, "users", uid, "conversations", groupId), {
@@ -379,7 +418,11 @@ export function GroupInfoModal({
           updatedAt: serverTimestamp(),
         }, { merge: true });
       });
-      await batch.commit();
+      try {
+        await batch.commit();
+      } catch (batchErr) {
+        console.warn("Group picture removed, but some inbox copies could not be updated:", batchErr);
+      }
       onToast?.("Group picture removed.");
     } catch (e2) {
       setErr(e2?.message || "Could not remove group picture.");
@@ -611,20 +654,28 @@ export function GroupInfoModal({
 
         <div className="ttdm-ginfo-hero">
           <div className="ttdm-ginfo-pic-wrap">
-            <NativeGroupBadge size="large" name={groupName} avatarUrl={groupAvatarUrl} />
-            {isOwner && (
-              <div className="ttdm-ginfo-pic-actions">
-                <label className="ttdm-ginfo-edit-btn">
-                  {uploadingPic ? "Uploading…" : groupAvatarUrl ? "Change photo" : "Add photo"}
-                  <input type="file" accept="image/*" hidden disabled={uploadingPic} onChange={handleGroupPicFile} />
-                </label>
-                {groupAvatarUrl && (
-                  <button type="button" className="ttdm-ginfo-edit-btn is-subtle" disabled={uploadingPic} onClick={handleRemoveGroupPic}>
-                    Remove
-                  </button>
-                )}
-              </div>
+            <div className="ttdm-ginfo-avatar">
+              <NativeGroupBadge size="large" name={groupName} avatarUrl={shownAvatar} />
+              {isOwner && (
+                <button
+                  type="button"
+                  className="ttdm-ginfo-cam"
+                  disabled={uploadingPic}
+                  title={shownAvatar ? "Change group photo" : "Add group photo"}
+                  aria-label={shownAvatar ? "Change group photo" : "Add group photo"}
+                  onClick={() => picInputRef.current?.click()}
+                >
+                  {uploadingPic ? <span className="ttdm-spinner" /> : <CameraSvg size={14} />}
+                </button>
+              )}
+              {isOwner && (
+                <input ref={picInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden disabled={uploadingPic} onChange={handleGroupPicFile} />
+              )}
+            </div>
+            {isOwner && shownAvatar && !uploadingPic && (
+              <button type="button" className="ttdm-ginfo-remove-pic" onClick={handleRemoveGroupPic}>Remove photo</button>
             )}
+            {uploadingPic && <span className="ttdm-ginfo-uploading">Uploading…</span>}
           </div>
           {editingName ? (
             <form className="ttdm-ginfo-rename" onSubmit={handleRename}>
@@ -636,8 +687,8 @@ export function GroupInfoModal({
             <div className="ttdm-ginfo-name-row">
               <h3>{groupName || "Group chat"}</h3>
               {isOwner && (
-                <button type="button" className="ttdm-ginfo-edit-btn" onClick={() => setEditingName(true)}>
-                  Rename
+                <button type="button" className="ttdm-ginfo-icon-btn" title="Rename group" aria-label="Rename group" onClick={() => setEditingName(true)}>
+                  <PencilSvg size={14} />
                 </button>
               )}
             </div>
@@ -658,19 +709,19 @@ export function GroupInfoModal({
                 <button type="submit" disabled={busy}>Save bio</button>
               </div>
             </form>
-          ) : (
+          ) : groupDescription ? (
             <div className="ttdm-ginfo-desc-row">
-              <p className="ttdm-ginfo-desc">{groupDescription || (isOwner ? "Add a short bio so people know what this group is about." : "No group description yet.")}</p>
+              <p className="ttdm-ginfo-desc">{groupDescription}</p>
               {isOwner && (
-                <button type="button" className="ttdm-ginfo-edit-btn" onClick={() => setEditingDesc(true)}>
-                  {groupDescription ? "Edit bio" : "Add bio"}
-                </button>
+                <button type="button" className="ttdm-ginfo-text-btn" onClick={() => setEditingDesc(true)}>Edit bio</button>
               )}
             </div>
+          ) : isOwner ? (
+            <button type="button" className="ttdm-ginfo-text-btn is-add-bio" onClick={() => setEditingDesc(true)}>+ Add a bio</button>
+          ) : null}
+          {isOwner && (
+            <span className="ttdm-ginfo-sub"><CrownSvg size={11} /> Owner</span>
           )}
-          <span className="ttdm-ginfo-sub">
-            {isOwner ? <><CrownSvg size={12} /> You created this group</> : "TrenchTalk Group Chat"}
-          </span>
         </div>
 
         {err && <div className="ttdm-gm-err" role="alert">{err}</div>}
@@ -711,64 +762,63 @@ export function GroupInfoModal({
           </div>
         ) : (
           <>
-            {isOwner && (
-              <div className="ttdm-ginfo-section">
-                <button type="button" className="ttdm-ginfo-add-toggle" onClick={() => setAdding((v) => !v)}>
+            <div className={"ttdm-ginfo-actions" + (isOwner ? "" : " is-single")}>
+              {isOwner && (
+                <button type="button" className={"ttdm-ginfo-action" + (adding ? " is-active" : "")} aria-expanded={adding} onClick={() => { setAdding((v) => !v); setInviting(false); }}>
                   <UserPlusSvg size={16} />
-                  <span>{adding ? "Hide add members" : "Add members"}</span>
+                  <span>Add members</span>
                 </button>
-                {adding && (
-                  <div className="ttdm-ginfo-add-box">
-                    <input
-                      className="ttdm-gm-input"
-                      placeholder="Search friends to add…"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                    <div className="ttdm-gm-list ttdm-ginfo-add-list">
-                      {addableFriends.map((f) => (
-                        <button type="button" key={f.uid} className="ttdm-gm-row" disabled={busy} onClick={() => handleAddMember(f)}>
-                          <span className="ttdm-member-av">{f.avatarUrl ? <img src={f.avatarUrl} alt="" /> : <span>{(f.displayName || "M")[0].toUpperCase()}</span>}</span>
-                          <span><b>{f.displayName || "Member"}</b>{f.username && <small> @{f.username}</small>}</span>
-                          <span className="ttdm-add-pill">+ Add</span>
-                        </button>
-                      ))}
-                      {addableFriends.length === 0 && <p className="ttdm-gm-empty">No more friends available to add.</p>}
-                    </div>
-                  </div>
-                )}
+              )}
+              <button type="button" className={"ttdm-ginfo-action" + (inviting ? " is-active" : "")} aria-expanded={inviting} onClick={() => { setInviting((v) => !v); setAdding(false); }}>
+                <MailSvg size={16} />
+                <span>Invite via DM</span>
+              </button>
+            </div>
+            {isOwner && adding && (
+              <div className="ttdm-ginfo-add-box is-panel">
+                <input
+                  className="ttdm-gm-input"
+                  placeholder="Search friends to add…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  autoFocus
+                />
+                <div className="ttdm-gm-list ttdm-ginfo-add-list">
+                  {addableFriends.map((f) => (
+                    <button type="button" key={f.uid} className="ttdm-gm-row" disabled={busy} onClick={() => handleAddMember(f)}>
+                      <span className="ttdm-member-av">{f.avatarUrl ? <img src={f.avatarUrl} alt="" /> : <span>{(f.displayName || "M")[0].toUpperCase()}</span>}</span>
+                      <span><b>{f.displayName || "Member"}</b>{f.username && <small> @{f.username}</small>}</span>
+                      <span className="ttdm-add-pill">+ Add</span>
+                    </button>
+                  ))}
+                  {addableFriends.length === 0 && <p className="ttdm-gm-empty">No more friends available to add.</p>}
+                </div>
               </div>
             )}
-
-                        <div className="ttdm-ginfo-section">
-              <button type="button" className="ttdm-ginfo-add-toggle is-invite" onClick={() => setInviting((v) => !v)}>
-                <UserPlusSvg size={16} />
-                <span>{inviting ? "Hide DM invites" : "Invite friends via DM"}</span>
-              </button>
-              {inviting && (
-                <div className="ttdm-ginfo-add-box">
-                  <input
-                    className="ttdm-gm-input"
-                    placeholder="Search friends to send an invite card…"
-                    value={inviteSearch}
-                    onChange={(e) => setInviteSearch(e.target.value)}
-                  />
-                  <div className="ttdm-gm-list ttdm-ginfo-add-list">
-                    {invitableFriends.map((f) => {
-                      const sent = invitedIds.has(f.uid);
-                      return (
-                        <button type="button" key={f.uid} className="ttdm-gm-row" disabled={busy || sent} onClick={() => handleSendInvite(f)}>
-                          <span className="ttdm-member-av">{f.avatarUrl ? <img src={f.avatarUrl} alt="" /> : <span>{(f.displayName || "M")[0].toUpperCase()}</span>}</span>
-                          <span><b>{f.displayName || "Member"}</b>{f.username && <small> @{f.username}</small>}</span>
-                          <span className={"ttdm-add-pill" + (sent ? " is-sent" : "")}>{sent ? "Invited ✓" : "Send invite"}</span>
-                        </button>
-                      );
-                    })}
-                    {invitableFriends.length === 0 && <p className="ttdm-gm-empty">No friends left to invite.</p>}
-                  </div>
+            {inviting && (
+              <div className="ttdm-ginfo-add-box is-panel">
+                <input
+                  className="ttdm-gm-input"
+                  placeholder="Search friends to send an invite card…"
+                  value={inviteSearch}
+                  onChange={(e) => setInviteSearch(e.target.value)}
+                  autoFocus
+                />
+                <div className="ttdm-gm-list ttdm-ginfo-add-list">
+                  {invitableFriends.map((f) => {
+                    const sent = invitedIds.has(f.uid);
+                    return (
+                      <button type="button" key={f.uid} className="ttdm-gm-row" disabled={busy || sent} onClick={() => handleSendInvite(f)}>
+                        <span className="ttdm-member-av">{f.avatarUrl ? <img src={f.avatarUrl} alt="" /> : <span>{(f.displayName || "M")[0].toUpperCase()}</span>}</span>
+                        <span><b>{f.displayName || "Member"}</b>{f.username && <small> @{f.username}</small>}</span>
+                        <span className={"ttdm-add-pill" + (sent ? " is-sent" : "")}>{sent ? "Invited ✓" : "Send invite"}</span>
+                      </button>
+                    );
+                  })}
+                  {invitableFriends.length === 0 && <p className="ttdm-gm-empty">No friends left to invite.</p>}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
             <div className="ttdm-ginfo-members">
               <div className="ttdm-ginfo-label">MEMBERS · {members.length}</div>

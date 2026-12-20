@@ -402,7 +402,10 @@ function NewGroupModal({ me, profile, friends, onClose, onCreated }) {
     if (!file || uploadingPic) return;
     setUploadingPic(true); setErr("");
     try {
-      const url = await uploadProfileImage(file, "avatar");
+      // uploadProfileImage resolves to { url, publicId, imageType }, not a string.
+      const result = await uploadProfileImage(file, "avatar");
+      const url = String((typeof result === "string" ? result : result?.url || result?.secure_url) || "");
+      if (!url) throw new Error("Image upload failed. Please try again.");
       setAvatarUrl(url);
     } catch (e2) {
       setErr(e2?.message || "Could not upload group photo.");
@@ -516,6 +519,8 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const isGroup = Boolean(activeContact?.isGroup);
   const [groupMembers, setGroupMembers] = useState([]);
   const [groupMeta, setGroupMeta] = useState({ createdBy: "", name: "", avatarUrl: "", description: "" });
+  // Once the group doc is loaded its avatarUrl is authoritative, so a removed photo doesn't fall back to a stale inbox copy.
+  const groupAvatar = conversationReady && isGroup ? (groupMeta.avatarUrl || "") : (activeContact?.avatarUrl || "");
   const [groupOpen, setGroupOpen] = useState(false);
   const [groupInfoOpen, setGroupInfoOpen] = useState(false);
   const [sendMoneyOpen, setSendMoneyOpen] = useState(false);
@@ -1313,7 +1318,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
         <header className="ttdm-chat-head">
           <button type="button" className="ttdm-mobile-back" aria-label="Back to conversations" onClick={() => setMobileChatOpen(false)}><Icon name="back" size={22} stroke={2.2} /></button>
           {isGroup
-            ? <button type="button" className="ttdm-head-group-trigger" onClick={() => setGroupInfoOpen(true)} title="Group settings & members"><GroupBadge name={groupMeta.name || activeContact.displayName} avatarUrl={groupMeta.avatarUrl || activeContact.avatarUrl} /></button>
+            ? <button type="button" className="ttdm-head-group-trigger" onClick={() => setGroupInfoOpen(true)} title="Group settings & members"><GroupBadge name={groupMeta.name || activeContact.displayName} avatarUrl={groupAvatar} /></button>
             : <Avatar contact={activeContact} onOpen={openProfile} />}
           <div className="ttdm-chat-title">
             {isGroup
@@ -1336,7 +1341,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
           <div className="ttdm-content" ref={contentRef}>
             <div ref={topSentinelRef} className="ttdm-top-sentinel" aria-hidden="true" />
             {older.done || !loadedRef.current ? <div className="ttdm-welcome">
-              {isGroup ? <GroupBadge size="large" name={groupMeta.name || activeContact.displayName} avatarUrl={groupMeta.avatarUrl || activeContact.avatarUrl} /> : <Avatar contact={activeContact} size="large" onOpen={openProfile} />}
+              {isGroup ? <GroupBadge size="large" name={groupMeta.name || activeContact.displayName} avatarUrl={groupAvatar} /> : <Avatar contact={activeContact} size="large" onOpen={openProfile} />}
               {isGroup ? <h2>{activeContact.displayName || "Group"}</h2> : <h2><UserName uid={activeContact.uid} fallback={activeContact} onClick={openProfile ? () => openProfile(activeContact.uid) : undefined} /></h2>}
               {isGroup ? <p>{groupMeta.description ? <>{groupMeta.description}<br /><small>{memberCount} members</small></> : <>This is the beginning of the <b>{activeContact.displayName}</b> group chat · {memberCount} members.</>}</p> : <p>This is the beginning of your direct message history with <b>{profileName(liveActive)}</b>.</p>}
               {loadedRef.current && messages.length === 0 && <span className="ttdm-welcome-hint">Say hi — your first message starts the conversation 👋</span>}
@@ -1431,7 +1436,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   {groupInfoOpen && isGroup && activeContact && <GroupInfoModal
     groupId={activeContact.uid}
     groupName={groupMeta.name || activeContact.displayName}
-    groupAvatarUrl={groupMeta.avatarUrl || activeContact.avatarUrl || ""}
+    groupAvatarUrl={groupAvatar}
     groupDescription={groupMeta.description || ""}
     createdBy={groupMeta.createdBy}
     myAvatar={profile?.avatarUrl || user.photoURL || ""}
