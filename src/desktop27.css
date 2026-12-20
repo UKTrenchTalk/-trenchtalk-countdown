@@ -177,16 +177,21 @@
 }
 
 /* =====================================================================
-   out28 desktop sidebar tweaks (>=751px only): floating profile card,
-   compact badge chip next to the name, sidebar panel ends under Create.
+   out28 + responsive PC sidebar (>=751px only): full-height sidebar that
+   stretches to match the viewport & main stage on every screen size, with
+   fluid clamp() width/spacing and bottom-anchored profile card + Create.
    ===================================================================== */
 @media (min-width: 751px) {
-  /* Sidebar panel hugs its content and ends neatly under Create. */
+  .tt-dashboard {
+    --tt-sidebar-w: clamp(232px, 16.5vw, 292px);
+    --tt-sidebar-w-collapsed: 78px;
+  }
   .tt-dashboard .tt-sidebar {
-    align-self: start;
-    height: auto;
+    align-self: stretch;
+    height: 100%;
     max-height: 100%;
-    overflow: visible;
+    min-height: 0;
+    overflow: hidden;
   }
   .tt-dashboard .tt-create-wrap { z-index: 60; }
 
@@ -220,30 +225,38 @@
 }
 
 /* =====================================================================
-   out30 desktop sidebar (>=751px only): both the expanded sidebar and the
-   compact icon rail float vertically centred on the left edge, like the
-   mobile community rail pill. The compact rail gets pill-shaped ends.
-   Short windows: the sidebar stops at the window edges and the nav list
-   scrolls inside it, so the profile card and Create always stay visible.
+   Responsive full-height desktop sidebar (>=751px): stretches edge-to-edge
+   with the main stage across laptop, 1080p, 1440p, 4K, and ultrawide screens.
+   Nav scrolls cleanly on short windows; profile card & Create stay anchored.
    ===================================================================== */
 @media (min-width: 751px) {
   .tt-dashboard .tt-sidebar {
-    align-self: center;
-    height: auto;
+    align-self: stretch;
+    height: 100%;
     max-height: 100%;
+    padding: clamp(14px, 1.8vh, 22px) clamp(10px, 1vw, 15px) clamp(12px, 1.5vh, 18px);
   }
   .tt-dashboard .tt-navigation {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
+    gap: clamp(3px, 0.5vh, 7px);
   }
   .tt-dashboard .tt-navigation::-webkit-scrollbar { display: none; }
+  .tt-dashboard .tt-nav-item {
+    min-height: clamp(42px, 5.2vh, 52px);
+    font-size: clamp(14.5px, 0.95vw, 16px);
+  }
+  .tt-dashboard .tt-profile-area {
+    margin-top: auto;
+    padding-top: 12px;
+  }
 
-  /* Compact icon rail: the collapsed state, and the automatic tablet rail (751-1100px). */
-  .tt-dashboard.tt-sidebar-collapsed .tt-sidebar { border-radius: 999px; padding: 14px 10px 12px; }
+  /* Compact icon rail: collapsed state and tablet/narrow desktop (751-1100px). */
+  .tt-dashboard.tt-sidebar-collapsed .tt-sidebar { border-radius: var(--tt27-r); padding: 16px 10px 14px; }
   @media (max-width: 1100px) {
-    .tt-dashboard .tt-sidebar { border-radius: 999px; padding: 14px 10px 12px; }
+    .tt-dashboard .tt-sidebar { border-radius: var(--tt27-r); padding: 16px 10px 14px; }
   }
 }
