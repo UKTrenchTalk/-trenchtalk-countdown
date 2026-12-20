@@ -678,3 +678,43 @@
   flex-direction: column;
   gap: 10px;
 }
+
+/* TC-74: Community view tabs (Rooms / Feed / Alpha Calls / Raids & Pulse / Members)
+   never clip: the room's main column gives non-chat children overflow-y:auto + min-height:0,
+   which sliced the pills; give the strip its own space and let it wrap. */
+.ttv2-mode-tabs,
+.tt-cm-view.tt30-room .tt-cm-main > .ttv2-mode-tabs {
+  flex: none;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  row-gap: 8px;
+  height: auto;
+  min-height: 50px;
+  padding: 8px 12px;
+  overflow: visible;
+}
+.ttv2-mode-tab { flex: none; flex-shrink: 0; white-space: nowrap; }
+
+/* TC-74: community menu chevron button — clean centred circle, no arch clipping.
+   (communities12.css forces top-only rounded corners + 14px side padding with !important.) */
+.tt30-topbar-actions .tt-cm-servermenu-button,
+.tt-cm-view.tt30-room .tt30-hero .tt-cm-servermenu-button {
+  box-sizing: border-box;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: none;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px;
+  min-height: 36px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  overflow: visible;
+  line-height: 1;
+}
+.tt30-topbar-actions .tt-cm-servermenu-button > span,
+.tt-cm-view.tt30-room .tt30-hero .tt-cm-servermenu-button > span { display: none !important; }
+.tt30-topbar-actions .tt-cm-servermenu-button svg,
+.tt-cm-view.tt30-room .tt30-hero .tt-cm-servermenu-button svg { display: block; flex: none; width: 18px; height: 18px; margin: 0; }
+.tt30-topbar-actions .tt-cm-servermenu { overflow: visible; }

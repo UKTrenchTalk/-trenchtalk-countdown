@@ -260,3 +260,25 @@
     .tt-dashboard .tt-sidebar { border-radius: var(--tt27-r); padding: 16px 10px 14px; }
   }
 }
+
+/* =====================================================================
+   TC-74: proportional scaling of the whole app on large PC screens.
+   CSS zoom on <html> scales every px size (posts, feeds, chats, communities,
+   profiles, modals, portals) together. Percentage/flex heights still fill the
+   viewport, so nothing overflows. Media queries keep seeing the real viewport.
+   Mobile (<=750px), tablet and laptops up to 1599px are unchanged.
+   ===================================================================== */
+@media (min-width: 1600px) and (min-height: 800px) { html { zoom: 1.08; } }
+@media (min-width: 1800px) and (min-height: 900px) { html { zoom: 1.18; } }
+@media (min-width: 1920px) and (min-height: 950px) { html { zoom: 1.25; } }
+@media (min-width: 2200px) and (min-height: 1100px) { html { zoom: 1.4; } }
+@media (min-width: 2560px) and (min-height: 1200px) { html { zoom: 1.6; } }
+@media (min-width: 3200px) and (min-height: 1600px) { html { zoom: 1.95; } }
+@media (min-width: 3840px) and (min-height: 1800px) { html { zoom: 2.25; } }
+/* Ultrawide but short (e.g. 3440x1080): scale modestly so vertical space stays usable. */
+@media (min-width: 2200px) and (min-height: 800px) and (max-height: 1099px) { html { zoom: 1.2; } }
+
+/* TC-74: keep the desktop sidebar below modals/dialogs rendered inside the main stage. */
+@media (min-width: 751px) {
+  .tt-dashboard .tt-sidebar { z-index: auto; }
+}
