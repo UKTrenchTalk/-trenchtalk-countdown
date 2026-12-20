@@ -26,6 +26,7 @@ import { TTIcon } from "../components/TTLogo.jsx";
 import { splashPhase } from "../components/Splash.jsx";
 import { humanCheckAvailable, recentlyVerified, requestHumanCheck } from "../security/turnstile.js";
 import { saveCredential } from "../accounts/accountVault.js";
+import SignupCaptcha from "../components/SignupCaptcha.jsx";
 
 // USERNAMES THAT CANNOT BE REGISTERED
 const RESERVED_USERNAMES = [
@@ -183,6 +184,17 @@ export default function Login() {
   }, [lockedUntil]);
   const lockWait = Math.max(0, lockedUntil - now);
 
+  const [captchaProof, setCaptchaProof] = useState(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const [verifyStep, setVerifyStep] = useState(null); // { email, username, password, verifySessionToken, fallbackMode }
+  const [verifyCode, setVerifyCode] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
   const isRegister = mode === "register";
   const isGoogleRegistration = Boolean(googleUser);
 
@@ -230,7 +242,7 @@ export default function Login() {
   }, []);
 
   // CHECK AND RESERVE A USERNAME
-  async function reserveUsername(user, rawUsername) {
+  async function reserveUsername(user, rawUsername, extra = {}) {
     const validation = validateUsername(rawUsername);
 
     if (!validation.valid) {
@@ -269,6 +281,7 @@ export default function Login() {
         role: "user",
         acceptedTermsVersion: LEGAL_VERSION,
         acceptedAt: serverTimestamp(),
+        ...(extra.emailVerifiedByCode ? { emailVerifiedByCode: true, emailVerifiedAt: serverTimestamp() } : {}),
         createdAt: serverTimestamp()
       });
 
@@ -307,6 +320,56 @@ export default function Login() {
       const password = form.password.value;
 
       if (isRegister) {
+        // Step 2: Verify the 6-digit email code BEFORE creating the Firebase account
+        if (verifyStep) {
+          if (!verifyStep.fallbackMode) {
+            const cleanCode = verifyCode.replace(/\s+/g, "");
+            if (!/^\d{6}$/.test(cleanCode)) {
+              throw new Error("Please enter the 6-digit verification code sent to your email.");
+            }
+            const vRes = await fetch("/api/signup-verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "verify_code",
+                email: verifyStep.email,
+                code: cleanCode,
+                verifySessionToken: verifyStep.verifySessionToken,
+              }),
+            });
+            const vData = await vRes.json().catch(() => ({}));
+            if (!vRes.ok || !vData.ok) {
+              throw new Error(vData.error || "Incorrect or expired verification code.");
+            }
+          }
+
+          const result = await createUserWithEmailAndPassword(
+            auth,
+            verifyStep.email,
+            verifyStep.password
+          );
+
+          createdUser = result.user;
+
+          await reserveUsername(createdUser, verifyStep.username, {
+            emailVerifiedByCode: !verifyStep.fallbackMode,
+          });
+          if (verifyStep.fallbackMode) {
+            try { await sendEmailVerification(createdUser); } catch (mailError) { console.warn("Verification email not sent:", mailError); }
+          }
+          saveCredential(createdUser.uid, createdUser.email || verifyStep.email, verifyStep.password); // TC-49: 1-click account switching
+
+          const uname = verifyStep.username;
+          setVerifyStep(null);
+          setVerifyCode("");
+          setCaptchaProof(null);
+          setNotice(
+            `Account created successfully. Welcome to TrenchTalk, ${uname}.`
+          );
+          return;
+        }
+
+        // Step 1: Validate details + captcha, then send 6-digit verification code
         if (!form.acceptTerms?.checked) {
           throw new Error("Please agree to the Terms and Privacy Policy and confirm you understand the risks.");
         }
@@ -317,6 +380,14 @@ export default function Login() {
           throw new Error(validation.message);
         }
 
+        if (!password || password.length < 6) {
+          throw new Error("Your password must be at least 6 characters.");
+        }
+
+        if (!captchaProof) {
+          throw new Error("Please complete the human verification check first.");
+        }
+
         const usernameRef = doc(db, "usernames", validation.username);
         const existingUsername = await getDoc(usernameRef);
 
@@ -324,21 +395,49 @@ export default function Login() {
           throw new Error("That username has already been taken. Please choose another.");
         }
 
-        const result = await createUserWithEmailAndPassword(
-          auth,
+        const sendRes = await fetch("/api/signup-verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "send_code",
+            email,
+            captcha: captchaProof,
+          }),
+        });
+        const sendData = await sendRes.json().catch(() => ({}));
+
+        if (sendData.unconfigured && sendData.fallbackAllowed) {
+          setVerifyStep({
+            email,
+            username: validation.username,
+            password,
+            verifySessionToken: "",
+            fallbackMode: true,
+          });
+          setNotice(
+            "6-digit email code delivery isn't configured yet on this server. You can continue below to create your account and verify via Firebase email link."
+          );
+          return;
+        }
+
+        if (!sendRes.ok || !sendData.ok) {
+          if (/expired|invalid|captcha|slider/i.test(sendData.error || "")) {
+            setCaptchaProof(null);
+            setCaptchaResetKey((k) => k + 1);
+          }
+          throw new Error(sendData.error || "Could not send verification code. Please try again.");
+        }
+
+        setVerifyStep({
           email,
-          password
-        );
-
-        createdUser = result.user;
-
-        await reserveUsername(createdUser, validation.username);
-        try { await sendEmailVerification(createdUser); } catch (mailError) { console.warn('Verification email not sent:', mailError); } // never blocks sign-up
-        saveCredential(createdUser.uid, createdUser.email || email, password); // TC-49: 1-click account switching
-
-        setNotice(
-          `Account created successfully. Welcome to TrenchTalk, ${validation.username}.`
-        );
+          username: validation.username,
+          password,
+          verifySessionToken: sendData.verifySessionToken || "",
+          fallbackMode: false,
+        });
+        setVerifyCode("");
+        setResendCooldown(sendData.cooldownSeconds || 60);
+        setNotice(`We sent a 6-digit verification code to ${email}. Check your inbox and spam folder.`);
       } else {
         // out13: escalating lockout per email + per device, and a human check after the first lockout.
         const status = loginStatus(email);
@@ -496,7 +595,48 @@ export default function Login() {
     ["M", "moonboi_7", "wait what 👀", "#b9e24a"], ["", "", "$APE  +312%", "hot"], ["D", "degen88", "this one is moving 🔥", "#8fd3ff"],
     ["A", "ape_anon", "dev?", "#ffc46b"], ["", "", "CA 7xKp…9fQz", "hot"], ["G", "gm_trench", "gm trenches ☀️", "#e4a2ff"]
   ];
-  const tabTo = (next) => { setMode(next); setNotice(""); setShowPassword(false); };
+  async function handleResendCode() {
+    if (!verifyStep || verifyStep.fallbackMode || resendCooldown > 0 || loading) return;
+    if (!captchaProof) {
+      setNotice("Please go back and complete the human check again to request a new code.");
+      return;
+    }
+    setLoading(true);
+    setNotice("");
+    try {
+      const res = await fetch("/api/signup-verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "send_code", email: verifyStep.email, captcha: captchaProof }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        if (/expired|invalid|captcha|slider/i.test(data.error || "")) {
+          setVerifyStep(null);
+          setCaptchaProof(null);
+          setCaptchaResetKey((k) => k + 1);
+        }
+        throw new Error(data.error || "Could not resend verification code.");
+      }
+      setVerifyStep((prev) => (prev ? { ...prev, verifySessionToken: data.verifySessionToken || prev.verifySessionToken } : prev));
+      setResendCooldown(data.cooldownSeconds || 60);
+      setNotice(`A new 6-digit code was sent to ${verifyStep.email}.`);
+    } catch (err) {
+      setNotice(messageFor(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const tabTo = (next) => {
+    setMode(next);
+    setNotice("");
+    setShowPassword(false);
+    setVerifyStep(null);
+    setVerifyCode("");
+    setCaptchaProof(null);
+    setCaptchaResetKey((k) => k + 1);
+  };
   const agree = (
     <label className="tt-lg-check tt-lg-agree">
       <input type="checkbox" name="acceptTerms" required />
@@ -738,6 +878,34 @@ export default function Login() {
         .tt-lg-launchbetaf input { flex: 1; min-width: 0; height: 38px; padding: 0 14px; border: 1px solid rgba(255,255,255,.1); border-radius: 99px; background: var(--field); color: #fff; font: 500 14px/1 'DM Sans', system-ui, sans-serif; outline: 0; }
         .tt-lg-launchbetaf button { height: 38px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--lime); color: #0a1200; font: 800 12px/1 'DM Sans', system-ui, sans-serif; cursor: pointer; }
         .tt-lg-launchbetae { color: #ff8a8a; font: 600 12px/1.3 'DM Sans', system-ui, sans-serif; }
+        /* Signup Captcha & 6-digit Email Verification */
+        .tt-cap-box { display: grid; gap: 8px; padding: 11px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.035); transition: border-color .2s; }
+        .tt-cap-box.is-ok { border-color: rgba(212,251,12,.45); background: rgba(212,251,12,.06); }
+        .tt-cap-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 600 12px/1.3 'DM Sans', system-ui, sans-serif; color: rgba(255,255,255,.78); }
+        .tt-cap-box.is-ok .tt-cap-head { color: #D4FB0C; }
+        .tt-cap-ok { font-style: normal; font-weight: 700; color: #D4FB0C; }
+        .tt-cap-refresh { border: 0; background: rgba(255,255,255,.08); color: rgba(255,255,255,.75); width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 13px; display: grid; place-items: center; }
+        .tt-cap-refresh:hover:not(:disabled) { background: rgba(255,255,255,.16); color: #fff; }
+        .tt-cap-track { position: relative; height: 44px; border-radius: 10px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.1); overflow: hidden; user-select: none; touch-action: none; }
+        .tt-cap-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, rgba(212,251,12,.12), rgba(212,251,12,.26)); pointer-events: none; }
+        .tt-cap-target { position: absolute; top: 3px; bottom: 3px; width: 44px; border-radius: 8px; border: 2px dashed rgba(212,251,12,.85); background: rgba(212,251,12,.12); box-shadow: 0 0 12px rgba(212,251,12,.22) inset; pointer-events: none; }
+        .tt-cap-track.is-ok .tt-cap-target { border-style: solid; background: rgba(212,251,12,.24); }
+        .tt-cap-hint { position: absolute; inset: 0; display: grid; place-items: center; font: 600 12px/1 'DM Sans', system-ui, sans-serif; color: rgba(255,255,255,.45); pointer-events: none; letter-spacing: .3px; }
+        .tt-cap-track.is-ok .tt-cap-hint { color: #D4FB0C; }
+        .tt-cap-thumb { position: absolute; top: 2px; width: 44px; height: 38px; border-radius: 8px; border: 0; background: #D4FB0C; color: #0a1200; font: 800 16px/1 'DM Sans', system-ui, sans-serif; cursor: grab; display: grid; place-items: center; box-shadow: 0 3px 10px rgba(0,0,0,.35); transition: background .15s; }
+        .tt-cap-track.is-drag .tt-cap-thumb { cursor: grabbing; transform: scale(1.03); }
+        .tt-cap-thumb:disabled { opacity: .5; cursor: default; }
+        .tt-cap-err { margin: 0; font: 600 12px/1.3 'DM Sans', system-ui, sans-serif; color: #ff8a8a; }
+        .tt-verify-card { display: grid; gap: 12px; padding: 14px; border-radius: 14px; border: 1px solid rgba(212,251,12,.3); background: rgba(212,251,12,.05); }
+        .tt-verify-card p { margin: 0; font: 500 13px/1.45 'DM Sans', system-ui, sans-serif; color: rgba(255,255,255,.82); }
+        .tt-verify-card strong { color: #fff; }
+        .tt-verify-input { width: 100%; box-sizing: border-box; text-align: center; font: 800 24px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 10px; padding: 12px 14px; border-radius: 11px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.45); color: #D4FB0C; outline: none; }
+        .tt-verify-input:focus { border-color: #D4FB0C; box-shadow: 0 0 0 3px rgba(212,251,12,.16); }
+        .tt-verify-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .tt-verify-link { border: 0; background: none; padding: 0; color: #D4FB0C; font: 600 12.5px/1.3 'DM Sans', system-ui, sans-serif; cursor: pointer; }
+        .tt-verify-link:disabled { opacity: .45; cursor: default; }
+        .tt-verify-link.is-muted { color: rgba(255,255,255,.65); }
+        .tt-verify-link:hover:not(:disabled) { text-decoration: underline; }
       `}</style>
 
       <section className="tt-lg-hero">
@@ -837,54 +1005,127 @@ export default function Login() {
             </form>
           ) : (
             <form className="tt-lg-form" onSubmit={handleSubmit}>
-              {isRegister && (
-                <div className="tt-lg-field tt-lg-rise" style={{ "--d": ".42s" }}>
-                  <label htmlFor="username">Username</label>
-                  <input id="username" name="username" type="text" placeholder="Choose a username" autoComplete="username" minLength={3} maxLength={20} required />
+              {isRegister && verifyStep ? (
+                <div className="tt-verify-card">
+                  {verifyStep.fallbackMode ? (
+                    <p>
+                      Ready to create <strong>@{verifyStep.username}</strong> for <strong>{verifyStep.email}</strong>. We&apos;ll send a verification link to your inbox right away.
+                    </p>
+                  ) : (
+                    <>
+                      <p>
+                        Enter the 6-digit code sent to <strong>{verifyStep.email}</strong> to finish creating <strong>@{verifyStep.username}</strong>.
+                      </p>
+                      <input
+                        id="signup-verify-code"
+                        name="verifyCode"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        placeholder="000000"
+                        value={verifyCode}
+                        onChange={(e) => setVerifyCode(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
+                        className="tt-verify-input"
+                        autoFocus
+                        required
+                      />
+                    </>
+                  )}
+                  <div className="tt-verify-actions">
+                    <button
+                      type="button"
+                      className="tt-verify-link is-muted"
+                      onClick={() => { setVerifyStep(null); setVerifyCode(""); setNotice(""); }}
+                      disabled={loading}
+                    >
+                      ← Change details
+                    </button>
+                    {!verifyStep.fallbackMode && (
+                      <button
+                        type="button"
+                        className="tt-verify-link"
+                        onClick={handleResendCode}
+                        disabled={loading || resendCooldown > 0}
+                      >
+                        {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
+                      </button>
+                    )}
+                  </div>
                 </div>
+              ) : (
+                <>
+                  {isRegister && (
+                    <div className="tt-lg-field tt-lg-rise" style={{ "--d": ".42s" }}>
+                      <label htmlFor="username">Username</label>
+                      <input id="username" name="username" type="text" placeholder="Choose a username" autoComplete="username" minLength={3} maxLength={20} required />
+                    </div>
+                  )}
+
+                  <div className="tt-lg-field tt-lg-rise" style={{ "--d": ".44s" }}>
+                    <label htmlFor="email">Email address</label>
+                    <input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" required />
+                  </div>
+
+                  <div className="tt-lg-field tt-lg-rise" style={{ "--d": ".52s" }}>
+                    <label htmlFor="password">Password</label>
+                    <div className="tt-lg-pw">
+                      <input
+                        id="password"
+                        name="password"
+                        type={showPassword ? "text" : "password"}
+                        placeholder="Enter your password"
+                        autoComplete={isRegister ? "new-password" : "current-password"}
+                        minLength={6}
+                        required
+                      />
+                      <button type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? "HIDE" : "SHOW"}</button>
+                    </div>
+                  </div>
+
+                  {!isRegister && (
+                    <div className="tt-lg-options tt-lg-rise" style={{ "--d": ".58s" }}>
+                      <label className="tt-lg-check">
+                        <input type="checkbox" />
+                        Remember me
+                      </label>
+                      <button type="button" className="tt-lg-forgot" onClick={handlePasswordReset} disabled={loading}>
+                        Forgot password?
+                      </button>
+                    </div>
+                  )}
+
+                  {isRegister && (
+                    <div className="tt-lg-rise" style={{ "--d": ".56s" }}>
+                      <SignupCaptcha onChange={setCaptchaProof} resetKey={captchaResetKey} disabled={loading || launchLocked} />
+                    </div>
+                  )}
+
+                  {isRegister && <div className="tt-lg-rise" style={{ "--d": ".60s" }}>{agree}</div>}
+                </>
               )}
-
-              <div className="tt-lg-field tt-lg-rise" style={{ "--d": ".44s" }}>
-                <label htmlFor="email">Email address</label>
-                <input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" required />
-              </div>
-
-              <div className="tt-lg-field tt-lg-rise" style={{ "--d": ".52s" }}>
-                <label htmlFor="password">Password</label>
-                <div className="tt-lg-pw">
-                  <input
-                    id="password"
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Enter your password"
-                    autoComplete={isRegister ? "new-password" : "current-password"}
-                    minLength={6}
-                    required
-                  />
-                  <button type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? "HIDE" : "SHOW"}</button>
-                </div>
-              </div>
-
-              {!isRegister && (
-                <div className="tt-lg-options tt-lg-rise" style={{ "--d": ".58s" }}>
-                  <label className="tt-lg-check">
-                    <input type="checkbox" />
-                    Remember me
-                  </label>
-                  <button type="button" className="tt-lg-forgot" onClick={handlePasswordReset} disabled={loading}>
-                    Forgot password?
-                  </button>
-                </div>
-              )}
-
-              {isRegister && <div className="tt-lg-rise" style={{ "--d": ".58s" }}>{agree}</div>}
 
               <div className="tt-lg-launchwrap tt-lg-rise" style={{ "--d": ".66s" }}>
-              <button type="submit" className="tt-lg-submit" disabled={loading || launchLocked || (!isRegister && lockWait > 0)} style={launchLocked ? { visibility: "hidden" } : undefined}>
+              <button
+                type="submit"
+                className="tt-lg-submit"
+                disabled={
+                  loading ||
+                  launchLocked ||
+                  (!isRegister && lockWait > 0) ||
+                  (isRegister && !verifyStep && !captchaProof) ||
+                  (isRegister && Boolean(verifyStep) && !verifyStep.fallbackMode && verifyCode.length !== 6)
+                }
+                style={launchLocked ? { visibility: "hidden" } : undefined}
+              >
                 {loading
                   ? "PLEASE WAIT..."
                   : isRegister
-                    ? "CREATE ACCOUNT"
+                    ? verifyStep
+                      ? verifyStep.fallbackMode
+                        ? "CREATE ACCOUNT"
+                        : "VERIFY & CREATE ACCOUNT"
+                      : "SEND VERIFICATION CODE"
                     : lockWait > 0
                       ? `TRY AGAIN IN ${formatWait(lockWait).toUpperCase()}`
                       : "SIGN IN"}

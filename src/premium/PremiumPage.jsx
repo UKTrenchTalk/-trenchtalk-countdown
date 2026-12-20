@@ -1,8 +1,8 @@
-// TC-46/47: TrenchTalk Premium page. Built only from the app's theme tokens so it sits natively in every theme.
+// TC-46/47 + Stripe Billing: TrenchTalk Premium page. Built only from the app's theme tokens so it sits natively in every theme.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLiveProfile } from "../profiles/liveProfiles.jsx";
-import { PLANS, premiumStatus, sourceLabel } from "./premium.js";
+import { PLANS, openStripePortal, premiumStatus, sourceLabel, startStripeCheckout } from "./premium.js";
 import { RedeemBox } from "./RedeemBox.jsx";
 import { Spark } from "./PremiumLock.jsx";
 import { SPLIT_KEY } from "./SplitView.jsx";
@@ -28,13 +28,13 @@ const ICONS = {
   close: "M6 6l12 12M18 6 6 18",
   info: "M12 11v5M12 8h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
   redeem: "M4 8h16v4H4zM6 12v8h12v-8M12 8v12M12 8c-2 0-4-1-4-2.5S10 3 12 8c2-5 4-4.5 4-2.5S14 8 12 8Z",
+  card: "M3 7h18v10H3zM3 10h18M7 14h4",
   spark: "M12 3.5c.4 4.2 4.1 7.9 8.5 8.5-4.4.6-8.1 4.3-8.5 8.5-.4-4.2-4.1-7.9-8.5-8.5 4.4-.6 8.1-4.3 8.5-8.5Z",
 };
 function Glyph({ name, size = 18 }) {
   return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 }
 
-// [icon, short title, one-line description (shown from the (i) button)]
 const FEATURES = [
   ["spark", "Premium spark badge", "A spark next to your name on posts, replies, chats and your profile."],
   ["target", "Auto Call Tracker", "Tag a coin and its entry market cap is stamped on your post, with a live multiplier and a Call Record on your profile."],
@@ -58,7 +58,7 @@ function CheckoutSoon({ plan, onClose, onRedeem }) {
       <section className="ttpm-sheet ttpm-soon" role="dialog" aria-modal="true" aria-label="Card checkout is launching soon">
         <Spark size={22} className="ttpm-soon-mark" />
         <h2>Card checkout opens soon</h2>
-        <p>You picked {plan.label.toLowerCase()} ({plan.gbp}/{plan.per === "month" ? "mo" : "yr"}). Card payments aren't live yet. If you have a code, you can redeem it now.</p>
+        <p>You picked {plan.label.toLowerCase()} ({plan.gbp}/{plan.per === "month" ? "mo" : "yr"}). Stripe keys aren&apos;t connected yet. If you have a code, you can redeem it below.</p>
         <div className="ttpm-soon-actions">
           <button type="button" className="ttpm-btn is-ghost" onClick={onClose}>Close</button>
           <button type="button" className="ttpm-btn" onClick={onRedeem}>Redeem a code</button>
@@ -74,8 +74,31 @@ export default function PremiumPage({ user, profile, focus = "", onFocusDone, on
   const st = premiumStatus(live);
   const [plan, setPlan] = useState("annual");
   const [soon, setSoon] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [billingMsg, setBillingMsg] = useState({ ok: "", error: "" });
   const [redeemOpen, setRedeemOpen] = useState(false);
   const redeemRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const status = qs.get("premium");
+      if (status === "success") {
+        setBillingMsg({ ok: "Welcome to TrenchTalk Premium! Your subscription is active.", error: "" });
+      } else if (status === "cancelled") {
+        setBillingMsg({ ok: "", error: "Checkout was cancelled — no charge was made." });
+      }
+      if (status) {
+        qs.delete("premium");
+        qs.delete("session_id");
+        qs.delete("code");
+        const clean = qs.toString();
+        window.history.replaceState({}, "", window.location.pathname + (clean ? `?${clean}` : ""));
+      }
+    } catch { /* ignore */ }
+  }, []);
+
   const focusRedeem = () => {
     setRedeemOpen(true);
     setTimeout(() => {
@@ -84,18 +107,67 @@ export default function PremiumPage({ user, profile, focus = "", onFocusDone, on
     }, 60);
   };
   useEffect(() => { if (focus === "redeem") { focusRedeem(); onFocusDone?.(); } }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const p = PLANS[plan];
-  const subscribe = () => {
-    if (p.url && /^https:\/\//.test(p.url)) { window.open(p.url, "_blank", "noopener,noreferrer"); return; }
-    setSoon(true);
-  };
+
+  async function subscribe() {
+    if (busy) return;
+    if (!user?.uid) { setBillingMsg({ ok: "", error: "Please sign in to upgrade to Premium." }); return; }
+    setBusy(true);
+    setBillingMsg({ ok: "", error: "" });
+    try {
+      const res = await startStripeCheckout(user, plan);
+      if (res.unconfigured) {
+        if (p.url && /^https:\/\//.test(p.url)) {
+          window.open(p.url, "_blank", "noopener,noreferrer");
+        } else {
+          setSoon(true);
+        }
+        return;
+      }
+      if (res.url) {
+        window.location.assign(res.url);
+        return;
+      }
+      throw new Error("Could not open Stripe Checkout.");
+    } catch (err) {
+      setBillingMsg({ ok: "", error: err?.message || "Could not start checkout. Please try again." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function manageBilling() {
+    if (portalBusy || !user?.uid) return;
+    setPortalBusy(true);
+    setBillingMsg({ ok: "", error: "" });
+    try {
+      const res = await openStripePortal(user);
+      if (res.unconfigured) {
+        setBillingMsg({ ok: "", error: res.error || "Stripe billing portal isn't configured yet." });
+        return;
+      }
+      if (res.url) {
+        window.location.assign(res.url);
+        return;
+      }
+      throw new Error("Could not open billing portal.");
+    } catch (err) {
+      setBillingMsg({ ok: "", error: err?.message || "Could not open billing portal." });
+    } finally {
+      setPortalBusy(false);
+    }
+  }
+
   const close = () => (onClose ? onClose() : onNavigate?.("home"));
   const openProfileTab = (tab) => { try { sessionStorage.setItem("tt-profile-tab", tab); } catch { /* ignore */ } onNavigate?.("profile"); };
+  const canManageBilling = st.active && !st.lifetime && (st.source === "stripe" || st.source === "code" || Boolean(profile?.stripeCustomerId));
   const tools = [
     ["target", "Call Record", () => openProfileTab("Calls")],
     ["grid", "Coins Split View", () => { try { localStorage.setItem(SPLIT_KEY, "1"); } catch { /* ignore */ } if (onOpenCoins) onOpenCoins(); else onNavigate?.("explore"); }],
     ["chart", "Insights", () => openProfileTab("Posts")],
     ["brush", "Profile looks", () => onNavigate?.("profile-customisation")],
+    ...(canManageBilling ? [["card", portalBusy ? "Opening billing portal…" : "Manage billing & subscription", manageBilling]] : []),
     ...(st.lifetime ? [] : [["redeem", "Redeem another code", focusRedeem]]),
   ];
   const days = st.until ? daysLeft(st.until) : 0;
@@ -115,6 +187,9 @@ export default function PremiumPage({ user, profile, focus = "", onFocusDone, on
       </header>
 
       <div className="ttpm-sh-body">
+        {billingMsg.ok && <p className="ttpm-banner is-ok" role="status">{billingMsg.ok}</p>}
+        {billingMsg.error && <p className="ttpm-banner is-err" role="alert">{billingMsg.error}</p>}
+
         {st.active ? (
           <section className="ttpm-card">
             <div className="ttpm-card-head"><span className="tt-brand-mark ttpm-minimark" aria-hidden="true" />Your Premium tools</div>
@@ -149,8 +224,10 @@ export default function PremiumPage({ user, profile, focus = "", onFocusDone, on
               );
             })}
           </div>
-          <button type="button" className="ttpm-btn ttpm-subscribe" onClick={subscribe}>Upgrade to Premium</button>
-          <p className="ttpm-fine">Includes payment processing fees. Cancel anytime.</p>
+          <button type="button" className="ttpm-btn ttpm-subscribe" onClick={subscribe} disabled={busy}>
+            {busy ? "Redirecting to Stripe…" : "Upgrade to Premium"}
+          </button>
+          <p className="ttpm-fine">Secured by Stripe. Includes payment processing fees. Cancel anytime.</p>
           <RedeemBox user={user} profile={profile} inputRef={redeemRef} collapsible open={redeemOpen} />
         </footer>
       )}

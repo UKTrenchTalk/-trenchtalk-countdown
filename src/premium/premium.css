@@ -364,3 +364,10 @@ button.ttpm-lock:hover { background: color-mix(in srgb, var(--ttpm-ink) 14%, tra
 }
 @media (max-width: 860px) and (max-height: 700px) { .ttpm-sh-head { gap: 6px; } .ttpm-brandrow { height: 28px; } .ttpm-plan-price b { font-size: 19px; } .ttpm-subscribe { min-height: 48px; } }
 @media (min-width: 861px) { .ttpm-page { gap: 12px; padding-bottom: 20px; } .ttpm-row { min-height: 35px; padding-top: 4px; padding-bottom: 4px; } .ttpm-sh-head { gap: 6px; } .ttpm-brandrow { height: 30px; } .ttpm-card-head { padding: 12px 18px 10px; } }
+
+/* Stripe billing banners & auto-renewal agreement checkbox */
+.ttpm-banner { margin: 0 0 12px; padding: 11px 14px; border-radius: 12px; font-size: 13.5px; font-weight: 600; line-height: 1.4; }
+.ttpm-banner.is-ok { background: color-mix(in srgb, var(--ttpm-ink, #3ddc84) 14%, transparent); border: 1px solid color-mix(in srgb, var(--ttpm-ink, #3ddc84) 38%, transparent); color: var(--tt-text); }
+.ttpm-banner.is-err { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: var(--tt-text); }
+.ttpm-renew-agree { display: flex; align-items: flex-start; gap: 9px; margin-top: 8px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--tt-border); background: var(--tt-surface-2); font-size: 12px; line-height: 1.45; color: var(--tt-text-muted); cursor: pointer; text-align: left; }
+.ttpm-renew-agree input { margin-top: 2px; flex: none; accent-color: var(--ttpm-ink, #D4FB0C); width: 15px; height: 15px; cursor: pointer; }

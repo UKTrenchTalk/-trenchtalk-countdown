@@ -222,3 +222,39 @@ export async function revokePremium(actorUid, targetUid, current) {
 export function openPremium(focus = "") {
   try { window.dispatchEvent(new CustomEvent("tt:open-premium", { detail: { focus } })); } catch { /* ignore */ }
 }
+
+/* ---------------- Stripe Checkout & Billing Portal ---------------- */
+async function callStripeEndpoint(user, payload) {
+  if (!user || typeof user.getIdToken !== "function") {
+    throw new Error("Please sign in to continue.");
+  }
+  const idToken = await user.getIdToken();
+  const res = await fetch("/api/stripe-checkout", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (data.unconfigured) return data;
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || "Could not reach Stripe billing. Please try again.");
+  }
+  return data;
+}
+
+export function startStripeCheckout(user, plan = "monthly") {
+  return callStripeEndpoint(user, { action: "checkout", plan });
+}
+
+export function startPromoCheckout(user, code, autoRenewAgreed) {
+  const normalized = normalizeCode(code);
+  if (!normalized) throw new Error("That doesn't look like a TrenchTalk code. Codes look like TT-7K4M-9P2X.");
+  return callStripeEndpoint(user, { action: "redeem_code", code: normalized, autoRenewAgreed: Boolean(autoRenewAgreed) });
+}
+
+export function openStripePortal(user) {
+  return callStripeEndpoint(user, { action: "portal" });
+}
