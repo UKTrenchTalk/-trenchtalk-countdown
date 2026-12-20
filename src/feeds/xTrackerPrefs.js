@@ -16,9 +16,9 @@ export const PRESET_PACKS = [
 export const ACCOUNT_COLORS = ["", "#b6f23a", "#ffd23f", "#22d3ee", "#c084fc", "#fb923c", "#f472b6", "#f87171", "#60a5fa"];
 
 export const REFRESH_OPTIONS = [
-  { value: 3, label: "3s · Instant" },
-  { value: 5, label: "5s" },
+  { value: 5, label: "5s · Fastest" },
   { value: 10, label: "10s" },
+  { value: 15, label: "15s" },
   { value: 30, label: "30s" },
   { value: 0, label: "Manual" },
 ];
@@ -35,14 +35,15 @@ export const COLUMN_SOURCES = [
 const account = (handle, extra = {}) => ({ handle: handle.toLowerCase(), enabled: true, vip: false, color: "", sound: false, muted: false, pinned: false, ...extra });
 
 export const DEFAULT_PREFS = {
-  v: 1,
+  v: 2,
+  enabled: true,
   accounts: DEFAULT_HANDLES.map((h) => account(h)),
   filters: { retweets: true, replies: true, mediaOnly: false, caOnly: false, highlight: [], mutedWords: [] },
   layout: {
     columns: 1, columnSources: ["all", "vip", "ca"], density: "compact",
     avatars: true, media: true, stats: true, caBar: true, timestamps: true, fontSize: "medium", tint: "lime",
   },
-  alerts: { refresh: 3, sound: "vipca" },
+  alerts: { refresh: 10, sound: "vipca" },
   updatedAt: 0,
 };
 
@@ -51,6 +52,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 function sanitize(raw) {
   const d = clone(DEFAULT_PREFS);
   if (!raw || typeof raw !== "object") return d;
+  if (typeof raw.enabled === "boolean") d.enabled = raw.enabled;
   if (Array.isArray(raw.accounts)) {
     const seen = new Set();
     d.accounts = raw.accounts
@@ -77,7 +79,9 @@ function sanitize(raw) {
     if (["lime", "cyan", "purple", "amber", "mono"].includes(l.tint)) o.tint = l.tint;
   }
   if (raw.alerts) {
-    if ([0, 3, 5, 10, 30].includes(Number(raw.alerts.refresh))) d.alerts.refresh = Number(raw.alerts.refresh);
+    const rr = Number(raw.alerts.refresh);
+    if ([0, 5, 10, 15, 30].includes(rr)) d.alerts.refresh = rr;
+    else if (rr === 3) d.alerts.refresh = 5;
     if (["all", "vipca", "off"].includes(raw.alerts.sound)) d.alerts.sound = raw.alerts.sound;
   }
   d.updatedAt = Number(raw.updatedAt) || 0;

@@ -153,7 +153,7 @@ export function useLiveTweets(handles, { active, seconds, paused }) {
     poll(true);
     const onVis = () => { if (!document.hidden) poll(true); };
     document.addEventListener("visibilitychange", onVis);
-    const iv = seconds > 0 ? setInterval(() => poll(false), Math.max(3, seconds) * 1000) : null;
+    const iv = seconds > 0 ? setInterval(() => poll(false), Math.max(5, seconds) * 1000) : null;
     return () => { stop = true; if (iv) clearInterval(iv); document.removeEventListener("visibilitychange", onVis); };
   }, [sig, active, seconds, paused, nonce]);
 

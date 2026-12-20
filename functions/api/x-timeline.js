@@ -8,7 +8,7 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const X_HOSTS = /(^|\.)(x\.com|twitter\.com|t\.co)$/i;
 const HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
 const MAX_HANDLES = 12;
-const FRESH_MS = 4000;          // serve cached handle data younger than this
+const FRESH_MS = 15000;          // per-handle edge cache (RSS mirrors themselves cache ~5 min)          // serve cached handle data younger than this
 const STALE_MAX_MS = 6 * 3600e3; // keep last good data this long to survive rate limits
 const UPSTREAM_TIMEOUT_MS = 4500;
 const RATE_BACKOFF_MS = 20000;   // after a 429, don't hit upstream for this handle again for a bit
@@ -19,7 +19,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: {
     "Content-Type": "application/json",
-    "Cache-Control": "public, max-age=2",
+    "Cache-Control": "public, max-age=10",
     "Access-Control-Allow-Origin": "*",
   },
 });
@@ -107,6 +107,86 @@ async function fetchTimeline(handle) {
   }
 }
 
+
+// Free fallback: public RSSHub mirrors of the X user timeline.
+const RSS_SOURCES = [
+  "https://rsshub.woodland.cafe/twitter/user/",
+  "https://rsshub.rss.tips/twitter/user/",
+];
+const xmlDecode = (s) => String(s || "")
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, "&");
+const xmlTag = (block, name) => {
+  const m = block.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">"));
+  return m ? xmlDecode(m[1]).trim() : "";
+};
+export function parseRssTimeline(xml, handle) {
+  const out = [];
+  const channelImg = (xml.match(/<channel>[\s\S]*?<image>[\s\S]*?<url>([^<]+)<\/url>/) || [])[1] || "";
+  const channelTitle = xmlTag((xml.match(/<channel>([\s\S]*?)<item>/) || [])[1] || "", "title").replace(/^Twitter\s*@/, "");
+  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const it = m[1];
+    const link = xmlTag(it, "link") || xmlTag(it, "guid");
+    const idm = link.match(/status\/(\d+)/);
+    if (!idm) continue;
+    const author = (link.match(/(?:x|twitter)\.com\/([^/]+)\/status/) || [])[1] || handle;
+    const desc = xmlTag(it, "description");
+    const media = [];
+    for (const im of desc.matchAll(/<img[^>]+src="([^"]+)"/g)) media.push({ url: im[1], type: "photo" });
+    for (const vm of desc.matchAll(/<video[^>]+poster="([^"]+)"/g)) media.push({ url: vm[1], type: "video" });
+    let text = desc.replace(/<blockquote[\s\S]*?<\/blockquote>/gi, "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
+    text = xmlDecode(text).replace(/\n{3,}/g, "\n\n").trim();
+    const title = xmlTag(it, "title");
+    const isRt = /^RT\s/i.test(title) || /^RT @/i.test(text) || author.toLowerCase() !== handle.toLowerCase();
+    if (!text && !media.length) continue;
+    const created = Date.parse(xmlTag(it, "pubDate"));
+    const creator = xmlTag(it, "dc:creator");
+    out.push({
+      id: idm[1], sourceId: idm[1], watched: handle,
+      createdAt: Number.isFinite(created) ? created : Date.now(),
+      text: text.replace(/^RT @[\w]+:\s*/, "").slice(0, 4000),
+      author: { handle: author, name: isRt ? author : (creator || channelTitle || author), avatar: isRt ? "" : channelImg, verified: false },
+      kind: isRt ? "retweet" : "post",
+      retweetedBy: isRt ? handle : "",
+      replyTo: "",
+      quote: null,
+      media: media.slice(0, 4),
+      stats: {},
+      url: "https://x.com/" + author + "/status/" + idm[1],
+      via: "rss",
+    });
+  }
+  return out.slice(0, 40);
+}
+
+async function fetchRss(handle) {
+  let lastErr = null;
+  for (const base of RSS_SOURCES) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const r = await fetch(base + encodeURIComponent(handle), { headers: { "User-Agent": UA, Accept: "application/rss+xml,application/xml,text/xml" }, signal: ctrl.signal });
+      if (!r.ok) { lastErr = new Error("rss HTTP " + r.status); continue; }
+      const tweets = parseRssTimeline(await r.text(), handle);
+      if (tweets.length) return tweets;
+      lastErr = new Error("rss empty");
+    } catch (e) { lastErr = e; }
+    finally { clearTimeout(timer); }
+  }
+  throw lastErr || new Error("rss unavailable");
+}
+
+async function fetchAny(handle) {
+  try {
+    const t = await fetchTimeline(handle);
+    if (t.length) return t;
+  } catch (e) {
+    if (e.notFound) throw e;
+  }
+  return fetchRss(handle);
+}
+
 async function getHandle(handle, cache) {
   const now = Date.now();
   const key = new Request("https://x-timeline.cache.trenchtalk.live/v1/" + handle.toLowerCase());
@@ -127,7 +207,7 @@ async function getHandle(handle, cache) {
       : { handle, tweets: [], error: entry.error || "unavailable" };
   }
   try {
-    const data = await fetchTimeline(handle);
+    const data = await fetchAny(handle);
     const fresh = { at: Date.now(), data };
     mem.set(handle.toLowerCase(), fresh);
     if (cache) {

@@ -1,7 +1,7 @@
 name: crypto-mirror
 on:
   schedule:
-    - cron: "17 */2 * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

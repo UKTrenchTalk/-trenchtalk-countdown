@@ -50,7 +50,72 @@ async function rehost(url) {
   return j.secure_url;
 }
 
-async function fetchTimeline(handle, maxAttempts = 3) {
+// Free fallback source: public RSSHub mirrors of the X user timeline (RSS). Returns syndication-shaped tweets.
+const RSS_SOURCES = [
+  "https://rsshub.woodland.cafe/twitter/user/",
+  "https://rsshub.rss.tips/twitter/user/",
+];
+const xmlDecode = (s) => String(s || "")
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, "&");
+const tag = (block, name) => {
+  const m = block.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">"));
+  return m ? xmlDecode(m[1]).trim() : "";
+};
+export function parseRssTimeline(xml, handle) {
+  const out = [];
+  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const it = m[1];
+    const link = tag(it, "link") || tag(it, "guid");
+    const idm = link.match(/status\/(\d+)/);
+    if (!idm) continue;
+    const author = (link.match(/(?:x|twitter)\.com\/([^/]+)\/status/) || [])[1] || handle;
+    const desc = tag(it, "description");
+    const media = [];
+    for (const im of desc.matchAll(/<img[^>]+src="([^"]+)"/g)) media.push({ type: "photo", media_url_https: im[1] });
+    for (const vm of desc.matchAll(/<(?:video|img)[^>]+poster="([^"]+)"/g)) media.push({ type: "video", media_url_https: vm[1] });
+    let text = desc
+      .replace(/<blockquote[\s\S]*?<\/blockquote>/gi, "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " ");
+    text = xmlDecode(text).replace(/\n{3,}/g, "\n\n").trim();
+    const isRt = /^RT\s/i.test(tag(it, "title")) || /^RT @/i.test(text) || author.toLowerCase() !== handle.toLowerCase();
+    out.push({
+      id_str: idm[1],
+      created_at: tag(it, "pubDate"),
+      full_text: text,
+      user: { screen_name: isRt ? author : handle },
+      ...(isRt ? { retweeted_status: {} } : {}),
+      extended_entities: { media: media.slice(0, 4) },
+      _rss: true,
+    });
+  }
+  return out;
+}
+
+async function fetchRssTimeline(handle) {
+  let lastErr = null;
+  for (const base of RSS_SOURCES) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 15000);
+      const r = await fetch(base + encodeURIComponent(handle), {
+        headers: { "User-Agent": USER_AGENTS[0], Accept: "application/rss+xml,application/xml,text/xml" },
+        signal: ctrl.signal,
+      }).finally(() => clearTimeout(t));
+      if (!r.ok) { lastErr = new Error("rss HTTP " + r.status); continue; }
+      const xml = await r.text();
+      const tweets = parseRssTimeline(xml, handle);
+      if (tweets.length) return tweets;
+      lastErr = new Error("rss empty");
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error("rss unavailable");
+}
+
+async function fetchSyndication(handle, maxAttempts = 2) {
   const url = `https://syndication.twitter.com/srv/timeline-profile/screen-name/${encodeURIComponent(handle)}?showReplies=false`;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const ua = USER_AGENTS[(attempt + handle.length) % USER_AGENTS.length];
@@ -63,8 +128,7 @@ async function fetchTimeline(handle, maxAttempts = 3) {
       },
     });
     if (r.status === 429) {
-      const waitMs = jitter(15000 * (attempt + 1), 4000);
-      if (attempt < maxAttempts - 1) { await sleep(waitMs); continue; }
+      if (attempt < maxAttempts - 1) { await sleep(jitter(4000, 2000)); continue; }
       const err = new Error("HTTP 429 (rate limited)");
       err.rateLimited = true;
       throw err;
@@ -79,6 +143,18 @@ async function fetchTimeline(handle, maxAttempts = 3) {
   const err = new Error("HTTP 429 (rate limited)");
   err.rateLimited = true;
   throw err;
+}
+
+async function fetchTimeline(handle, maxAttempts = 2) {
+  try {
+    const tweets = await fetchSyndication(handle, maxAttempts);
+    if (tweets.length) return tweets;
+  } catch (e) {
+    // fall through to the free RSS mirrors
+  }
+  const rss = await fetchRssTimeline(handle);
+  console.log(`${handle}: syndication unavailable, used RSS fallback (${rss.length})`);
+  return rss;
 }
 
 const decode = (s) =>
