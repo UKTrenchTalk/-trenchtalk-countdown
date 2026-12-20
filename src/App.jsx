@@ -2013,15 +2013,7 @@ useEffect(() => {
 
   if (!user) {
 
-    return showLogin ? (
-
-      <Login />
-
-    ) : (
-
-      <Countdown onLogin={() => setShowLogin(true)} />
-
-    );
+    return <Login />
 
   }
 

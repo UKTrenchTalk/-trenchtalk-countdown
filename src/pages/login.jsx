@@ -110,12 +110,69 @@ function FeaturedCard({ compact = false, className = "" }) {
   );
 }
 
+// Public sign-in stays locked until launch; the countdown sits over the main button.
+const LAUNCH_AT_MS = new Date("2026-12-20T12:00:00Z").getTime();
+const ADMIN_PASSCODE = "LOWKAXBI";
+const BETA_PASSCODE = "YEPIMALLOWEDTOBETATEST";
+const BETA_UNLOCK_KEY = "tt-beta-unlocked-v2";
+function readLaunchUnlock() {
+  try {
+    return sessionStorage.getItem(BETA_UNLOCK_KEY) === "true" || sessionStorage.getItem("tt-admin-unlocked") === "true";
+  } catch { return false; }
+}
+function launchLockedNow() {
+  return Date.now() < LAUNCH_AT_MS && !readLaunchUnlock();
+}
+
 export default function Login() {
   const [mode, setMode] = useState("login");
   const [showPassword, setShowPassword] = useState(false);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleUser, setGoogleUser] = useState(null);
+  const [launchNow, setLaunchNow] = useState(() => Date.now());
+  const [betaUnlocked, setBetaUnlocked] = useState(readLaunchUnlock);
+  const [betaOpen, setBetaOpen] = useState(false);
+  const [betaCode, setBetaCode] = useState("");
+  const [betaError, setBetaError] = useState("");
+  const prelaunch = launchNow < LAUNCH_AT_MS;
+  const launchLocked = prelaunch && !betaUnlocked;
+  useEffect(() => {
+    if (Date.now() >= LAUNCH_AT_MS) return;
+    const t = setInterval(() => {
+      const n = Date.now();
+      setLaunchNow(n);
+      if (n >= LAUNCH_AT_MS) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  }, []);
+  function submitBeta(event) {
+    event.preventDefault();
+    const code = betaCode.trim();
+    if (code.toUpperCase() === BETA_PASSCODE || code === ADMIN_PASSCODE) {
+      try {
+        if (code === ADMIN_PASSCODE) sessionStorage.setItem("tt-admin-unlocked", "true");
+        else sessionStorage.setItem(BETA_UNLOCK_KEY, "true");
+      } catch {}
+      setBetaUnlocked(true);
+      setBetaOpen(false);
+      setBetaCode("");
+      setBetaError("");
+    } else {
+      setBetaError("That code isn't right.");
+    }
+  }
+  const launchLeft = Math.max(0, LAUNCH_AT_MS - launchNow);
+  const lh = Math.floor(launchLeft / 3600000);
+  const lm = Math.floor((launchLeft % 3600000) / 60000);
+  const ls = Math.floor((launchLeft % 60000) / 1000);
+  const launchLabel = `OPENS IN ${[lh, lm, ls].map((n) => String(n).padStart(2, "0")).join(":")}`;
+  const launchOverlay = launchLocked ? (
+    <div className="tt-lg-launchcover" role="timer" aria-live="off" aria-label={`Sign-in ${launchLabel.toLowerCase()}`}>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="10.5" width="16" height="10" rx="2.5" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" /></svg>
+      <span>{launchLabel}</span>
+    </div>
+  ) : null;
   // out13: login lockout countdown (client-side; Firebase also throttles on its side).
   const [lockedUntil, setLockedUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -237,6 +294,7 @@ export default function Login() {
   // EMAIL REGISTRATION AND LOGIN
   async function handleSubmit(event) {
     event.preventDefault();
+    if (launchLockedNow()) return;
 
     setNotice("");
     setLoading(true);
@@ -338,6 +396,7 @@ export default function Login() {
 
   // GOOGLE SIGN-IN
   async function handleGoogleSignIn() {
+    if (launchLockedNow()) return;
     setNotice("");
     setLoading(true);
 
@@ -364,6 +423,7 @@ export default function Login() {
   // COMPLETE GOOGLE REGISTRATION
   async function handleGoogleRegistration(event) {
     event.preventDefault();
+    if (launchLockedNow()) return;
 
     setNotice("");
     setLoading(true);
@@ -404,6 +464,7 @@ export default function Login() {
 
   // PASSWORD RESET
   async function handlePasswordReset() {
+    if (launchLockedNow()) return;
     const email = document.getElementById("email")?.value.trim();
 
     if (!email) {
@@ -667,6 +728,16 @@ export default function Login() {
           .tt-lg-tabs i, .tt-lg-submit, .tt-lg-google { transition: none; }
         }
         @keyframes tt-lg-fade { from { opacity: 0; } }
+        .tt-lg-launchwrap { position: relative; display: flex; flex-direction: column; }
+        .tt-lg-launchwrap > .tt-lg-submit { width: 100%; }
+        .tt-lg-launchcover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 9px; border-radius: 99px; background: var(--lime); color: #0a1200; font: 800 15px/1 'DM Sans', system-ui, sans-serif; letter-spacing: .07em; font-variant-numeric: tabular-nums; box-shadow: 0 18px 50px -14px rgba(212, 251, 12, .55); cursor: default; user-select: none; }
+        .tt-lg-launchbeta { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 12px; }
+        .tt-lg-launchbetal { border: 0; background: none; padding: 4px 8px; color: var(--muted, rgba(255,255,255,.5)); font: 600 12px/1 'DM Sans', system-ui, sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; opacity: .7; }
+        .tt-lg-launchbetal:hover { opacity: 1; }
+        .tt-lg-launchbetaf { display: flex; gap: 6px; width: 100%; max-width: 280px; }
+        .tt-lg-launchbetaf input { flex: 1; min-width: 0; height: 38px; padding: 0 14px; border: 1px solid rgba(255,255,255,.1); border-radius: 99px; background: var(--field); color: #fff; font: 500 14px/1 'DM Sans', system-ui, sans-serif; outline: 0; }
+        .tt-lg-launchbetaf button { height: 38px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--lime); color: #0a1200; font: 800 12px/1 'DM Sans', system-ui, sans-serif; cursor: pointer; }
+        .tt-lg-launchbetae { color: #ff8a8a; font: 600 12px/1.3 'DM Sans', system-ui, sans-serif; }
       `}</style>
 
       <section className="tt-lg-hero">
@@ -753,9 +824,12 @@ export default function Login() {
                 <input id="username" name="username" type="text" placeholder="Choose a username" minLength={3} maxLength={20} autoComplete="username" required />
               </div>
               <div className="tt-lg-rise" style={{ "--d": ".52s" }}>{agree}</div>
-              <button type="submit" className="tt-lg-submit tt-lg-rise" style={{ "--d": ".6s" }} disabled={loading}>
+              <div className="tt-lg-launchwrap tt-lg-rise" style={{ "--d": ".6s" }}>
+              <button type="submit" className="tt-lg-submit" disabled={loading || launchLocked} style={launchLocked ? { visibility: "hidden" } : undefined}>
                 {loading ? "PLEASE WAIT..." : "COMPLETE REGISTRATION"}
               </button>
+              {launchOverlay}
+              </div>
               <button type="button" className="tt-lg-google tt-lg-rise" style={{ "--d": ".68s" }} onClick={cancelGoogleRegistration} disabled={loading}>
                 Cancel
               </button>
@@ -805,7 +879,8 @@ export default function Login() {
 
               {isRegister && <div className="tt-lg-rise" style={{ "--d": ".58s" }}>{agree}</div>}
 
-              <button type="submit" className="tt-lg-submit tt-lg-rise" style={{ "--d": ".66s" }} disabled={loading || (!isRegister && lockWait > 0)}>
+              <div className="tt-lg-launchwrap tt-lg-rise" style={{ "--d": ".66s" }}>
+              <button type="submit" className="tt-lg-submit" disabled={loading || launchLocked || (!isRegister && lockWait > 0)} style={launchLocked ? { visibility: "hidden" } : undefined}>
                 {loading
                   ? "PLEASE WAIT..."
                   : isRegister
@@ -814,10 +889,12 @@ export default function Login() {
                       ? `TRY AGAIN IN ${formatWait(lockWait).toUpperCase()}`
                       : "SIGN IN"}
               </button>
+              {launchOverlay}
+              </div>
 
               <div className="tt-lg-or tt-lg-rise" style={{ "--d": ".72s" }}>OR</div>
 
-              <button type="button" className="tt-lg-google tt-lg-rise" style={{ "--d": ".78s" }} onClick={handleGoogleSignIn} disabled={loading}>
+              <button type="button" className="tt-lg-google tt-lg-rise" style={{ "--d": ".78s" }} onClick={handleGoogleSignIn} disabled={loading || launchLocked}>
                 <svg viewBox="0 0 48 48" width="19" height="19" aria-hidden="true">
                   <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
                   <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.96 46.98 31.92 46.98 24.55z" />
@@ -829,6 +906,19 @@ export default function Login() {
 
               {notice && <div className="tt-lg-notice" role="status">{notice}</div>}
             </form>
+          )}
+          {prelaunch && !betaUnlocked && (
+            <div className="tt-lg-launchbeta">
+              {!betaOpen ? (
+                <button type="button" className="tt-lg-launchbetal" onClick={() => setBetaOpen(true)}>Beta access</button>
+              ) : (
+                <form className="tt-lg-launchbetaf" onSubmit={submitBeta}>
+                  <input type="password" value={betaCode} onChange={(e) => { setBetaCode(e.target.value); setBetaError(""); }} placeholder="Beta code" aria-label="Beta code" autoFocus />
+                  <button type="submit">Unlock</button>
+                </form>
+              )}
+              {betaError && <span className="tt-lg-launchbetae" role="alert">{betaError}</span>}
+            </div>
           )}
         </div>
 
