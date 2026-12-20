@@ -2635,7 +2635,7 @@ useEffect(() => {
 
           {activePage === "wallet" && (
             <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading wallet…</div>}>
-              <WalletPage />
+              <WalletPage user={user} profile={profile} onNavigate={navigate} />
             </Suspense>
           )}
 

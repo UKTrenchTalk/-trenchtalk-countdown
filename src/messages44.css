@@ -234,3 +234,733 @@ html.tt-tauri .ttiv-bar { padding-top: calc(8px + var(--tt-titlebar-h, 0px)); }
 .ttdm-gm-err { color: #f87171; opacity: 1; }
 .ttdm-gm-create { background: #22c55e; color: #04130a; border: 0; border-radius: 10px; padding: 10px; font-weight: 800; cursor: pointer; }
 .ttdm-gm-create:disabled { opacity: .45; cursor: default; }
+
+
+/* ======================== Native TrenchTalk Group Chats & Send/Claim Money ======================== */
+.ttdm-group-badge.is-native {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tt-primary) 22%, var(--tt-surface-2)), var(--tt-sunken));
+  border: 1px solid color-mix(in srgb, var(--tt-primary) 38%, var(--tt-border));
+  color: var(--tt-primary);
+  font-weight: 800;
+  font-size: 0.88rem;
+  letter-spacing: 0.03em;
+  flex: none;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+}
+.ttdm-group-badge.is-native.large {
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  font-size: 1.4rem;
+}
+.ttdm-group-corner {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--tt-primary);
+  color: var(--tt-primary-ink);
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--tt-surface);
+}
+.ttdm-group-badge.is-native.large .ttdm-group-corner {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+}
+
+.ttdm-new-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tt-primary) 14%, var(--tt-surface-2));
+  border: 1px solid color-mix(in srgb, var(--tt-primary) 35%, var(--tt-border));
+  color: var(--tt-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.ttdm-new-group:hover {
+  background: color-mix(in srgb, var(--tt-primary) 24%, var(--tt-surface-2));
+  transform: translateY(-1px);
+}
+
+.ttdm-head-group-trigger {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+}
+.ttdm-group-title-btn {
+  cursor: pointer;
+}
+.ttdm-group-title-btn:hover {
+  color: var(--tt-primary);
+}
+.ttdm-head-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.ttdm-head-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.ttdm-head-pill:hover {
+  border-color: var(--tt-primary);
+  color: var(--tt-primary);
+}
+.ttdm-head-pill.is-pay {
+  background: color-mix(in srgb, var(--tt-primary) 16%, var(--tt-surface-2));
+  border-color: color-mix(in srgb, var(--tt-primary) 42%, var(--tt-border));
+  color: var(--tt-primary);
+}
+.ttdm-head-pill.is-pay:hover {
+  background: var(--tt-primary);
+  color: var(--tt-primary-ink);
+}
+
+.ttdm-pay-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--tt-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--tt-primary) 12%, transparent);
+  color: var(--tt-primary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.ttdm-pay-btn:hover {
+  background: var(--tt-primary);
+  color: var(--tt-primary-ink);
+}
+
+.ttdm-system-row {
+  display: flex;
+  justify-content: center;
+  padding: 6px 12px;
+}
+.ttdm-system-row span {
+  font-size: 0.75rem;
+  color: var(--tt-text-muted);
+  background: color-mix(in srgb, var(--tt-surface-2) 70%, transparent);
+  border: 1px solid var(--tt-border);
+  padding: 4px 12px;
+  border-radius: 999px;
+  text-align: center;
+}
+
+/* Group Settings & Send Money Modals */
+.ttdm-gm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(4, 10, 7, 0.74);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.ttdm-gm {
+  width: min(440px, 100%);
+  max-height: min(86vh, 680px);
+  overflow-y: auto;
+  background: var(--tt-surface);
+  border: 1px solid color-mix(in srgb, var(--tt-primary) 24%, var(--tt-border));
+  border-radius: 22px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  color: var(--tt-text);
+}
+.ttdm-gm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ttdm-gm-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ttdm-gm-title strong {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+.ttdm-gm-title small {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--tt-text-muted);
+}
+.ttdm-gm-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+  color: var(--tt-primary);
+  display: grid;
+  place-items: center;
+}
+.ttdm-gm-icon.is-lime {
+  background: color-mix(in srgb, var(--tt-primary) 16%, var(--tt-surface-2));
+  border-color: color-mix(in srgb, var(--tt-primary) 42%, var(--tt-border));
+}
+.ttdm-gm-x {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font-size: 1.15rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.ttdm-gm-x:hover {
+  border-color: var(--tt-primary);
+  color: var(--tt-primary);
+}
+.ttdm-ginfo-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 4px;
+  text-align: center;
+}
+.ttdm-ginfo-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ttdm-ginfo-name-row h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.ttdm-ginfo-edit-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ttdm-ginfo-rename {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+.ttdm-ginfo-rename input {
+  flex: 1;
+  background: var(--tt-sunken);
+  border: 1px solid var(--tt-primary);
+  border-radius: 10px;
+  padding: 7px 10px;
+  color: var(--tt-text);
+  font-size: 0.9rem;
+}
+.ttdm-ginfo-rename button {
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--tt-primary);
+  color: var(--tt-primary-ink);
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.ttdm-ginfo-rename button.is-ghost {
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+}
+.ttdm-ginfo-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: var(--tt-primary);
+  background: color-mix(in srgb, var(--tt-primary) 12%, transparent);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+.ttdm-ginfo-add-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--tt-primary) 45%, var(--tt-border));
+  background: color-mix(in srgb, var(--tt-primary) 8%, transparent);
+  color: var(--tt-primary);
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.ttdm-ginfo-add-box {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ttdm-ginfo-add-list {
+  max-height: 150px;
+  overflow-y: auto;
+}
+.ttdm-add-pill {
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--tt-primary);
+  color: var(--tt-primary-ink);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.ttdm-ginfo-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--tt-text-muted);
+  margin-bottom: 6px;
+}
+.ttdm-ginfo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.ttdm-member-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+}
+.ttdm-member-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ttdm-member-av {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--tt-sunken);
+  color: var(--tt-primary);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.85rem;
+  flex: none;
+}
+.ttdm-member-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ttdm-member-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ttdm-member-meta strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ttdm-member-meta small {
+  font-size: 0.74rem;
+  color: var(--tt-text-muted);
+}
+.ttdm-tag-you {
+  font-style: normal;
+  font-size: 0.68rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--tt-sunken);
+  color: var(--tt-text-muted);
+  border: 1px solid var(--tt-border);
+}
+.ttdm-tag-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.68rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tt-primary) 18%, transparent);
+  color: var(--tt-primary);
+  font-weight: 700;
+}
+.ttdm-member-kick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 92, 92, 0.35);
+  background: rgba(255, 92, 92, 0.12);
+  color: #ff7b7b;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ttdm-member-kick:hover {
+  background: rgba(255, 92, 92, 0.24);
+}
+.ttdm-ginfo-footer {
+  display: flex;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--tt-border);
+}
+.ttdm-btn-leave, .ttdm-btn-delete-group {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ttdm-btn-leave {
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+}
+.ttdm-btn-leave:hover {
+  border-color: #ff7b7b;
+  color: #ff7b7b;
+}
+.ttdm-btn-delete-group {
+  border: 1px solid rgba(255, 92, 92, 0.35);
+  background: rgba(255, 92, 92, 0.12);
+  color: #ff7b7b;
+}
+.ttdm-confirm-box {
+  background: var(--tt-surface-2);
+  border: 1px solid rgba(255, 92, 92, 0.35);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ttdm-confirm-box h4 { margin: 0; font-size: 1rem; }
+.ttdm-confirm-box p { margin: 0; font-size: 0.84rem; color: var(--tt-text-muted); line-height: 1.45; }
+.ttdm-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.ttdm-btn-ghost {
+  padding: 9px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.ttdm-btn-danger {
+  padding: 9px 14px;
+  border-radius: 11px;
+  border: 0;
+  background: #e5484d;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+/* Send Money Modal */
+.ttdm-pay-assets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.ttdm-pay-asset {
+  padding: 10px 8px;
+  border-radius: 13px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+.ttdm-pay-asset.is-active {
+  border-color: var(--tt-primary);
+  background: color-mix(in srgb, var(--tt-primary) 16%, var(--tt-surface-2));
+  color: var(--tt-primary);
+}
+.ttdm-pay-asset-sym { font-weight: 800; font-size: 0.9rem; }
+.ttdm-pay-asset small { font-size: 0.72rem; color: var(--tt-text-muted); }
+.ttdm-pay-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ttdm-pay-field > span {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--tt-text-muted);
+}
+.ttdm-pay-field > span em {
+  font-style: normal;
+  color: var(--tt-primary);
+}
+.ttdm-pay-field input, .ttdm-pay-field select {
+  width: 100%;
+  background: var(--tt-sunken);
+  border: 1px solid var(--tt-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: var(--tt-text);
+  font-size: 0.94rem;
+}
+.ttdm-pay-field input:focus, .ttdm-pay-field select:focus {
+  outline: none;
+  border-color: var(--tt-primary);
+}
+.ttdm-pay-amount-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.ttdm-pay-amount-wrap input {
+  font-size: 1.25rem;
+  font-weight: 800;
+  padding-right: 64px;
+}
+.ttdm-pay-max {
+  position: absolute;
+  right: 8px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--tt-primary) 40%, var(--tt-border));
+  background: color-mix(in srgb, var(--tt-primary) 16%, var(--tt-surface-2));
+  color: var(--tt-primary);
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ttdm-pay-presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ttdm-pay-presets button {
+  flex: 1;
+  min-width: 68px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ttdm-pay-presets button:hover {
+  border-color: var(--tt-primary);
+  color: var(--tt-primary);
+}
+
+/* In-Chat Money Transfer Card */
+.ttdm-bubble.is-transfer {
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  max-width: min(310px, 84vw);
+}
+.ttdm-transfer-card {
+  width: 280px;
+  max-width: 100%;
+  border-radius: 18px;
+  padding: 14px;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tt-primary) 16%, #0b1611), #08110d);
+  border: 1px solid color-mix(in srgb, var(--tt-primary) 45%, var(--tt-border));
+  color: #f2fff6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+}
+.ttdm-transfer-card.is-claimed {
+  border-color: rgba(120, 230, 150, 0.35);
+  background: linear-gradient(155deg, #0d1c15, #08110d);
+}
+.ttdm-transfer-card.is-cancelled {
+  opacity: 0.78;
+  border-color: var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+}
+.ttdm-transfer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ttdm-transfer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--tt-primary);
+}
+.ttdm-transfer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #d8f5e1;
+}
+.ttdm-transfer-status.is-claimed {
+  background: color-mix(in srgb, var(--tt-primary) 20%, transparent);
+  color: var(--tt-primary);
+}
+.ttdm-transfer-amt {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ttdm-transfer-amt strong {
+  font-size: 1.7rem;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.ttdm-transfer-amt span {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--tt-primary);
+}
+.ttdm-transfer-note {
+  margin: 0;
+  font-size: 0.82rem;
+  color: rgba(235, 250, 240, 0.86);
+  line-height: 1.35;
+}
+.ttdm-transfer-meta {
+  font-size: 0.73rem;
+  color: rgba(200, 225, 210, 0.7);
+}
+.ttdm-transfer-err {
+  font-size: 0.74rem;
+  color: #ff8080;
+}
+.ttdm-transfer-claim {
+  margin-top: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--tt-primary);
+  color: var(--tt-primary-ink);
+  font-weight: 800;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.ttdm-transfer-claim:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+.ttdm-transfer-claim:disabled { opacity: 0.6; cursor: wait; }
+.ttdm-transfer-cancel {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6f2ea;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ttdm-transfer-cancel:hover:not(:disabled) {
+  border-color: #ff8080;
+  color: #ff8080;
+}
+.ttdm-pay-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 980;
+  background: #0d1c14;
+  color: var(--tt-primary);
+  border: 1px solid color-mix(in srgb, var(--tt-primary) 50%, var(--tt-border));
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}

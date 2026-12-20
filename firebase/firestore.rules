@@ -360,7 +360,7 @@ service cloud.firestore {
             && (!k.hasAny(['lastMessage']) || isStr(m.lastMessage, 200))
             && (!k.hasAny(['unreadCount']) || (m.unreadCount is int && m.unreadCount >= 0 && m.unreadCount <= 100000))
             && (!k.hasAny(['isGroup']) || m.isGroup is bool)
-            && (!k.hasAny(['memberCount']) || (m.memberCount is int && m.memberCount >= 2 && m.memberCount <= 50))
+            && (!k.hasAny(['memberCount']) || (m.memberCount is int && m.memberCount >= 1 && m.memberCount <= 50))
             && (!k.hasAny(['createdAt']) || m.createdAt is timestamp)
             && (!k.hasAny(['updatedAt']) || m.updatedAt is timestamp);
         }
@@ -369,7 +369,10 @@ service cloud.firestore {
         }
 
         allow read: if isUser(userId);
-        allow delete: if isUser(userId);
+        allow delete: if isUser(userId)
+          || (signedIn() && exists(/databases/$(database)/documents/conversations/$(otherUid))
+              && get(/databases/$(database)/documents/conversations/$(otherUid)).data.get('isGroup', false) == true
+              && get(/databases/$(database)/documents/conversations/$(otherUid)).data.createdBy == request.auth.uid);
 
         // The owner manages their own inbox.
         allow create: if isUser(userId) && incoming().keys().hasOnly(inboxKeys()) && validInbox(incoming(), incoming().keys());
@@ -396,6 +399,77 @@ service cloud.firestore {
         allow update: if inGroup()
           && changedKeys().hasOnly(inboxKeys()) && validInbox(incoming(), changedKeys())
           && incoming().get('unreadCount', 0) <= resource.data.get('unreadCount', 0) + 1;
+      }
+
+      // ----- TrenchTalk Instant Wallet balance & chat transfer ledger -----
+      match /wallet/{walletDoc} {
+        allow read: if isUser(userId);
+        allow create: if isUser(userId) && walletDoc == 'main'
+          && incoming().keys().hasOnly(['balances', 'primarySolanaAddress', 'walletLabel', 'preferredChain', 'updatedAt', 'createdAt'])
+          && incoming().balances is map
+          && incoming().balances.keys().hasOnly(['SOL', 'USDC', 'TRENCH'])
+          && incoming().balances.SOL == 0
+          && incoming().balances.USDC == 0
+          && incoming().balances.TRENCH is number && incoming().balances.TRENCH >= 0 && incoming().balances.TRENCH <= 100;
+
+        // Metadata-only update (connected wallet address / label / chain)
+        allow update: if isUser(userId) && walletDoc == 'main'
+          && !changedKeys().hasAny(['balances'])
+          && changedKeys().hasOnly(['primarySolanaAddress', 'walletLabel', 'preferredChain', 'updatedAt', 'lastTransferId', 'lastDepositSig']);
+
+        // Atomic balance update tied to a chatTransfers doc in the same transaction (send, claim, or cancel/refund)
+        allow update: if isUser(userId) && walletDoc == 'main'
+          && incoming().balances is map
+          && incoming().balances.keys().hasOnly(['SOL', 'USDC', 'TRENCH'])
+          && incoming().balances.SOL is number && incoming().balances.SOL >= 0
+          && incoming().balances.USDC is number && incoming().balances.USDC >= 0
+          && incoming().balances.TRENCH is number && incoming().balances.TRENCH >= 0
+          && 'lastTransferId' in incoming() && isStr(incoming().lastTransferId, 128)
+          && (
+            // Send (escrow deduction): transfer created as pending by userId
+            (
+              existsAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId))
+              && !exists(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId))
+              && getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.senderUid == userId
+              && getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.status == 'pending'
+              && incoming().balances[getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
+                 <= resource.data.balances[getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
+            )
+            ||
+            // Claim (credit): transfer transitions pending -> claimed by userId
+            (
+              exists(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId))
+              && get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.status == 'pending'
+              && getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.status == 'claimed'
+              && getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.claimedBy == userId
+              && incoming().balances[get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
+                 <= resource.data.balances[get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
+                    + get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.amount + 0.000001
+            )
+            ||
+            // Cancel/Refund (credit back to sender): transfer transitions pending -> cancelled by sender
+            (
+              exists(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId))
+              && get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.status == 'pending'
+              && get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.senderUid == userId
+              && getAfter(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.status == 'cancelled'
+              && incoming().balances[get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
+                 <= resource.data.balances[get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.asset]
+                    + get(/databases/$(database)/documents/chatTransfers/$(incoming().lastTransferId)).data.amount + 0.000001
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      match /walletTransactions/{txId} {
+        allow read: if isUser(userId);
+        allow create: if isUser(userId)
+          && incoming().keys().hasOnly(['type', 'asset', 'amount', 'note', 'transferId', 'conversationId', 'counterpartyUid', 'counterpartyName', 'txSignature', 'createdAt'])
+          && incoming().type in ['chat_send', 'chat_claim', 'chat_refund', 'deposit']
+          && incoming().asset in ['SOL', 'USDC', 'TRENCH']
+          && incoming().amount is number && incoming().amount > 0 && incoming().amount <= 1000000;
+        allow update, delete: if false;
       }
 
       // ----- Synced app settings -----
@@ -714,7 +788,28 @@ service cloud.firestore {
         && (!changedKeys().hasAny(['lastMessage']) || isStr(incoming().lastMessage, 200))
         && (!changedKeys().hasAny(['lastSenderUid']) || incoming().lastSenderUid == request.auth.uid);
 
-      allow delete: if false;
+      // Group creator (owner): rename group, add/kick members, or transfer ownership.
+      allow update: if signedIn()
+        && resource.data.get('isGroup', false) == true
+        && resource.data.createdBy == request.auth.uid
+        && changedKeys().hasOnly(['name', 'participants', 'createdBy', 'lastMessage', 'lastMessageAt', 'lastSenderUid', 'updatedAt'])
+        && incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 60
+        && incoming().participants is list && incoming().participants.size() >= 1 && incoming().participants.size() <= 50
+        && incoming().createdBy in incoming().participants;
+
+      // Any group member: leave the group (removes only themselves from participants).
+      allow update: if signedIn()
+        && resource.data.get('isGroup', false) == true
+        && request.auth.uid in resource.data.participants
+        && !(request.auth.uid in incoming().participants)
+        && incoming().participants.size() == resource.data.participants.size() - 1
+        && resource.data.participants.hasAll(incoming().participants)
+        && changedKeys().hasOnly(['participants', 'lastMessage', 'lastMessageAt', 'lastSenderUid', 'updatedAt']);
+
+      // Group creator can delete the group.
+      allow delete: if signedIn()
+        && resource.data.get('isGroup', false) == true
+        && resource.data.createdBy == request.auth.uid;
 
       match /messages/{messageId} {
         function validAttachment(a) {
@@ -737,11 +832,17 @@ service cloud.firestore {
 
         allow create: if isParticipant()
           && incoming().keys().hasOnly(['senderUid', 'senderName', 'senderAvatarUrl', 'text', 'type',
-                                        'attachment', 'createdAt', 'readBy', 'replyTo'])
+                                        'attachment', 'createdAt', 'readBy', 'replyTo',
+                                        'transferId', 'transferAmount', 'transferAsset', 'transferNote', 'recipientUid', 'recipientName'])
           && incoming().senderUid == request.auth.uid
           && isStr(incoming().text, 4000)
-          && incoming().type in ['text', 'image', 'video', 'file']
-          && (incoming().type == 'text' ? incoming().text.size() > 0 : validAttachment(incoming().attachment))
+          && incoming().type in ['text', 'image', 'video', 'file', 'system', 'transfer']
+          && (
+            incoming().type == 'text' ? incoming().text.size() > 0
+            : incoming().type == 'system' ? incoming().text.size() > 0
+            : incoming().type == 'transfer' ? ('transferId' in incoming() && isStr(incoming().transferId, 128) && incoming().transferAmount is number && incoming().transferAmount > 0 && incoming().transferAsset in ['SOL', 'USDC', 'TRENCH'])
+            : validAttachment(incoming().attachment)
+          )
           && (!('senderName' in incoming()) || isStr(incoming().senderName, 60))
           && (!('senderAvatarUrl' in incoming()) || isStr(incoming().senderAvatarUrl, 600))
           && (!('replyTo' in incoming()) || validReply(incoming().replyTo))
@@ -789,6 +890,58 @@ service cloud.firestore {
           && request.time > resource.data.updatedAt + duration.value(1, 's');
         allow delete: if isUser(typingUid);
       }
+    }
+
+    // ---------------- Send & Claim Money via Chat ----------------
+    match /chatTransfers/{transferId} {
+      function convParticipants(cid) {
+        return get(/databases/$(database)/documents/conversations/$(cid)).data.participants;
+      }
+
+      allow read: if signedIn()
+        && (
+          resource.data.senderUid == request.auth.uid
+          || resource.data.recipientUid == request.auth.uid
+          || resource.data.get('claimedBy', '') == request.auth.uid
+          || (resource.data.conversationId is string
+              && exists(/databases/$(database)/documents/conversations/$(resource.data.conversationId))
+              && request.auth.uid in convParticipants(resource.data.conversationId))
+        );
+
+      allow create: if signedIn() && notRestricted()
+        && incoming().keys().hasOnly(['senderUid', 'senderName', 'senderAvatarUrl', 'recipientUid', 'recipientName',
+                                      'conversationId', 'isGroup', 'asset', 'amount', 'note', 'status', 'createdAt', 'updatedAt'])
+        && incoming().senderUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().asset in ['SOL', 'USDC', 'TRENCH']
+        && incoming().amount is number && incoming().amount > 0 && incoming().amount <= 1000000
+        && (!('note' in incoming()) || isStr(incoming().note, 140))
+        && incoming().conversationId is string
+        && exists(/databases/$(database)/documents/conversations/$(incoming().conversationId))
+        && request.auth.uid in convParticipants(incoming().conversationId);
+
+      // Recipient claims pending transfer
+      allow update: if signedIn() && notRestricted()
+        && resource.data.status == 'pending'
+        && incoming().status == 'claimed'
+        && incoming().claimedBy == request.auth.uid
+        && request.auth.uid != resource.data.senderUid
+        && (
+          resource.data.recipientUid == request.auth.uid
+          || (resource.data.recipientUid == null
+              && exists(/databases/$(database)/documents/conversations/$(resource.data.conversationId))
+              && request.auth.uid in convParticipants(resource.data.conversationId))
+        )
+        && changedKeys().hasOnly(['status', 'claimedBy', 'claimedByName', 'claimedAt', 'updatedAt']);
+
+      // Sender cancels/refunds unclaimed transfer
+      allow update: if signedIn()
+        && resource.data.status == 'pending'
+        && resource.data.senderUid == request.auth.uid
+        && incoming().status == 'cancelled'
+        && changedKeys().hasOnly(['status', 'cancelledAt', 'updatedAt']);
+
+      allow delete: if false;
     }
 
     // ---------------- Posts (feed) ----------------

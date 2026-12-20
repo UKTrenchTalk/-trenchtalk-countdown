@@ -1910,3 +1910,32 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 .tt-social-secondary { margin-top: 2px; }
 .tt-social-secondary .tt-social-button { display: inline-flex; align-items: center; gap: 6px; }
 .tt-social-secondary .tt-social-button.is-report { color: var(--tt-danger); }
+
+
+/* ======================== Pre-Launch UI Neatening & Polish ======================== */
+html, body {
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--tt-primary) 75%, transparent);
+  outline-offset: 2px;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--tt-primary) 25%, var(--tt-border)) transparent;
+}
+.ttdm-chat-head { gap: 10px; }
+.ttdm-chat-title { min-width: 0; flex: 1; }
+.ttdm-chat-title strong, .ttdm-chat-title small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .ttdm-head-pill span { display: none; }
+  .ttdm-head-pill { padding: 7px 9px; }
+  .ttdm-encrypted-label { display: none; }
+}

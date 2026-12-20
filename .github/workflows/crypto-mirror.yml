@@ -27,7 +27,7 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund --no-package-lock
         working-directory: scripts/crypto-mirror
-      - name: Mirror (dry run automatically if FIREBASE_SERVICE_ACCOUNT secret is not set)
+      - name: Mirror X crypto accounts to Firestore
         working-directory: scripts/crypto-mirror
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

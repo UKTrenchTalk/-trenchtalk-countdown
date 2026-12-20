@@ -1,5 +1,5 @@
 // TrenchTalk crypto X mirror — pure code, no API keys, no AI. Runs from GitHub Actions.
-// Reads public X syndication timelines, re-hosts photos on TrenchTalk's Cloudinary,
+// Reads public X syndication timelines, re-hosts photos/video thumbnails on TrenchTalk's Cloudinary,
 // writes native posts (no X links) for the xmirror_* bot accounts into Firestore.
 // Env: FIREBASE_SERVICE_ACCOUNT (JSON, GitHub secret). DRY_RUN=1 skips all writes/uploads.
 import fs from "node:fs";
@@ -7,19 +7,39 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const HANDLES = ["solana","ethereum","binance","bitcoin","coinbase","base","phantom","jupiterexchange","pumpfun","chainlink","avax","arbitrum","hyperliquidx","metamask"];
-const DRY = process.env.DRY_RUN === "1" || !process.env.FIREBASE_SERVICE_ACCOUNT;
-const MAX_NEW = +(process.env.MAX_NEW || 3);
-const MAX_AGE_MS = +(process.env.MAX_AGE_HOURS || 72) * 3600e3;
-const MIN_QUOTE_LEN = 60;
+const HANDLES = [
+  "solana", "ethereum", "binance", "bitcoin", "coinbase", "base",
+  "phantom", "jupiterexchange", "pumpfun", "chainlink", "avax",
+  "arbitrum", "hyperliquidx", "metamask",
+];
+const EXPLICIT_DRY = process.env.DRY_RUN === "1";
+const HAS_SA = Boolean(process.env.FIREBASE_SERVICE_ACCOUNT && process.env.FIREBASE_SERVICE_ACCOUNT.trim());
+const DRY = EXPLICIT_DRY;
+const MAX_NEW = +(process.env.MAX_NEW || 4);
+const MAX_AGE_MS = +(process.env.MAX_AGE_HOURS || 168) * 3600e3; // 7 days so quieter accounts still populate
+const MIN_QUOTE_LEN = 30;
 const X_HOSTS = /(^|\.)(x\.com|twitter\.com|t\.co)$/i;
-const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const USER_AGENTS = [
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const jitter = (base, spread = 1500) => base + Math.floor(Math.random() * spread);
+
+if (!DRY && !HAS_SA) {
+  console.error("ERROR: FIREBASE_SERVICE_ACCOUNT secret is missing! Set it in GitHub repo Settings > Secrets > Actions (or pass DRY_RUN=1 to test fetch only).");
+  process.exit(1);
+}
 
 function cloudCfg() {
   const s = fs.readFileSync(path.join(HERE, "../../src/communities/communityService.js"), "utf8");
-  return { cloud: s.match(/const POST_CLOUD\s*=\s*"([^"]+)"/)[1], preset: s.match(/const POST_PRESET\s*=\s*"([^"]+)"/)[1] };
+  return {
+    cloud: s.match(/const POST_CLOUD\s*=\s*"([^"]+)"/)[1],
+    preset: s.match(/const POST_PRESET\s*=\s*"([^"]+)"/)[1],
+  };
 }
+
 async function rehost(url) {
   const { cloud, preset } = cloudCfg();
   const body = new URLSearchParams({ file: url, upload_preset: preset, folder: "trenchtalk/communities" });
@@ -30,11 +50,25 @@ async function rehost(url) {
   return j.secure_url;
 }
 
-async function fetchTimeline(handle) {
-  const url = `https://syndication.twitter.com/srv/timeline-profile/screen-name/${handle}?showReplies=false`;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html" } });
-    if (r.status === 429) { await sleep(12000 * (attempt + 1)); continue; }
+async function fetchTimeline(handle, maxAttempts = 3) {
+  const url = `https://syndication.twitter.com/srv/timeline-profile/screen-name/${encodeURIComponent(handle)}?showReplies=false`;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const ua = USER_AGENTS[(attempt + handle.length) % USER_AGENTS.length];
+    const r = await fetch(url, {
+      headers: {
+        "User-Agent": ua,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Cache-Control": "no-cache",
+      },
+    });
+    if (r.status === 429) {
+      const waitMs = jitter(15000 * (attempt + 1), 4000);
+      if (attempt < maxAttempts - 1) { await sleep(waitMs); continue; }
+      const err = new Error("HTTP 429 (rate limited)");
+      err.rateLimited = true;
+      throw err;
+    }
     if (!r.ok) throw new Error("HTTP " + r.status);
     const html = await r.text();
     const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
@@ -42,10 +76,14 @@ async function fetchTimeline(handle) {
     const entries = JSON.parse(m[1])?.props?.pageProps?.timeline?.entries || [];
     return entries.filter((e) => e.type === "tweet" && e.content?.tweet).map((e) => e.content.tweet);
   }
-  throw new Error("HTTP 429 (rate limited)");
+  const err = new Error("HTTP 429 (rate limited)");
+  err.rateLimited = true;
+  throw err;
 }
 
-const decode = (s) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const decode = (s) =>
+  s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+
 function cleanText(t) {
   let text = t.full_text || t.text || "";
   const [from, to] = t.display_text_range || [0, text.length];
@@ -56,8 +94,14 @@ function cleanText(t) {
     if (!exp) return "";
     try { return X_HOSTS.test(new URL(exp).hostname) ? "" : exp; } catch { return ""; }
   });
-  return decode(text).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/[ \t]{2,}/g, " ").trim();
+  return decode(text)
+    .replace(/^\d+\/\d*\s*/, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
 }
+
 const cashtags = (text) => {
   const out = [];
   for (const m of text.matchAll(/(^|[^\w$])\$([A-Za-z][A-Za-z0-9]{1,9})\b/g)) {
@@ -71,18 +115,23 @@ const cashtags = (text) => {
 function pick(handle, tweets) {
   const out = [];
   const now = Date.now();
-  for (const t of tweets.sort((a, b) => (BigInt(b.id_str) > BigInt(a.id_str) ? 1 : -1))) {
+  const sorted = [...tweets].sort((a, b) => {
+    try { return BigInt(b.id_str) > BigInt(a.id_str) ? 1 : -1; } catch { return 0; }
+  });
+  for (const t of sorted) {
     if (t.retweeted_status || t.in_reply_to_status_id_str || (t.full_text || "").startsWith("RT @")) continue;
-    if (t.user?.screen_name && t.user.screen_name.toLowerCase() !== handle) continue;
+    if (t.user?.screen_name && t.user.screen_name.toLowerCase() !== handle.toLowerCase()) continue;
     const created = new Date(t.created_at);
     if (isNaN(created) || now - created > MAX_AGE_MS) continue;
     const media = t.extended_entities?.media || t.entities?.media || [];
-    if (media.some((m) => m.type === "video" || m.type === "animated_gif")) continue;
     const text = cleanText(t);
     if (!text) continue;
     if (t.is_quote_status && text.length < MIN_QUOTE_LEN) continue;
-    if (/^\d+\//.test(text)) continue; // thread opener
-    const photos = media.filter((m) => m.type === "photo").map((m) => m.media_url_https).slice(0, 4);
+    // Include photos AND video/GIF poster thumbnails so rich crypto announcements aren't dropped
+    const photos = media
+      .filter((m) => (m.type === "photo" || m.type === "video" || m.type === "animated_gif") && m.media_url_https)
+      .map((m) => m.media_url_https)
+      .slice(0, 4);
     out.push({ id: t.id_str, created, text: text.slice(0, 2000), photos });
     if (out.length >= MAX_NEW) break;
   }
@@ -90,44 +139,94 @@ function pick(handle, tweets) {
 }
 
 let db = null;
+let Timestamp = null;
 if (!DRY) {
   const { initializeApp, cert } = await import("firebase-admin/app");
-  const { getFirestore } = await import("firebase-admin/firestore");
+  const { getFirestore, Timestamp: FsTimestamp } = await import("firebase-admin/firestore");
   initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)), projectId: "trenchtalk-fcd4f" });
   db = getFirestore();
+  Timestamp = FsTimestamp;
 }
-const { Timestamp } = DRY ? {} : await import("firebase-admin/firestore");
 
 let ok = 0, failed = 0, published = 0;
+const retryQueue = [];
+
+async function processHandle(handle, attempts = 2) {
+  const tweets = await fetchTimeline(handle, attempts);
+  const fresh = pick(handle, tweets);
+  ok++;
+  let n = 0;
+  if (DRY) {
+    console.log(`${handle}: ${tweets.length} tweets fetched, ${fresh.length} candidates (dry run)`);
+    return;
+  }
+  const uid = `xmirror_${handle}`;
+  const profSnap = await db.doc(`publicProfiles/${uid}`).get();
+  const prof = profSnap.data();
+  if (!prof) {
+    console.log(`${handle}: no publicProfiles/${uid}, skipped`);
+    return;
+  }
+  for (const c of fresh) {
+    const ref = db.doc(`posts/xm${c.id}`);
+    if ((await ref.get()).exists) continue;
+    const media = [];
+    for (const u of c.photos) {
+      try {
+        media.push(await rehost(u.includes("?") ? u : u + "?name=large"));
+      } catch (imgErr) {
+        console.warn(`${handle} media rehost skipped: ${imgErr.message}`);
+      }
+    }
+    await ref.create({
+      authorUid: uid,
+      authorName: String(prof.displayName || handle).slice(0, 60),
+      authorUsername: prof.username || handle,
+      authorAvatarUrl: prof.avatarUrl || "",
+      text: c.text,
+      media,
+      coinTags: cashtags(c.text),
+      createdAt: Timestamp.fromDate(c.created),
+      likeCount: 0,
+      replyCount: 0,
+      repostCount: 0,
+      mirrorSource: "x",
+      mirrorId: c.id,
+    });
+    n++;
+    published++;
+  }
+  console.log(`${handle}: ${tweets.length} fetched, ${n} published`);
+}
+
 for (const handle of [...HANDLES].sort(() => Math.random() - 0.5)) {
   try {
-    const tweets = await fetchTimeline(handle);
-    const fresh = pick(handle, tweets);
-    ok++;
-    let n = 0;
-    if (DRY) { console.log(`${handle}: ${tweets.length} tweets fetched, ${fresh.length} candidates (dry run)`); await sleep(2500); continue; }
-    const uid = `xmirror_${handle}`;
-    const prof = (await db.doc(`publicProfiles/${uid}`).get()).data();
-    if (!prof) { console.log(`${handle}: no publicProfiles/${uid}, skipped`); continue; }
-    for (const c of fresh) {
-      const ref = db.doc(`posts/xm${c.id}`);
-      if ((await ref.get()).exists) continue;
-      const media = [];
-      for (const u of c.photos) media.push(await rehost(u.includes("?") ? u : u + "?name=large"));
-      await ref.create({
-        authorUid: uid, authorName: String(prof.displayName).slice(0, 60), authorUsername: prof.username,
-        authorAvatarUrl: prof.avatarUrl, text: c.text, media, coinTags: cashtags(c.text),
-        createdAt: Timestamp.fromDate(c.created), likeCount: 0, replyCount: 0, repostCount: 0,
-        mirrorSource: "x", mirrorId: c.id,
-      });
-      n++; published++;
-    }
-    console.log(`${handle}: ${tweets.length} fetched, ${n} published`);
+    await processHandle(handle, 2);
   } catch (e) {
-    failed++;
-    console.log(`${handle}: FAILED ${e.message}`);
+    if (e.rateLimited) {
+      console.log(`${handle}: rate-limited (429), queued for retry pass`);
+      retryQueue.push(handle);
+    } else {
+      failed++;
+      console.log(`${handle}: FAILED ${e.message}`);
+    }
   }
-  await sleep(2500);
+  await sleep(jitter(3500, 2000));
 }
+
+if (retryQueue.length > 0) {
+  console.log(`Cooling down 45s before retrying ${retryQueue.length} rate-limited handles...`);
+  await sleep(45000);
+  for (const handle of retryQueue) {
+    try {
+      await processHandle(handle, 2);
+    } catch (e) {
+      failed++;
+      console.log(`${handle} (retry): FAILED ${e.message}`);
+    }
+    await sleep(jitter(5000, 2500));
+  }
+}
+
 console.log(`done: ${ok} ok, ${failed} failed, ${published} published${DRY ? " (dry run)" : ""}`);
 if (ok === 0) process.exit(1);
