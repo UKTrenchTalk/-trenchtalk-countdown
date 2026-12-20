@@ -2306,16 +2306,7 @@ useEffect(() => {
                   )}
                   <NotAdvice variant="rail" onOpenRisk={() => openLegal("risk")} />
                 </section>
-                <section className="tt-rail-card">
-                  <header><h3>Your circle</h3></header>
-                  <div className="tt-rail-stats">
-                    <button type="button" onClick={() => navigate("notifications")}><strong>{friendRequests.length}</strong><span>Requests</span></button>
-                    <button type="button" onClick={() => navigate("messages")}><strong>{unreadMessageCount}</strong><span>Unread</span></button>
-                    <button type="button" onClick={() => navigate("messages")}><strong>{messageContacts.length}</strong><span>Friends</span></button>
-                  </div>
-                </section>
                 <GetAppCard />
-                <p className="tt-rail-footer">TrenchTalk · Community without limits.</p>
                 <LegalLinks onOpen={openLegal} />
               </aside>
             </div>
