@@ -111,7 +111,7 @@ function FeaturedCard({ compact = false, className = "" }) {
 }
 
 // Public sign-in stays locked until launch; the countdown sits over the main button.
-const LAUNCH_AT_MS = new Date("2026-12-20T12:00:00Z").getTime();
+const LAUNCH_AT_MS = new Date("2026-12-20T16:00:00Z").getTime();
 const ADMIN_PASSCODE = "LOWKAXBI";
 const BETA_PASSCODE = "YEPIMALLOWEDTOBETATEST";
 const BETA_UNLOCK_KEY = "tt-beta-unlocked-v2";

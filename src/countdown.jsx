@@ -6,7 +6,7 @@ const BETA_PASSCODE = "YEPIMALLOWEDTOBETATEST";
 const BETA_UNLOCK_KEY = "tt-beta-unlocked-v2";
 
 export default function Countdown({ onLogin }) {
-  const launchDate = new Date("2026-12-20T12:00:00Z").getTime();
+  const launchDate = new Date("2026-12-20T16:00:00Z").getTime();
 
   const [time, setTime] = useState({
     days: "00",
