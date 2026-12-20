@@ -39,21 +39,62 @@ function randomSessionId(prefix = "wl") {
 }
 
 // ---------------- Cross-device linked wallet on users/{uid} ----------------
+function linkedCacheKey(uid) {
+  return `tt_linked_wallet_v1_${uid}`;
+}
+
+export function getCachedLinkedWallet(uid) {
+  if (!uid || typeof localStorage === "undefined") return { address: "", provider: "" };
+  try {
+    const raw = localStorage.getItem(linkedCacheKey(uid));
+    if (!raw) return { address: "", provider: "" };
+    const parsed = JSON.parse(raw);
+    return { address: String(parsed?.address || ""), provider: String(parsed?.provider || "") };
+  } catch {
+    return { address: "", provider: "" };
+  }
+}
+
+function writeLinkedCache(uid, address, provider) {
+  if (!uid || typeof localStorage === "undefined") return;
+  try {
+    if (address) {
+      localStorage.setItem(linkedCacheKey(uid), JSON.stringify({ address, provider }));
+    } else {
+      localStorage.removeItem(linkedCacheKey(uid));
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function saveLinkedWallet(uid, { address, provider = "Solana" }) {
   if (!uid || !address) return;
+  const cleanAddress = String(address).trim();
+  const cleanProvider = String(provider || "Solana").slice(0, 40);
+  writeLinkedCache(uid, cleanAddress, cleanProvider);
   try {
     await updateDoc(doc(db, "users", uid), {
-      walletAddress: String(address).trim(),
-      walletProvider: String(provider || "Solana").slice(0, 40),
+      walletAddress: cleanAddress,
+      walletProvider: cleanProvider,
       walletLinkedAt: serverTimestamp(),
     });
   } catch {
-    // Fallback if rules/doc haven't deployed yet
+    try {
+      await setDoc(doc(db, "users", uid), {
+        walletAddress: cleanAddress,
+        walletProvider: cleanProvider,
+        walletLinkedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch {
+      /* localStorage cache still preserves connection on this device */
+    }
   }
 }
 
 export async function clearLinkedWallet(uid) {
   if (!uid) return;
+  writeLinkedCache(uid, "", "");
   try {
     await updateDoc(doc(db, "users", uid), {
       walletAddress: "",
@@ -78,13 +119,28 @@ export async function getLinkedWallet(uid) {
 
 export function subscribeLinkedWallet(uid, cb) {
   if (!uid) { cb({ address: "", provider: "" }); return () => {}; }
+  const cached = getCachedLinkedWallet(uid);
+  if (cached.address) cb(cached);
   return onSnapshot(
     doc(db, "users", uid),
     (snap) => {
       const d = snap.data() || {};
-      cb({ address: d.walletAddress || "", provider: d.walletProvider || "" });
+      const addr = d.walletAddress || "";
+      const prov = d.walletProvider || "";
+      if (addr) {
+        writeLinkedCache(uid, addr, prov);
+        cb({ address: addr, provider: prov });
+      } else if ("walletAddress" in d && d.walletAddress === "") {
+        // Explicit disconnect synced from another device
+        writeLinkedCache(uid, "", "");
+        cb({ address: "", provider: "" });
+      } else {
+        // Field not yet written in Firestore; keep local cache if present
+        const fallback = getCachedLinkedWallet(uid);
+        cb(fallback);
+      }
     },
-    () => cb({ address: "", provider: "" })
+    () => cb(getCachedLinkedWallet(uid))
   );
 }
 

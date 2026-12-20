@@ -25,6 +25,7 @@ import WalletConnectQr, { QrIcon } from "./WalletConnectQr.jsx";
 import {
   clearLinkedWallet,
   createWalletLinkSession,
+  getCachedLinkedWallet,
   saveLinkedWallet,
   subscribeLinkedWallet,
   subscribeWalletLinkSession,
@@ -642,7 +643,7 @@ function WalletHome({ user, profile }) {
   const [hidden, toggleHidden] = useHideBalances();
   const { connection } = useConnection();
   const { publicKey, wallet, connected, connecting, disconnect, wallets } = useWallet();
-  const [linked, setLinked] = useState({ address: "", provider: "" });
+  const [linked, setLinked] = useState(() => getCachedLinkedWallet(user?.uid || ""));
   const [chatData, setChatData] = useState({ pendingClaims: [], totals: { sentSol: 0, sentUsdc: 0, receivedSol: 0, receivedUsdc: 0 } });
   const [claimingId, setClaimingId] = useState("");
   const [claimNote, setClaimNote] = useState("");
@@ -892,7 +893,7 @@ function WalletHome({ user, profile }) {
         <ConnectSheet
           uid={uid}
           onClose={() => setSheet(null)}
-          onBridgeLinked={(w) => setLinked(w)}
+          onBridgeLinked={(w) => { setLinked(w); if (uid && w?.address) saveLinkedWallet(uid, w); }}
         />
       )}
       {sheet?.type === "send" && assets.length > 0 && (
