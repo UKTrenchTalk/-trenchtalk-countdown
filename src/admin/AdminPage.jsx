@@ -9,13 +9,15 @@ import {
 import "./admin.css";
 import { PremiumCodesTab, UserPremiumBlock } from "../premium/AdminPremium.jsx"; // TC-46
 import { isPremiumActive } from "../premium/premium.js"; // TC-46
+import { listCommunities } from "../communities/communityService.js";
+import { setFeaturedCommunity, watchFeaturedConfig } from "../communities/communityV2Service.js";
 
 const denied = (e) => /permission|denied/i.test(String(e?.code || e?.message || ""));
 const ms = (v) => (v?.toMillis ? v.toMillis() : 0);
 const when = (v) => { const t = typeof v === "number" ? v : ms(v); return t ? new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "just now"; };
 const num = (n) => (n == null ? "—" : Number(n).toLocaleString());
 
-const TABS = [["stats", "Overview"], ["users", "Users"], ["reports", "Reports"], ["premium", "Premium codes"], ["audit", "Audit log"]];
+const TABS = [["stats", "Overview"], ["users", "Users"], ["reports", "Reports"], ["featured", "Featured"], ["premium", "Premium codes"], ["audit", "Audit log"]];
 
 export default function AdminPage({ user, focusUid = "", onFocusDone, onOpenProfile, onOpenPost, onOpenCommunity }) {
   const [tab, setTab] = useState("stats");
@@ -43,6 +45,7 @@ export default function AdminPage({ user, focusUid = "", onFocusDone, onOpenProf
       {tab === "stats" && <StatsTab />}
       {tab === "users" && <UsersTab actor={user} selected={selected} onSelect={setSelected} onOpenProfile={onOpenProfile} />}
       {tab === "reports" && <ReportsTab actor={user} onPickUser={pick} onOpenProfile={onOpenProfile} onOpenPost={onOpenPost} onOpenCommunity={onOpenCommunity} />}
+      {tab === "featured" && <FeaturedCommunityTab actor={user} onOpenCommunity={onOpenCommunity} />}
       {tab === "premium" && <PremiumCodesTab actor={user} />}
       {tab === "audit" && <AuditTab onPickUser={pick} />}
     </main>
@@ -338,6 +341,90 @@ function AuditTab({ onPickUser }) {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/* ---------------- Featured Community (Communities v2) ---------------- */
+function FeaturedCommunityTab({ actor, onOpenCommunity }) {
+  const [communities, setCommunities] = useState([]);
+  const [cfg, setCfg] = useState(null);
+  const [pickedId, setPickedId] = useState("");
+  const [tagline, setTagline] = useState("");
+  const [filter, setFilter] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    listCommunities({ sort: "members" }).then(page => setCommunities(page.items || [])).catch(() => {});
+    return watchFeaturedConfig(data => {
+      setCfg(data);
+      if (data?.featuredCommunityId) setPickedId(data.featuredCommunityId);
+      if (data?.featuredTagline !== undefined) setTagline(data.featuredTagline || "");
+    });
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return communities;
+    return communities.filter(c => (c.name || "").toLowerCase().includes(q) || (c.id || "").toLowerCase().includes(q));
+  }, [communities, filter]);
+
+  const active = communities.find(c => c.id === pickedId) || null;
+
+  async function save(e) {
+    e.preventDefault();
+    if (!pickedId) return;
+    setSaving(true); setStatus("");
+    try {
+      await setFeaturedCommunity(actor, { featuredCommunityId: pickedId, featuredTagline: tagline });
+      setStatus("Featured community updated live.");
+    } catch (err) {
+      setStatus(err?.message || "Failed to update featured community.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="tt-admin-section">
+      <div className="tt-admin-section-head">
+        <h2>Featured Community</h2>
+        {active && onOpenCommunity && (
+          <button type="button" className="tt-admin-btn" onClick={() => onOpenCommunity(active.id)}>Open c/{active.id} ↗</button>
+        )}
+      </div>
+      <p className="tt-admin-muted">Pick which community takes over the full-width Featured Community Hero Banner at the top of the Communities tab.</p>
+
+      <form onSubmit={save} style={{ display: "grid", gap: 14, maxWidth: 620, marginTop: 12 }}>
+        <label style={{ display: "grid", gap: 6 }}>
+          <strong>Filter communities</strong>
+          <input className="tt-admin-input" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Search by name or slug…" />
+        </label>
+
+        <label style={{ display: "grid", gap: 6 }}>
+          <strong>Select featured community</strong>
+          <select className="tt-admin-input" value={pickedId} onChange={e => setPickedId(e.target.value)} required>
+            <option value="">-- Choose a community --</option>
+            {filtered.map(c => (
+              <option key={c.id} value={c.id}>{c.name} (c/{c.id} · {(c.memberCount || 0).toLocaleString()} members)</option>
+            ))}
+          </select>
+        </label>
+
+        <label style={{ display: "grid", gap: 6 }}>
+          <strong>Custom hero tagline override <em>(optional)</em></strong>
+          <input className="tt-admin-input" value={tagline} onChange={e => setTagline(e.target.value)} maxLength={180} placeholder="Leave blank to use the community's own description" />
+        </label>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <button type="submit" className="tt-admin-btn is-primary" disabled={saving || !pickedId}>
+            {saving ? "Saving…" : "Set Featured Community"}
+          </button>
+          {cfg?.featuredCommunityId && <small className="tt-admin-muted">Current live: c/{cfg.featuredCommunityId}</small>}
+        </div>
+        {status && <p style={{ margin: 0, fontWeight: 700 }}>{status}</p>}
+      </form>
     </section>
   );
 }

@@ -1,22 +1,75 @@
-// Communities: browse/search/discover, my communities, create, and the
-// community view. Lazy-loaded from App so it doesn't weigh on first paint.
+// Communities v2: Featured Community Hero Banner, split Public Communities divider,
+// crisp native SVG filter tabs (zero cheap emojis), Access Mode badges, and Community View.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase.js";
 import Icon from "../components/Icon.jsx";
 import CommunityForm from "./CommunityForm.jsx";
 import CommunityView, { CommunityIcon } from "./CommunityView.jsx";
-import { MentionDot } from "../mentions/MentionPicker.jsx"; // TC-54
+import { MentionDot } from "../mentions/MentionPicker.jsx";
 import { createCommunity, joinCommunity, listCommunities, listMyCommunities, pruneMyCommunities, searchCommunities } from "./communityService.js";
+import { watchFeaturedConfig } from "./communityV2Service.js";
 import "./communities.css";
 import "./communities21.css";
 import "./communities30.css";
+import "./communitiesV2.css";
+
+function TabSvg({ id }) {
+  if (id === "trending") {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 2c.5 4-2 6.5-2 9.5a4 4 0 0 0 8 0c0-2-1-3.5-2-5-.5 1.5-1.5 2-2 2 0-2.5-.5-5-2-6.5z" />
+        <path d="M8.5 14.5A5.5 5.5 0 1 0 19 13" />
+      </svg>
+    );
+  }
+  if (id === "members") {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+    </svg>
+  );
+}
+
+function LockSvg({ size = 12 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </svg>
+  );
+}
+
+function AccessBadge({ community }) {
+  if (community.accessMode === "paywall") {
+    const p = community.paywall;
+    const label = p?.price ? (p.currency === "SOL" ? `${p.price} SOL` : `$${p.price}`) : "Paid";
+    return <span className="ttv2-mode-badge is-paywall"><LockSvg size={10} /> {label}</span>;
+  }
+  if (community.accessMode === "application") {
+    return <span className="ttv2-mode-badge is-app">Apply</span>;
+  }
+  if (community.visibility === "private") {
+    return <span className="ttv2-mode-badge"><LockSvg size={10} /> Private</span>;
+  }
+  return null;
+}
 
 export function CommunityCard({ community, joined, onOpen, onJoin, busy }) {
   const open = (event) => {
     if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault(); onOpen(community.id);
   };
+  const restricted = community.visibility === "private" || community.accessMode === "application" || community.accessMode === "paywall";
   return (
     <article className="tt-cm-card is-mention-host" role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
       <MentionDot match={n => n.surface === "community" && n.communityId === community.id} className="is-corner" label={`You were mentioned in c/${community.id}`} />
@@ -26,16 +79,17 @@ export function CommunityCard({ community, joined, onOpen, onJoin, busy }) {
         <div className="tt-cm-card-head">
           <div className="tt-cm-card-title">
             <strong>{community.name}</strong>
-            <small>c/{community.id}{community.visibility === "private" && " · 🔒"}</small>
+            <small>c/{community.id}</small>
           </div>
           {onJoin && (joined
             ? <span className="tt-cm-card-joined">Joined</span>
-            : <button type="button" className="tt-cm-join is-small" disabled={busy} onClick={(event) => { event.stopPropagation(); onJoin(community); }}>{community.visibility === "private" ? "View" : "Join"}</button>)}
+            : <button type="button" className="tt-cm-join is-small" disabled={busy} onClick={(event) => { event.stopPropagation(); onJoin(community); }}>{community.accessMode === "application" ? "Apply" : community.accessMode === "paywall" ? "Unlock" : restricted ? "View" : "Join"}</button>)}
         </div>
         {community.description && <p className="tt-cm-card-desc">{community.description}</p>}
         <div className="tt-cm-card-foot">
           <span><Icon name="users" size={14} /> {(community.memberCount || 0).toLocaleString()}</span>
-          {community.tokenSymbol && <span className="tt-cm-card-token">${community.tokenSymbol}</span>}
+          {community.tokenSymbol && <span className="tt-cm-card-token">{"$" + community.tokenSymbol}</span>}
+          <AccessBadge community={community} />
           {(community.tags || []).slice(0, 2).map(tag => <span key={tag} className="tt-cm-tag">#{tag}</span>)}
         </div>
       </div>
@@ -43,7 +97,68 @@ export function CommunityCard({ community, joined, onOpen, onJoin, busy }) {
   );
 }
 
-/** tt30 hub card: banner strip, avatar, 2-line pitch, live/rooms/members meta and a Join / Open pill. */
+/** Featured Community Hero Banner — full-bleed banner, gradient overlay, avatar, title, tagline, bottom-right Join/Open CTA. */
+function FeaturedHeroBanner({ community, taglineOverride, joined, onOpen, onJoin, busy }) {
+  if (!community) return null;
+  const open = (event) => {
+    if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault(); onOpen(community.id);
+  };
+  const rooms = community.channels && typeof community.channels === "object" ? Object.keys(community.channels).length : 0;
+  const ctaLabel = joined
+    ? "Open Community"
+    : community.accessMode === "application"
+      ? "Apply to Join"
+      : community.accessMode === "paywall"
+        ? "Unlock Access"
+        : community.visibility === "private"
+          ? "View Community"
+          : "Join Community";
+  const bannerStyle = community.bannerUrl
+    ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` }
+    : { backgroundImage: "linear-gradient(120deg, #1d2538 0%, #2a1f3d 48%, #101827 100%)" };
+
+  return (
+    <article className="ttv2-featured-hero" style={bannerStyle} role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Featured community: ${community.name}`}>
+      <div className="ttv2-featured-overlay" />
+      <div className="ttv2-featured-top">
+        <span className="ttv2-featured-badge">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+          FEATURED COMMUNITY
+        </span>
+        <AccessBadge community={community} />
+      </div>
+
+      <div className="ttv2-featured-bottom">
+        <div className="ttv2-featured-identity">
+          <CommunityIcon community={community} size={64} className="ttv2-featured-avatar" />
+          <div className="ttv2-featured-copy">
+            <h2>{community.name}</h2>
+            <p>{taglineOverride || community.description || "Join the featured TrenchTalk community for live alpha, calls, and rooms."}</p>
+            <div className="ttv2-featured-meta">
+              <span><Icon name="users" size={13} /> {(community.memberCount || 0).toLocaleString()} members</span>
+              {rooms > 0 && <span># {rooms} rooms</span>}
+              {community.tokenSymbol && <span>{"$" + community.tokenSymbol}</span>}
+              {(community.tags || []).slice(0, 3).map(t => <span key={t}>#{t}</span>)}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className={`ttv2-featured-cta ${joined ? "is-open" : ""}`}
+          disabled={busy && !joined}
+          onClick={(e) => { e.stopPropagation(); if (joined) onOpen(community.id); else onJoin(community); }}
+        >
+          {ctaLabel}
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
+        </button>
+      </div>
+    </article>
+  );
+}
+
+/** Elevated hub card with fixed title spacing (zero banner overlap). */
 function HubCard({ community, joined, onOpen, onJoin, busy }) {
   const open = (event) => {
     if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
@@ -52,13 +167,26 @@ function HubCard({ community, joined, onOpen, onJoin, busy }) {
   const lastMs = community.lastActivityAt?.toMillis ? community.lastActivityAt.toMillis() : 0;
   const live = lastMs && Date.now() - lastMs < 60 * 60 * 1000;
   const rooms = community.channels && typeof community.channels === "object" ? Object.keys(community.channels).length : 0;
+  const btnText = joined
+    ? "Open ›"
+    : community.accessMode === "application"
+      ? "Apply"
+      : community.accessMode === "paywall"
+        ? "Unlock"
+        : community.visibility === "private"
+          ? "View"
+          : "Join";
+
   return (
     <article className="tt30-ccard is-mention-host" role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
       <MentionDot match={n => n.surface === "community" && n.communityId === community.id} className="is-corner" label={`You were mentioned in c/${community.id}`} />
       <div className="tt30-ccard-strip" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined} />
       <div className="tt30-ccard-top">
         <CommunityIcon community={community} size={50} className="tt30-ccard-icon" />
-        <div className="tt30-ccard-id"><strong>{community.name}</strong><small>c/{community.id}{community.visibility === "private" && " · 🔒"}</small></div>
+        <div className="tt30-ccard-id">
+          <strong>{community.name}</strong>
+          <small>c/{community.id} <AccessBadge community={community} /></small>
+        </div>
       </div>
       <p className="tt30-ccard-desc">{community.description || "No description yet."}</p>
       <div className="tt30-ccard-foot">
@@ -66,18 +194,18 @@ function HubCard({ community, joined, onOpen, onJoin, busy }) {
           <span><Icon name="users" size={13} /> {(community.memberCount || 0).toLocaleString()}</span>
           {live ? <span className="is-live"><i aria-hidden="true" /> Live</span> : null}
           {rooms > 0 && <span># {rooms}</span>}
-          {community.tokenSymbol && <span className="is-token">${community.tokenSymbol}</span>}
+          {community.tokenSymbol && <span className="is-token">{"$" + community.tokenSymbol}</span>}
         </div>
         <button type="button" className={`tt30-pill-btn ${joined ? "is-open" : ""}`} disabled={busy && !joined}
           onClick={(event) => { event.stopPropagation(); if (joined) onOpen(community.id); else onJoin(community); }}>
-          {joined ? "Open ›" : community.visibility === "private" ? "View" : "Join"}
+          {btnText}
         </button>
       </div>
     </article>
   );
 }
 
-function CreateModal({ user, onClose, onCreated }) {
+function CreateModal({ user, profile, onClose, onCreated }) {
   useEffect(() => {
     const key = (event) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", key);
@@ -87,13 +215,17 @@ function CreateModal({ user, onClose, onCreated }) {
     <div className="tt-cm-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="tt-cm-modal" role="dialog" aria-modal="true" aria-labelledby="tt-cm-create-title">
         <header><div><span className="tt-eyebrow">NEW COMMUNITY</span><h2 id="tt-cm-create-title">Create a community</h2></div><button type="button" className="tt-cm-icon-button" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button></header>
-        <CommunityForm onCancel={onClose} onSubmit={async (form) => { const id = await createCommunity(user, form); onCreated(id); }} />
+        <CommunityForm profile={profile} onCancel={onClose} onSubmit={async (form) => { const id = await createCommunity(user, form); onCreated(id); }} />
       </div>
     </div>
   );
 }
 
-const TABS = [["trending", "Trending", "🔥"], ["members", "Most members", "👥"], ["mine", "My communities", "⭐"]];
+const TABS = [
+  ["trending", "Hot"],
+  ["members", "Biggest"],
+  ["mine", "Joined"],
+];
 
 export default function CommunitiesPage({ user, profile, communityId, onSelect, onOpenProfile, notifications = [], onMessages, createRequested = false, onCreateHandled }) {
   const [tab, setTab] = useState("trending");
@@ -107,11 +239,25 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
   const [results, setResults] = useState(null);
   const [joinedIds, setJoinedIds] = useState(() => new Set());
   const [creating, setCreating] = useState(false);
+  const [featuredCfg, setFeaturedCfg] = useState(null);
+  const [featuredDoc, setFeaturedDoc] = useState(null);
   useEffect(() => { if (createRequested) { setCreating(true); onCreateHandled?.(); } }, [createRequested]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busyId, setBusyId] = useState("");
 
   useEffect(() => onSnapshot(collection(db, "users", user.uid, "communityMemberships"),
     snap => setJoinedIds(new Set(snap.docs.map(item => item.id))), () => {}), [user.uid]);
+
+  // Watch Admin-selected Featured Community config
+  useEffect(() => watchFeaturedConfig(setFeaturedCfg), []);
+
+  useEffect(() => {
+    const fid = featuredCfg?.featuredCommunityId || "trenchtalkhq";
+    let live = true;
+    getDoc(doc(db, "communities", fid)).then(snap => {
+      if (live) setFeaturedDoc(snap.exists() ? { id: snap.id, ...snap.data() } : null);
+    }).catch(() => { if (live) setFeaturedDoc(null); });
+    return () => { live = false; };
+  }, [featuredCfg?.featuredCommunityId]);
 
   const load = useCallback(async () => {
     setItems(null); setError("");
@@ -141,10 +287,15 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
     catch { setDone(true); } finally { setLoadingMore(false); }
   }
   async function quickJoin(community) {
-    if (community.visibility === "private") { onSelect(community.id); return; }
+    if (community.visibility === "private" || community.accessMode === "application" || community.accessMode === "paywall") {
+      onSelect(community.id);
+      return;
+    }
     setBusyId(community.id);
-    try { await joinCommunity(user, community.id); setItems(list => list?.map(item => item.id === community.id ? { ...item, memberCount: (item.memberCount || 0) + 1 } : item)); }
-    catch (joinError) { if (joinError?.code === "permission-denied") onSelect(community.id); }
+    try {
+      await joinCommunity(user, community.id);
+      setItems(list => list?.map(item => item.id === community.id ? { ...item, memberCount: (item.memberCount || 0) + 1 } : item));
+    } catch (joinError) { if (joinError?.code === "permission-denied") onSelect(community.id); }
     finally { setBusyId(""); }
   }
 
@@ -154,7 +305,6 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t]) => t);
   }, [items]);
 
-  // tt30: "Your rooms" quick-jump strip (replaces the old phone server rail).
   const [mine, setMine] = useState([]);
   useEffect(() => { let live = true; listMyCommunities(user.uid).then(list => { if (live) setMine(list || []); }).catch(() => {}); return () => { live = false; }; }, [user.uid, joinedIds.size]);
   const unreadBy = useMemo(() => {
@@ -167,13 +317,23 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
 
   const list = results ?? items;
   const jump = mine.filter((c, i, all) => c && c.id && all.findIndex(x => x?.id === c.id) === i);
+
+  // Pick Featured Community: Admin-selected -> trenchtalkhq -> first/largest item
+  const showFeatured = !results && tab !== "mine" && !tag;
+  const featuredCommunity = showFeatured
+    ? (featuredDoc || (items && items.length > 0 ? items[0] : null))
+    : null;
+  const gridList = showFeatured && featuredCommunity && Array.isArray(list)
+    ? list.filter(c => c.id !== featuredCommunity.id)
+    : list;
+
   return (
     <section className="tt-standard-page tt-cm-page tt30-hub">
       <header className="tt30-hub-head">
         <div className="tt30-hub-title">
           <span className="tt30-kicker"><i className="tt30-live-dot" aria-hidden="true" /> ALPHA ROOMS</span>
           <h1>Communities</h1>
-          <p>Rooms for your coin, your calls and your people.</p>
+          <p>Rooms, feeds, alpha calls, and bots for your coin and your people.</p>
         </div>
         <button type="button" className="tt30-new" onClick={() => setCreating(true)}><Icon name="plus" size={16} stroke={2.6} /> New</button>
       </header>
@@ -184,9 +344,13 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
           <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search communities or c/url…" aria-label="Search communities" />
         </label>
         {!results && <div className="tt30-filters" role="tablist" aria-label="Browse communities">
-          {TABS.map(([id, label, emoji]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`tt30-filter ${tab === id ? "is-on" : ""}`} onClick={() => { setTab(id); setTag(""); }}>
-            <i aria-hidden="true">{emoji}</i>{id === "mine" ? "Joined" : id === "members" ? "Biggest" : "Hot"}{id === "mine" && joinedIds.size > 0 && <em>{joinedIds.size}</em>}
-          </button>)}
+          {TABS.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} className={`tt30-filter ${tab === id ? "is-on" : ""}`} onClick={() => { setTab(id); setTag(""); }}>
+              <TabSvg id={id} />
+              <span>{label}</span>
+              {id === "mine" && joinedIds.size > 0 && <em>{joinedIds.size}</em>}
+            </button>
+          ))}
         </div>}
       </div>
 
@@ -202,6 +366,22 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
         </div>
       </div>}
 
+      {featuredCommunity && (
+        <>
+          <FeaturedHeroBanner
+            community={featuredCommunity}
+            taglineOverride={featuredCfg?.featuredTagline || ""}
+            joined={joinedIds.has(featuredCommunity.id)}
+            onOpen={onSelect}
+            onJoin={quickJoin}
+            busy={busyId === featuredCommunity.id}
+          />
+          <div className="ttv2-divider" role="separator" aria-label="Public Communities">
+            <span>Public Communities</span>
+          </div>
+        </>
+      )}
+
       {!results && tab !== "mine" && (popularTags.length > 0 || tag) && <div className="tt30-tagrow">
         {tag && <button type="button" className="tt30-tag is-on" onClick={() => setTag("")}>#{tag} ×</button>}
         {popularTags.filter(t => t !== tag).map(t => <button type="button" key={t} className="tt30-tag" onClick={() => setTag(t)}>#{t}</button>)}
@@ -209,24 +389,23 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
 
       {error && <p className="tt-cm-error" role="alert">{error} <button type="button" onClick={load}>Retry</button></p>}
 
-      {list === null ? (
+      {gridList === null ? (
         <div className="tt30-grid">{[0, 1, 2, 3].map(i => <div key={i} className="tt30-ccard is-skeleton" />)}</div>
-      ) : list.length === 0 ? (
+      ) : gridList.length === 0 ? (
         <div className="tt-cm-empty">
-          <span>{results ? "🔎" : tab === "mine" ? "🫂" : "🌱"}</span>
-          <h3>{results ? "No communities match that" : tab === "mine" ? "You haven't joined any communities yet" : "No communities yet"}</h3>
-          <p>{results ? "Try another name, or start it yourself." : tab === "mine" ? "Find one in Hot, or start your own for your coin." : "Be the first: start one for your coin, your group or your calls."}</p>
+          <h3>{results ? "No communities match that" : tab === "mine" ? "You haven't joined any communities yet" : "No other public communities yet"}</h3>
+          <p>{results ? "Try another name, or start it yourself." : tab === "mine" ? "Find one in Hot, or start your own for your coin." : "Start a new community for your coin, group or calls."}</p>
           <div className="tt-cm-empty-actions">
             <button type="button" className="tt-button-primary" onClick={() => setCreating(true)}>Create a community</button>
             {tab === "mine" && !results && <button type="button" className="tt-button-ghost" onClick={() => setTab("trending")}>Browse hot</button>}
           </div>
         </div>
       ) : (
-        <div className="tt30-grid">{list.map(community => <HubCard key={community.id} community={community} joined={joinedIds.has(community.id)} onOpen={onSelect} onJoin={quickJoin} busy={busyId === community.id} />)}</div>
+        <div className="tt30-grid">{gridList.map(community => <HubCard key={community.id} community={community} joined={joinedIds.has(community.id)} onOpen={onSelect} onJoin={quickJoin} busy={busyId === community.id} />)}</div>
       )}
       {!results && tab !== "mine" && !done && items?.length > 0 && <button type="button" className="tt-cm-more" disabled={loadingMore} onClick={more}>{loadingMore ? "Loading…" : "Show more"}</button>}
 
-      {creating && <CreateModal user={user} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); onSelect(id); }} />}
+      {creating && <CreateModal user={user} profile={profile} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); onSelect(id); }} />}
     </section>
   );
 }

@@ -33,6 +33,10 @@ import { db } from "../firebase.js";
 import "./communities21.css";
 import "./communities12.css";
 import "./communities30.css";
+import "./communitiesV2.css";
+import { watchMyApplication } from "./communityV2Service.js";
+import { postWelcomeMessage } from "./communityBots.js";
+import { AlphaCallsTab, ApplyModal, CommunityFeedTab, InviteToDmModal, PaywallGateCard, RaidsPulseTab, SentimentMeterWidget } from "./CommunityFeaturesV2.jsx";
 import MobileHomePanel, { ChannelSheet, useChannelMarks, useIsPhone } from "./MobileCommunityHub.jsx";
 
 /* out24: phone full-screen channel chat. The layout itself is pure CSS (mobile23.css). This only tells CSS how
@@ -716,6 +720,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   const [member, setMember] = useState(undefined);
   const [banned, setBanned] = useState(false);
   const [requested, setRequested] = useState(false);
+  const [myApp, setMyApp] = useState(null);
   const [prefs, setPrefs] = useState(null);
   const [adultFlag, setAdultFlag] = useState(false);
   const [active, setActive] = useState("");
@@ -771,6 +776,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   useEffect(() => { if (focusId && active) { const id = focusId; setFocusId(null); setTimeout(() => revealPost(id), 300); } }, [focusId, active]);
   useEffect(() => watchMembership(communityId, user.uid, setMember), [communityId, user.uid]);
   useEffect(() => watchBan(communityId, user.uid, setBanned), [communityId, user.uid]);
+  useEffect(() => watchMyApplication(communityId, user.uid, setMyApp), [communityId, user.uid]);
   useEffect(() => watchRequest(communityId, user.uid, setRequested), [communityId, user.uid]);
   useEffect(() => (member ? watchMembershipPrefs(user.uid, communityId, setPrefs) : (setPrefs(null), undefined)), [communityId, user.uid, Boolean(member)]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => watchAgeGate(user.uid, setAdultFlag), [user.uid]);
@@ -829,10 +835,14 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   if (owner) action = <span className="tt-cm-owner-chip">👑 You own this</span>;
   else if (member) action = <button type="button" className="tt-cm-join is-joined" disabled={busy} onClick={() => window.confirm(`Leave c/${community.id}?`) && run(() => leaveCommunity(user, community.id))}><span className="when-idle">Joined</span><span className="when-hover">Leave</span></button>;
   else if (banned) action = <span className="tt-cm-owner-chip is-danger">Banned</span>;
+  else if (community.accessMode === "application") action = myApp
+    ? <span className="tt-cm-join is-joined">Application Pending</span>
+    : <button type="button" className="tt-cm-join" disabled={busy} onClick={() => setModal({ kind: "apply" })}>Apply to Join</button>;
+  else if (community.accessMode === "paywall") action = <button type="button" className="tt-cm-join" disabled={busy} onClick={() => setView("paywall")}>Unlock Access</button>;
   else if (community.visibility === "private") action = requested
     ? <button type="button" className="tt-cm-join is-joined" disabled={busy} onClick={() => run(() => cancelRequest(user, community.id))}>Requested</button>
     : <button type="button" className="tt-cm-join" disabled={busy} onClick={() => run(() => requestToJoin(user, community.id))}>Request to join</button>;
-  else action = <button type="button" className="tt-cm-join" disabled={busy} onClick={() => run(() => joinCommunity(user, community.id))}>Join</button>;
+  else action = <button type="button" className="tt-cm-join" disabled={busy} onClick={() => run(async () => { await joinCommunity(user, community.id); postWelcomeMessage(community, user, profile).catch(() => {}); })}>Join</button>;
 
   const channel = struct.channels[active];
   const myRoles = memberRoles(member).filter(id => struct.roles[id]).sort((a, b) => struct.roles[b].position - struct.roles[a].position);
@@ -876,6 +886,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   );
   const pulse = (
     <div className="tt30-pulse">
+      <SentimentMeterWidget communityId={community.id} user={user} isMember={Boolean(member)} compact />
       <section className="tt30-card">
         <h3 className="tt30-card-title">About</h3>
         {community.description ? <p className="tt30-about">{community.description}</p> : <p className="tt30-muted">No description yet.</p>}
@@ -904,6 +915,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
         <h3 className="tt30-card-title">Quick actions</h3>
         <div className="tt30-actions">
           {base.has("createInvite") && <button type="button" className="tt30-action is-accent" onClick={invite}><Icon name="send" size={15} />{copiedInvite ? "Link copied ✓" : "Invite link"}</button>}
+          {member && <button type="button" className="tt30-action" onClick={close(() => setModal({ kind: "inviteDm" }))}><Icon name="users" size={15} />Invite to DM</button>}
           {canManageRooms && <button type="button" className="tt30-action" onClick={close(() => setModal({ kind: "channel" }))}><Icon name="plus" size={15} />Create room</button>}
           {canManageRooms && <button type="button" className="tt30-action" onClick={close(() => setSheet(true))}><Icon name="more" size={15} />Manage rooms</button>}
           {member && <button type="button" className="tt30-action" onClick={close(() => setModal({ kind: "notify" }))}><Icon name="bell" size={15} />Notifications</button>}
@@ -941,7 +953,8 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
             </div>
             <div className="tt30-topbar-actions">
               {action}
-              {base.has("createInvite") && <button type="button" className="tt30-hero-btn" onClick={invite}><Icon name="send" size={15} />{copiedInvite ? "Copied ✓" : "Invite"}</button>}
+              {base.has("createInvite") && <button type="button" className="tt30-hero-btn" onClick={invite}><Icon name="send" size={15} />{copiedInvite ? "Copied ✓" : "Invite link"}</button>}
+              {member && <button type="button" className="tt30-hero-btn" onClick={() => setModal({ kind: "inviteDm" })}><Icon name="users" size={15} />Invite DM</button>}
               {manager && <button type="button" className="tt30-hero-btn" onClick={() => setModal({ kind: "settings" })}><Icon name="settings" size={15} />Settings</button>}
               <CommunityMenu onPick={onMenu} prefs={prefs} />
             </div>
@@ -995,9 +1008,46 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 {visibleChannels.map(([id, ch]) => <button key={id} type="button" role="tab" aria-selected={view === "channel" && active === id} className={`tt-cm-pill ${view === "channel" && active === id ? "is-active" : ""}`} onClick={() => selectChannel(id)}><ChannelGlyph channel={ch} /><span>{ch.name}</span>{!(view === "channel" && active === id) && <MentionDot match={roomMention(id)} className="is-inline" />}</button>)}
               </div>}
             </div>
-            {view === "members" ? (canRead ? <MembersView onOpenProfile={onOpenProfile} onManage={() => setModal({ kind: "settings", tab: "members" })} /> : <div className="tt-cm-locked"><span>🔒</span><h3>Members are private</h3><p>Join to see who's here.</p></div>)
+            <div className="ttv2-mode-tabs" role="tablist" aria-label="Community views">
+              <button type="button" role="tab" aria-selected={view === "channel"} className={`ttv2-mode-tab ${view === "channel" ? "is-active" : ""}`} onClick={() => setView("channel")}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+                Rooms
+              </button>
+              <button type="button" role="tab" aria-selected={view === "feed"} className={`ttv2-mode-tab ${view === "feed" ? "is-active" : ""}`} onClick={() => setView("feed")}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="7" y1="8" x2="17" y2="8" /><line x1="7" y1="12" x2="17" y2="12" /><line x1="7" y1="16" x2="13" y2="16" /></svg>
+                Feed
+              </button>
+              <button type="button" role="tab" aria-selected={view === "calls"} className={`ttv2-mode-tab ${view === "calls" ? "is-active" : ""}`} onClick={() => setView("calls")}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17" /><polyline points="16 7 22 7 22 13" /></svg>
+                Alpha Calls
+              </button>
+              <button type="button" role="tab" aria-selected={view === "raids"} className={`ttv2-mode-tab ${view === "raids" ? "is-active" : ""}`} onClick={() => setView("raids")}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
+                Raids &amp; Pulse
+              </button>
+              <button type="button" role="tab" aria-selected={view === "members"} className={`ttv2-mode-tab ${view === "members" ? "is-active" : ""}`} onClick={openMembers}>
+                <Icon name="users" size={14} />
+                Members
+              </button>
+            </div>
+            {(!canRead && !member && community.accessMode === "paywall") || view === "paywall" ? (
+              <PaywallGateCard community={community} onUnlock={(kind) => { if (kind === "wallet_copied") setError("Payment wallet address copied to clipboard!"); else run(() => requestToJoin(user, community.id)); }} />
+            ) : !canRead && !member && community.accessMode === "application" ? (
+              <div className="ttv2-card" style={{ textAlign: "center", padding: 32, alignItems: "center" }}>
+                <span className="ttv2-mode-badge is-app">APPLICATION ONLY</span>
+                <h3 style={{ margin: "6px 0 2px" }}>{community.name} requires an application</h3>
+                <p style={{ color: "var(--tt-text-muted)", margin: "0 0 12px" }}>Answer a few quick questions from the community owners to unlock rooms, feed, and alpha calls.</p>
+                {myApp ? <span className="ttv2-btn">Application submitted · Pending review</span> : <button type="button" className="ttv2-btn is-primary" onClick={() => setModal({ kind: "apply" })}>Apply to Join</button>}
+              </div>
+            ) : view === "feed" ? (
+              <CommunityFeedTab communityId={community.id} user={user} isMember={Boolean(member)} canMod={base.has("manageMessages") || base.has("pinMessages")} onOpenProfile={onOpenProfile} />
+            ) : view === "calls" ? (
+              <AlphaCallsTab communityId={community.id} user={user} isMember={Boolean(member)} canMod={base.has("manageMessages")} onOpenProfile={onOpenProfile} />
+            ) : view === "raids" ? (
+              <RaidsPulseTab communityId={community.id} user={user} isMember={Boolean(member)} canMod={base.has("manageMessages")} onOpenProfile={onOpenProfile} />
+            ) : view === "members" ? (canRead ? <MembersView onOpenProfile={onOpenProfile} onManage={() => setModal({ kind: "settings", tab: "members" })} /> : <div className="tt-cm-locked"><h3>Members are private</h3><p>Join to see who's here.</p></div>)
               : active ? <Feed key={active} channelId={active} onOpenProfile={onOpenProfile} onBack={() => { const first = visibleChannels.find(([, ch]) => ch.content !== "nsfw"); if (first) setActive(first[0]); }} />
-                : canRead ? <div className="tt-cm-empty"><span>🫥</span><h3>No channels you can see</h3><p>{base.has("manageChannels") ? "Create a channel to get started." : "Ask a mod for access."}</p>{base.has("manageChannels") && <button type="button" className="tt-button-primary" onClick={() => setModal({ kind: "channel" })}>Create channel</button>}</div>
+                : canRead ? <div className="tt-cm-empty"><h3>No channels you can see</h3><p>{base.has("manageChannels") ? "Create a channel to get started." : "Ask a mod for access."}</p>{base.has("manageChannels") && <button type="button" className="tt-button-primary" onClick={() => setModal({ kind: "channel" })}>Create channel</button>}</div>
                   : <Feed channelId="" onOpenProfile={onOpenProfile} />}
           </div>
           {!mobileHome && !isPhone && <aside className="tt30-rail" aria-label="Community spotlight and rooms">
@@ -1073,6 +1123,8 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
         {modal?.kind === "categorySettings" && struct.categories[modal.id] && <CategorySettingsModal categoryId={modal.id} onClose={() => setModal(null)} />}
         {modal?.kind === "notify" && <NotificationModal prefs={prefs} onClose={() => setModal(null)} />}
         {modal?.kind === "nick" && <NicknameModal onClose={() => setModal(null)} />}
+        {modal?.kind === "apply" && <ApplyModal community={community} user={user} onClose={() => setModal(null)} onSubmitted={() => setMyApp({ status: "pending" })} />}
+        {modal?.kind === "inviteDm" && <InviteToDmModal community={community} user={user} profile={profile} onClose={() => setModal(null)} />}
       </section>
     </CommunityCtx.Provider>
   );

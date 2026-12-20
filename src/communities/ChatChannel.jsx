@@ -16,6 +16,8 @@ import { dispatchMentions } from "../mentions/mentionService.js";
 import { guardHuman } from "../security/suspicion.js";
 import SwipeRow from "../components/SwipeToReply.jsx"; // TC-55
 import "./chat13.css";
+import { checkAutoMod, enabledSlashCommands, executeSlashCommand } from "./communityBots.js";
+import { BotEmbedCard } from "./CommunityFeaturesV2.jsx";
 
 const PAGE = 40;
 const MAX_WINDOW = 400;
@@ -135,7 +137,8 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
           {post.text && <RichText text={post.text} />}
           {post.imageUrls?.length > 0 && <div className={`tt-chat-images n${post.imageUrls.length}`}>{post.imageUrls.map(url => <a key={url} href={url} target="_blank" rel="noreferrer" onClick={event => { if (!reveal) event.preventDefault(); }}><img src={url} alt="" loading="lazy" /></a>)}</div>}
         </div>
-        {post.coinMint && <div className="tt-chat-token"><TokenCard mint={post.coinMint} compact /></div>}
+        {post.botData && <BotEmbedCard communityId={community.id} botData={post.botData} user={user} isMember={Boolean(member)} />}
+        {!post.botData && post.coinMint && <div className="tt-chat-token"><TokenCard mint={post.coinMint} compact /></div>}
         {((post.likeCount || 0) > 0 || (post.replyCount || 0) > 0) && <div className="tt-chat-reactions">
           {(post.likeCount || 0) > 0 && <button type="button" className={`tt-chat-reaction ${liked ? "is-mine" : ""}`} onClick={react} disabled={!canReact} aria-pressed={liked} title={liked ? "Remove reaction" : "React"}>🔥 <b>{post.likeCount}</b></button>}
           {(post.replyCount || 0) > 0 && <button type="button" className="tt-chat-threadlink" onClick={() => setThread(value => !value)} aria-expanded={thread}>💬 {post.replyCount} {post.replyCount === 1 ? "reply" : "replies"}</button>}
@@ -164,7 +167,9 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
 
 /* ---------- composer ---------- */
 function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPosted, onConfirmed, onFailed }) {
-  const { user, profile, community } = useCommunity();
+  const { user, profile, community, base } = useCommunity();
+  const recentSentRef = useRef([]);
+  const [slashIdx, setSlashIdx] = useState(0);
   const [text, setText] = useState("");
   const [images, setImages] = useState([]);
   const [uploading, setUploading] = useState(false);
@@ -191,6 +196,19 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
   // Auto-grow up to ~6 lines.
   useLayoutEffect(() => { const el = area.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }, [text]);
   const waiting = slow && nextAt > now ? nextAt - now : 0;
+  const canMod = base?.has("kickMembers") || base?.has("banMembers") || base?.has("manageMessages") || base?.has("timeoutMembers");
+  const canManageCommunity = base?.has("manageCommunity");
+  const slashMatches = useMemo(() => {
+    const t = text.trimStart();
+    if (!t.startsWith("/") || t.includes(" ")) return [];
+    const q = t.toLowerCase();
+    return enabledSlashCommands(community, canMod).filter(item => item.cmd.startsWith(q));
+  }, [text, community, canMod]);
+  useEffect(() => { setSlashIdx(0); }, [slashMatches.length]);
+  function pickSlash(item) {
+    setText(item.args ? `${item.cmd} ` : item.cmd);
+    requestAnimationFrame(() => area.current?.focus());
+  }
   async function addImage(file) {
     if (!file || images.length >= MAX_IMAGES) return;
     setUploading(true); setError("");
@@ -201,6 +219,19 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
   async function send() {
     const value = text.trim();
     if ((!value && !images.length) || busy || waiting || uploading) return;
+    if (value.startsWith("/")) {
+      setBusy(true); setError("");
+      try {
+        const res = await executeSlashCommand({ text: value, community, channelId, user, profile, canMod, canManageCommunity });
+        if (res.error) setError(res.error);
+        else { setText(""); onCancelReply?.(); }
+      } catch (cmdErr) { setError(cmdErr?.message || "Command failed."); }
+      finally { setBusy(false); requestAnimationFrame(() => area.current?.focus()); }
+      return;
+    }
+    const modCheck = checkAutoMod(value, community, recentSentRef.current);
+    if (!modCheck.ok) { setError(modCheck.reason); return; }
+    recentSentRef.current = [...recentSentRef.current.filter(t => Date.now() - t < 60000), Date.now()];
     try { await guardHuman("post", value); } catch (checkError) { setError(checkError.message); return; }
     setBusy(true); setError("");
     const draft = { text, images, replyTo };
@@ -227,6 +258,15 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
     } finally { setBusy(false); }
   }
   function onKeyDown(event) {
+    if (slashMatches.length > 0) {
+      if (event.key === "ArrowDown") { event.preventDefault(); setSlashIdx(i => (i + 1) % slashMatches.length); return; }
+      if (event.key === "ArrowUp") { event.preventDefault(); setSlashIdx(i => (i - 1 + slashMatches.length) % slashMatches.length); return; }
+      if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) {
+        event.preventDefault();
+        pickSlash(slashMatches[slashIdx] || slashMatches[0]);
+        return;
+      }
+    }
     if (mention.onKeyDown(event)) return;
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); }
     if (event.key === "Escape" && replyTo) onCancelReply?.();
@@ -234,7 +274,19 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
   const narrow = typeof window !== "undefined" && window.innerWidth < 600;
   const placeholder = waiting ? `Slowmode — send again in ${formatWait(waiting)}` : `Message #${channel.name}${canEmbed && !narrow ? " — paste a CA to attach a price card" : ""}`;
   return (
-    <form className="tt-chat-composer" onSubmit={event => { event.preventDefault(); send(); }}>
+    <form className="tt-chat-composer" style={{ position: "relative" }} onSubmit={event => { event.preventDefault(); send(); }}>
+      {slashMatches.length > 0 && (
+        <div className="ttv2-slash-pop" role="listbox" aria-label="Bot commands">
+          {slashMatches.map((item, idx) => (
+            <button key={item.cmd} type="button" role="option" aria-selected={idx === slashIdx}
+              className={`ttv2-slash-item ${idx === slashIdx ? "is-selected" : ""}`}
+              onMouseDown={e => { e.preventDefault(); pickSlash(item); }}>
+              <span className="ttv2-slash-cmd">{item.cmd}{item.args ? ` ${item.args}` : ""}</span>
+              <span className="ttv2-slash-desc">{item.desc}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {replyTo && <div className="tt-chat-replybar"><span>Replying to <b>{replyName || "Member"}</b></span><button type="button" onClick={onCancelReply} aria-label="Cancel reply">×</button></div>}
       {(images.length > 0 || mint) && <div className="tt-chat-attachments">
         {images.map(url => <span key={url} className="tt-chat-thumb"><img src={url} alt="" /><button type="button" aria-label="Remove image" onClick={() => setImages(list => list.filter(item => item !== url))}>×</button></span>)}

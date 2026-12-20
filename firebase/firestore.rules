@@ -769,13 +769,15 @@ service cloud.firestore {
         allow create: if isParticipant()
           && incoming().keys().hasOnly(['senderUid', 'senderName', 'senderAvatarUrl', 'text', 'type',
                                         'attachment', 'createdAt', 'readBy', 'replyTo',
-                                        'transferId', 'transferAmount', 'transferAsset', 'transferNote', 'recipientUid', 'recipientName'])
+                                        'transferId', 'transferAmount', 'transferAsset', 'transferNote', 'recipientUid', 'recipientName',
+                                        'inviteKind', 'communityId', 'groupId', 'title', 'description', 'avatarUrl', 'bannerUrl', 'memberCount'])
           && incoming().senderUid == request.auth.uid
           && isStr(incoming().text, 4000)
-          && incoming().type in ['text', 'image', 'video', 'file', 'system', 'transfer']
+          && incoming().type in ['text', 'image', 'video', 'file', 'system', 'transfer', 'invite']
           && (
             incoming().type == 'text' ? incoming().text.size() > 0
             : incoming().type == 'system' ? incoming().text.size() > 0
+            : incoming().type == 'invite' ? (incoming().inviteKind in ['community', 'group'] && isStr(incoming().title, 80))
             : incoming().type == 'transfer' ? ('transferId' in incoming() && isStr(incoming().transferId, 128) && incoming().transferAmount is number && incoming().transferAmount > 0 && incoming().transferAsset in ['SOL', 'USDC'])
             : validAttachment(incoming().attachment)
           )
@@ -1088,7 +1090,8 @@ service cloud.firestore {
       // ----- community doc -----
       function settingsKeys() {
         return ['name', 'nameLower', 'description', 'iconUrl', 'bannerUrl', 'visibility',
-                'tokenMint', 'tokenSymbol', 'tokenName', 'holderMinAmount', 'tags', 'updatedAt'];
+                'tokenMint', 'tokenSymbol', 'tokenName', 'holderMinAmount', 'tags', 'updatedAt',
+                'accessMode', 'applicationQuestions', 'paywall', 'bots', 'rulesText'];
       }
       function structureKeys() { return ['channels', 'categories', 'roles', 'permRoles', 'everyone']; }
       function validSettings(m) {
@@ -1102,7 +1105,12 @@ service cloud.firestore {
           && isStr(m.tokenSymbol, 16)
           && isStr(m.tokenName, 40)
           && m.holderMinAmount is number && m.holderMinAmount >= 0
-          && m.tags is list && m.tags.size() <= 5;
+          && m.tags is list && m.tags.size() <= 5
+          && (!('accessMode' in m) || m.accessMode in ['public', 'application', 'paywall'])
+          && (!('applicationQuestions' in m) || (m.applicationQuestions is list && m.applicationQuestions.size() <= 3))
+          && (!('paywall' in m) || m.paywall is map)
+          && (!('bots' in m) || m.bots is map)
+          && (!('rulesText' in m) || isStr(m.rulesText, 2000));
       }
       function validStructure(d) {
         return d.get('channels', {}) is map && d.get('channels', {}).size() <= 50
@@ -1147,7 +1155,7 @@ service cloud.firestore {
         && communityId.matches('^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$')
         && !(communityId in ['new', 'create', 'admin', 'trenchtalk', 'official', 'support', 'settings', 'explore', 'mod', 'mods'])
         && incoming().keys().hasOnly(settingsKeys().concat(structureKeys()).concat(['slug', 'ownerUid', 'memberCount', 'postCount', 'createdAt', 'lastActivityAt']))
-        && incoming().keys().hasAll(settingsKeys().concat(['slug', 'ownerUid', 'memberCount', 'createdAt', 'lastActivityAt']))
+        && incoming().keys().hasAll(['name', 'nameLower', 'description', 'iconUrl', 'bannerUrl', 'visibility', 'tokenMint', 'tokenSymbol', 'tokenName', 'holderMinAmount', 'tags', 'updatedAt', 'slug', 'ownerUid', 'memberCount', 'createdAt', 'lastActivityAt'])
         && incoming().slug == communityId
         && incoming().ownerUid == request.auth.uid
         && incoming().memberCount == 1
@@ -1184,6 +1192,13 @@ service cloud.firestore {
       allow update: if isMemberOf(communityId)
         && changedKeys().hasOnly(['lastActivityAt'])
         && incoming().lastActivityAt == request.time;
+
+      // Transfer ownership: only the current owner can hand ownerUid to an existing member.
+      allow update: if isUser(ownerOf(resource.data))
+        && changedKeys().hasOnly(['ownerUid', 'updatedAt'])
+        && incoming().ownerUid is string && incoming().ownerUid != request.auth.uid
+        && exists(memberPath(communityId, incoming().ownerUid))
+        && incoming().updatedAt == request.time;
 
       allow delete: if isUser(ownerOf(resource.data));
 
@@ -1237,12 +1252,19 @@ service cloud.firestore {
           && get(communityPath(communityId)).data.visibility == 'public'
           && countAfter() == countBefore() + 1;
 
-        // Kick/Approve Members: approve a join request (private communities).
+        // Kick/Approve Members: approve a join request or application.
         allow create: if !isUser(memberUid) && validNewMember('member')
           && baseX(meX(), 'kickMembers')
-          && exists(/databases/$(database)/documents/communities/$(communityId)/requests/$(memberUid))
+          && (exists(/databases/$(database)/documents/communities/$(communityId)/requests/$(memberUid))
+              || exists(/databases/$(database)/documents/communities/$(communityId)/applications/$(memberUid)))
           && !exists(banPath(communityId, memberUid))
           && countAfter() == countBefore() + 1;
+
+        // Owner transfer role swap (atomic batch with community ownerUid update).
+        allow update: if isUser(ownerOf(cdoc()))
+          && changedKeys().hasOnly(['role'])
+          && ((memberUid == request.auth.uid && incoming().role == 'member')
+              || (getAfter(communityPath(communityId)).data.ownerUid == memberUid && incoming().role == 'owner'));
 
         // Manage Roles: add or remove one role (below your highest role; dangerous roles
         // only by the owner / Administrators). Old "mod" members are converted on the way.
@@ -1387,7 +1409,8 @@ service cloud.firestore {
         allow read: if canReadCommunity(communityId) && canSeeChannel(resource.data.channel);
 
         allow create: if isMemberOf(communityId)
-          && incoming().keys().hasOnly(['authorUid', 'channel', 'title', 'text', 'imageUrls', 'coinMint', 'likeCount', 'replyCount', 'pinned', 'createdAt', 'replyTo'])
+          && incoming().keys().hasOnly(['authorUid', 'channel', 'title', 'text', 'imageUrls', 'coinMint', 'likeCount', 'replyCount', 'pinned', 'createdAt', 'replyTo', 'botData'])
+          && (!('botData' in incoming()) || incoming().botData is map)
           && incoming().keys().hasAll(['authorUid', 'channel', 'text', 'imageUrls', 'coinMint', 'likeCount', 'replyCount', 'pinned', 'createdAt'])
           && incoming().authorUid == request.auth.uid
           && incoming().channel is string && incoming().channel.matches('^[A-Za-z0-9-]{1,40}$')
@@ -1463,11 +1486,89 @@ service cloud.firestore {
             && getAfter(postPath()).data.replyCount == get(postPath()).data.replyCount - 1;
         }
       }
+      // ----- Communities v2: Applications -----
+      match /applications/{appUid} {
+        allow read: if isUser(appUid) || baseX(meX(), 'kickMembers') || baseX(meX(), 'manageCommunity');
+        allow create, update: if isUser(appUid) && notRestricted()
+          && !exists(banPath(communityId, appUid))
+          && incoming().uid == appUid;
+        allow delete: if isUser(appUid) || baseX(meX(), 'kickMembers') || baseX(meX(), 'manageCommunity');
+      }
+
+      // ----- Communities v2: Attached Community Feed -----
+      match /feedPosts/{postId} {
+        allow read: if canReadCommunity(communityId);
+        allow create: if isMemberOf(communityId) && notRestricted()
+          && incoming().authorUid == request.auth.uid
+          && isStr(incoming().text, 2000);
+        allow update: if isMemberOf(communityId) && (
+          isUser(resource.data.authorUid)
+          || baseX(meX(), 'pinMessages')
+          || baseX(meX(), 'manageMessages')
+          || changedKeys().hasOnly(['likeCount', 'commentCount'])
+        );
+        allow delete: if isUser(resource.data.authorUid) || isStaff() || baseX(meX(), 'manageMessages');
+
+        match /likes/{likeUid} {
+          allow read: if canReadCommunity(communityId);
+          allow create, delete: if isUser(likeUid) && isMemberOf(communityId);
+        }
+        match /comments/{commentId} {
+          allow read: if canReadCommunity(communityId);
+          allow create: if isMemberOf(communityId) && notRestricted()
+            && incoming().authorUid == request.auth.uid && isStr(incoming().text, 1000);
+          allow delete: if isUser(resource.data.authorUid) || isStaff() || baseX(meX(), 'manageMessages');
+        }
+      }
+
+      // ----- Communities v2: Alpha Calls & PnL Leaderboard -----
+      match /alphaCalls/{callId} {
+        allow read: if canReadCommunity(communityId);
+        allow create: if isMemberOf(communityId) && notRestricted()
+          && incoming().callerUid == request.auth.uid;
+        allow delete: if isUser(resource.data.callerUid) || isStaff() || baseX(meX(), 'manageMessages');
+      }
+
+      // ----- Communities v2: Live Sentiment Meter -----
+      match /sentiment/{voteUid} {
+        allow read: if canReadCommunity(communityId);
+        allow create, update: if isUser(voteUid) && isMemberOf(communityId)
+          && incoming().stance in ['bullish', 'bearish'];
+        allow delete: if isUser(voteUid);
+      }
+
+      // ----- Communities v2: Coordinated Raid Board -----
+      match /raids/{raidId} {
+        allow read: if canReadCommunity(communityId);
+        allow create: if isMemberOf(communityId) && notRestricted()
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isMemberOf(communityId)
+          && changedKeys().hasOnly(['engagedUids', 'engageCount', 'updatedAt']);
+        allow delete: if isUser(resource.data.createdBy) || isStaff() || baseX(meX(), 'manageMessages');
+      }
+
+      // ----- Communities v2: Live Polls -----
+      match /polls/{pollId} {
+        allow read: if canReadCommunity(communityId);
+        allow create: if isMemberOf(communityId) && notRestricted()
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isMemberOf(communityId);
+        allow delete: if isUser(resource.data.createdBy) || isStaff() || baseX(meX(), 'manageMessages');
+
+        match /votes/{voteUid} {
+          allow read: if canReadCommunity(communityId);
+          allow create, update: if isUser(voteUid) && isMemberOf(communityId);
+        }
+      }
     }
 
-    // ---------------- TC-49: per-coin Global Chat + live viewers ----------------
-    // coinKey = {chain}_{address} (EVM lower-cased) or cg_{coingeckoId}. Anyone can read; signed-in, unrestricted
-    // members can post (500 chars, 1.5s server cooldown via users/{uid}/rate/coinchat). Authors + staff delete.
+    // Site-wide admin configuration (Featured Community, etc.)
+    match /siteConfig/{configId} {
+      allow read: if signedIn();
+      allow write: if isStaff();
+    }
+
+
     match /coinChats/{coinKey} {
       function validCoinKey() { return coinKey.matches('^[A-Za-z0-9_-]{3,120}$'); }
       match /messages/{msgId} {

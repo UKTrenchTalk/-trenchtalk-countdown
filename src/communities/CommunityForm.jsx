@@ -3,14 +3,27 @@ import { useEffect, useRef, useState } from "react";
 import { uploadProfileImage } from "../Services/cloudinaryService.js";
 import { BASE58, MAX_TAGS, RESERVED_SLUGS, SLUG_RE, cleanTags, slugAvailable, slugify } from "./communityService.js";
 import { tokenInfo } from "./tokenGate.js";
+import { isPremiumActive } from "../premium/premium.js";
 
-export default function CommunityForm({ initial = null, submitLabel = "Create community", busyLabel = "Creating…", onSubmit, onCancel, isOwner = true }) {
+export default function CommunityForm({ initial = null, profile = null, submitLabel = "Create community", busyLabel = "Creating…", onSubmit, onCancel, isOwner = true }) {
+  const hasPremium = isPremiumActive(profile);
   const editing = Boolean(initial);
   const [form, setForm] = useState(() => ({
     name: initial?.name || "", slug: initial?.slug || initial?.id || "", description: initial?.description || "",
     iconUrl: initial?.iconUrl || "", bannerUrl: initial?.bannerUrl || "", visibility: initial?.visibility || "public",
     tokenMint: initial?.tokenMint || "", tokenSymbol: initial?.tokenSymbol || "", tokenName: initial?.tokenName || "",
-    holderMinAmount: initial?.holderMinAmount || "", tags: (initial?.tags || []).join(", ")
+    holderMinAmount: initial?.holderMinAmount || "", tags: (initial?.tags || []).join(", "),
+    accessMode: initial?.accessMode || "public",
+    appQ1: initial?.applicationQuestions?.[0] || "Why do you want to join this community?",
+    appQ2: initial?.applicationQuestions?.[1] || "What alpha or experience do you bring?",
+    appQ3: initial?.applicationQuestions?.[2] || "",
+    paywallPrice: initial?.paywall?.price || "15",
+    paywallCurrency: initial?.paywall?.currency || "USD",
+    paywallBilling: initial?.paywall?.billing || "monthly",
+    paywallPerks: initial?.paywall?.perks || "Private alpha rooms\nLive DexScreener calls\nDirect access to founders",
+    paywallCheckoutUrl: initial?.paywall?.checkoutUrl || "",
+    paywallWallet: initial?.paywall?.walletAddress || "",
+    rulesText: initial?.rulesText || ""
   }));
   const [slugTouched, setSlugTouched] = useState(editing);
   const [slugState, setSlugState] = useState(editing ? "ok" : "idle"); // idle | checking | ok | taken | invalid
@@ -69,7 +82,20 @@ export default function CommunityForm({ initial = null, submitLabel = "Create co
     event.preventDefault();
     if (!canSubmit) return;
     setBusy(true); setError("");
-    try { await onSubmit({ ...form, tags }); }
+    const applicationQuestions = form.accessMode === "application"
+      ? [form.appQ1, form.appQ2, form.appQ3].map(s => String(s || "").trim()).filter(Boolean).slice(0, 3)
+      : [];
+    const paywall = form.accessMode === "paywall"
+      ? {
+          price: Math.max(0.01, Number(form.paywallPrice) || 15),
+          currency: form.paywallCurrency === "SOL" ? "SOL" : "USD",
+          billing: form.paywallBilling === "onetime" ? "onetime" : "monthly",
+          perks: String(form.paywallPerks || "").trim().slice(0, 600),
+          checkoutUrl: String(form.paywallCheckoutUrl || "").trim().slice(0, 400),
+          walletAddress: String(form.paywallWallet || "").trim().slice(0, 100),
+        }
+      : null;
+    try { await onSubmit({ ...form, tags, applicationQuestions, paywall, visibility: form.accessMode === "public" ? form.visibility : "private" }); }
     catch (submitError) {
       console.error(submitError);
       setError(submitError?.code === "permission-denied" ? (editing ? "You don't have permission to change these settings." : "That name was just taken, or something didn't validate. Try another URL.") : (submitError.message || "Something went wrong."));
@@ -141,6 +167,67 @@ export default function CommunityForm({ initial = null, submitLabel = "Create co
         <span>Tags <em>up to {MAX_TAGS}</em></span>
         <input value={form.tags} onChange={e => set("tags", e.target.value)} placeholder="memecoins, solana, art" />
         {tags.length > 0 && <div className="tt-cm-tag-row">{tags.map(tag => <span key={tag} className="tt-cm-tag">#{tag}</span>)}</div>}
+      </label>
+
+      
+      <div className="tt-cm-field">
+        <span>Access Mode</span>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8 }}>
+          {[
+            ["public", "Public", "Anyone can join freely"],
+            ["application", "Application-Only", "Approve via custom Q&A"],
+            ["paywall", "Paywalled", hasPremium ? "Charge USD or SOL" : "Requires Premium"],
+          ].map(([mode, title, desc]) => {
+            const locked = mode === "paywall" && !hasPremium && initial?.accessMode !== "paywall";
+            return (
+              <button key={mode} type="button" disabled={locked}
+                onClick={() => set("accessMode", mode)}
+                style={{
+                  textAlign: "left", padding: "10px 12px", borderRadius: 12, cursor: locked ? "not-allowed" : "pointer",
+                  border: form.accessMode === mode ? "2px solid var(--tt-accent, var(--tt-primary))" : "1px solid var(--tt-border)",
+                  background: form.accessMode === mode ? "color-mix(in srgb, var(--tt-accent, var(--tt-primary)) 10%, var(--tt-surface-2))" : "var(--tt-surface-2)",
+                  color: "var(--tt-text)", opacity: locked ? 0.55 : 1,
+                }}>
+                <strong style={{ display: "block", fontSize: 13.5 }}>{title}</strong>
+                <small style={{ color: "var(--tt-text-muted)", fontSize: 11.5 }}>{desc}</small>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {form.accessMode === "application" && (
+        <div className="ttv2-card" style={{ gap: 8 }}>
+          <strong style={{ fontSize: 13.5 }}>Application Questions (1–3)</strong>
+          <input className="ttv2-input" value={form.appQ1} onChange={e => set("appQ1", e.target.value)} placeholder="Question 1 (required)" maxLength={160} />
+          <input className="ttv2-input" value={form.appQ2} onChange={e => set("appQ2", e.target.value)} placeholder="Question 2 (optional)" maxLength={160} />
+          <input className="ttv2-input" value={form.appQ3} onChange={e => set("appQ3", e.target.value)} placeholder="Question 3 (optional)" maxLength={160} />
+        </div>
+      )}
+
+      {form.accessMode === "paywall" && (
+        <div className="ttv2-card" style={{ gap: 8 }}>
+          <strong style={{ fontSize: 13.5 }}>Paywall Configuration (Premium Creator)</strong>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+            <input className="ttv2-input" type="number" min="0.01" step="any" value={form.paywallPrice} onChange={e => set("paywallPrice", e.target.value)} placeholder="Price" />
+            <select className="ttv2-input" value={form.paywallCurrency} onChange={e => set("paywallCurrency", e.target.value)}>
+              <option value="USD">USD ($)</option>
+              <option value="SOL">SOL</option>
+            </select>
+            <select className="ttv2-input" value={form.paywallBilling} onChange={e => set("paywallBilling", e.target.value)}>
+              <option value="monthly">Monthly</option>
+              <option value="onetime">One-time</option>
+            </select>
+          </div>
+          <textarea className="ttv2-input" rows={3} value={form.paywallPerks} onChange={e => set("paywallPerks", e.target.value)} placeholder="Perks (one per line)" maxLength={600} />
+          <input className="ttv2-input" value={form.paywallCheckoutUrl} onChange={e => set("paywallCheckoutUrl", e.target.value)} placeholder="Stripe Checkout Link (https://buy.stripe.com/...)" />
+          <input className="ttv2-input" value={form.paywallWallet} onChange={e => set("paywallWallet", e.target.value)} placeholder="Or Solana wallet address for on-chain payment" />
+        </div>
+      )}
+
+      <label className="tt-cm-field">
+        <span>Community rules <em>optional (shown via /rules)</em></span>
+        <textarea rows={3} value={form.rulesText} onChange={e => set("rulesText", e.target.value)} placeholder="1. Be respectful&#10;2. No scam links&#10;3. DYOR" maxLength={2000} />
       </label>
 
       {!isOwner && editing && <p className="tt-cm-note">Only the owner can delete the community.</p>}

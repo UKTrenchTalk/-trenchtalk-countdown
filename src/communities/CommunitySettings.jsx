@@ -9,6 +9,8 @@ import {
   removeMember, setMemberRole, setNickname, setTimeoutFor, unban, updateCommunitySettings
 } from "./communityService.js";
 import { CommunityName, IconPicker, Modal, RoleChip, RoleIcon, Switch, useCommunity, useDraft } from "./communityUi.jsx";
+import { approveApplication, declineApplication, listApplications, transferOwnership } from "./communityV2Service.js";
+import { resolveBotsConfig } from "./communityBots.js";
 import {
   ALL_PERMS, DANGEROUS_PERMS, MAX_MEMBER_ROLES, MAX_ROLES, PERM_GROUPS, PERM_LABEL, isOwner, isTimedOut, memberRoles, newId, outranks, sortedRoles, topPosition
 } from "./permissions.js";
@@ -385,18 +387,239 @@ function AuditSection() {
   );
 }
 
+
+/* ---------------- Applications (Communities v2) ---------------- */
+function ApplicationsSection() {
+  const { community, actor } = useCommunity();
+  const [rows, setRows] = useState(null);
+  const [busyId, setBusyId] = useState("");
+
+  useEffect(() => {
+    listApplications(community.id).then(setRows).catch(() => setRows([]));
+  }, [community.id]);
+
+  async function act(uid, approve) {
+    setBusyId(uid);
+    try {
+      if (approve) await approveApplication(actor, community.id, uid);
+      else await declineApplication(actor, community.id, uid);
+      setRows(list => (list || []).filter(r => r.id !== uid));
+    } catch (err) {
+      window.alert(err?.message || "Action failed.");
+    } finally { setBusyId(""); }
+  }
+
+  return (
+    <div>
+      <h3 className="tt-cm-settings-h">Applications</h3>
+      <p className="tt-cm-note">Review pending applications for Application-Only access.</p>
+      {rows === null ? <div className="tt-cm-skel-line" /> : rows.length === 0 ? (
+        <p className="tt-cm-muted">No pending applications.</p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {rows.map(app => (
+            <div key={app.id} className="ttv2-card">
+              <div className="ttv2-row">
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <UserAvatar uid={app.uid || app.id} size={30} />
+                  <strong><UserName uid={app.uid || app.id} /></strong>
+                </div>
+                <div className="ttv2-row" style={{ gap: 6 }}>
+                  <button type="button" className="ttv2-btn is-primary" disabled={busyId === app.id} onClick={() => act(app.id, true)}>Approve</button>
+                  <button type="button" className="ttv2-btn is-danger" disabled={busyId === app.id} onClick={() => act(app.id, false)}>Decline</button>
+                </div>
+              </div>
+              {(app.answers || []).map((qa, i) => (
+                <div key={i} style={{ fontSize: 13 }}>
+                  <div style={{ color: "var(--tt-text-muted)", fontWeight: 700 }}>{qa.question}</div>
+                  <div>{qa.answer}</div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Bots & AutoMod (Communities v2) ---------------- */
+function BotsSection() {
+  const { community, actor } = useCommunity();
+  const [bots, setBots] = useState(() => resolveBotsConfig(community));
+  const [badWordsText, setBadWordsText] = useState(() => (resolveBotsConfig(community).automod.badWords || []).join(", "));
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  async function saveBots() {
+    setSaving(true);
+    try {
+      const next = {
+        ...bots,
+        automod: {
+          ...bots.automod,
+          badWords: badWordsText.split(",").map(s => s.trim().toLowerCase()).filter(Boolean).slice(0, 40),
+        },
+      };
+      await updateCommunitySettings(actor, community.id, {
+        name: community.name,
+        description: community.description || "",
+        iconUrl: community.iconUrl || "",
+        bannerUrl: community.bannerUrl || "",
+        visibility: community.visibility || "public",
+        tokenMint: community.tokenMint || "",
+        tokenSymbol: community.tokenSymbol || "",
+        tokenName: community.tokenName || "",
+        holderMinAmount: community.holderMinAmount || 0,
+        tags: community.tags || [],
+        bots: next,
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1800);
+    } catch (err) {
+      window.alert(err?.message || "Couldn't save bot settings.");
+    } finally { setSaving(false); }
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <h3 className="tt-cm-settings-h">TrenchTalk Community Bots</h3>
+      <p className="tt-cm-note">Toggle built-in bots &amp; slash commands for your rooms. Members can type <code>/</code> in chat to trigger enabled commands.</p>
+
+      <div className="ttv2-bot-grid">
+        <div className="ttv2-bot-tile">
+          <div className="ttv2-row">
+            <strong>Welcome Bot</strong>
+            <Switch checked={bots.welcome.enabled} onChange={v => setBots(b => ({ ...b, welcome: { ...b.welcome, enabled: v } }))} />
+          </div>
+          <small style={{ color: "var(--tt-text-muted)" }}>Auto-greets new members. Supports <code>{"{user}"}</code> &amp; <code>{"{community}"}</code> + <code>/welcome</code>.</small>
+          <textarea className="ttv2-input" rows={2} value={bots.welcome.message} onChange={e => setBots(b => ({ ...b, welcome: { ...b.welcome, message: e.target.value } }))} />
+        </div>
+
+        <div className="ttv2-bot-tile">
+          <div className="ttv2-row">
+            <strong>Security &amp; AutoMod Bot</strong>
+            <Switch checked={bots.automod.enabled} onChange={v => setBots(b => ({ ...b, automod: { ...b.automod, enabled: v } }))} />
+          </div>
+          <small style={{ color: "var(--tt-text-muted)" }}>Commands: <code>/warn</code>, <code>/mute</code>, <code>/kick</code>, <code>/ban</code>, <code>/clear</code>, <code>/rules</code></small>
+          <label className="ttv2-row" style={{ fontSize: 13 }}><span>Anti-spam protection</span><Switch checked={bots.automod.antiSpam} onChange={v => setBots(b => ({ ...b, automod: { ...b.automod, antiSpam: v } }))} /></label>
+          <label className="ttv2-row" style={{ fontSize: 13 }}><span>Scam / drainer link filter</span><Switch checked={bots.automod.scamLinkFilter} onChange={v => setBots(b => ({ ...b, automod: { ...b.automod, scamLinkFilter: v } }))} /></label>
+          <label className="ttv2-row" style={{ fontSize: 13 }}><span>Bad-word filter</span><Switch checked={bots.automod.badWordFilter} onChange={v => setBots(b => ({ ...b, automod: { ...b.automod, badWordFilter: v } }))} /></label>
+          {bots.automod.badWordFilter && (
+            <input className="ttv2-input" value={badWordsText} onChange={e => setBadWordsText(e.target.value)} placeholder="Comma-separated blocked words" />
+          )}
+          <label className="ttv2-row" style={{ fontSize: 13 }}>
+            <span>Slowmode (sec)</span>
+            <input className="ttv2-input" style={{ width: 80 }} type="number" min="0" max="120" value={bots.automod.slowmodeSec || 0} onChange={e => setBots(b => ({ ...b, automod: { ...b.automod, slowmodeSec: Math.max(0, Number(e.target.value) || 0) } }))} />
+          </label>
+        </div>
+
+        <div className="ttv2-bot-tile">
+          <div className="ttv2-row">
+            <strong>Alpha &amp; Price Bot</strong>
+            <Switch checked={bots.alpha.enabled} onChange={v => setBots(b => ({ ...b, alpha: { ...b.alpha, enabled: v } }))} />
+          </div>
+          <small style={{ color: "var(--tt-text-muted)" }}>Live DexScreener cards via <code>/price</code>, <code>/ca</code>, and PnL calls via <code>/call</code>.</small>
+        </div>
+
+        <div className="ttv2-bot-tile">
+          <div className="ttv2-row">
+            <strong>Poll &amp; Raid Bot</strong>
+            <Switch checked={bots.pollRaid.enabled} onChange={v => setBots(b => ({ ...b, pollRaid: { ...b.pollRaid, enabled: v } }))} />
+          </div>
+          <small style={{ color: "var(--tt-text-muted)" }}>Interactive polls via <code>/poll</code> and coordinated X raids via <code>/raid</code>.</small>
+        </div>
+
+        <div className="ttv2-bot-tile">
+          <div className="ttv2-row">
+            <strong>Help Bot</strong>
+            <Switch checked={bots.help.enabled} onChange={v => setBots(b => ({ ...b, help: { ...b.help, enabled: v } }))} />
+          </div>
+          <small style={{ color: "var(--tt-text-muted)" }}>Lists all active bot commands cleanly when members type <code>/help</code>.</small>
+        </div>
+      </div>
+
+      <div>
+        <button type="button" className="tt-button-primary" disabled={saving} onClick={saveBots}>
+          {saving ? "Saving…" : saved ? "Bot settings saved ✓" : "Save Bot Settings"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Transfer Ownership (Communities v2) ---------------- */
+function TransferOwnershipSection({ onTransferred }) {
+  const { community, user } = useCommunity();
+  const [members, setMembers] = useState([]);
+  const [targetUid, setTargetUid] = useState("");
+  const [confirmText, setConfirmText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    listMembers(community.id).then(p => {
+      setMembers((p?.items || []).filter(m => (m.uid || m.id) !== user.uid));
+    }).catch(() => setMembers([]));
+  }, [community.id, user.uid]);
+
+  async function doTransfer(e) {
+    e.preventDefault();
+    if (!targetUid || confirmText.trim().toUpperCase() !== "TRANSFER") return;
+    setBusy(true); setError("");
+    try {
+      await transferOwnership(user, community.id, targetUid);
+      onTransferred?.();
+    } catch (err) {
+      setError(err?.message || "Couldn't transfer ownership.");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="tt-cm-panel is-danger" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <h3>Transfer Ownership</h3>
+      <p className="tt-cm-muted">Hand full ownership of <strong>c/{community.id}</strong> to another existing member. You will remain a member but lose owner privileges.</p>
+      <form onSubmit={doTransfer} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <label className="tt-cm-field">
+          <span>New owner</span>
+          <select className="ttv2-input" value={targetUid} onChange={e => setTargetUid(e.target.value)} required>
+            <option value="">-- Pick a member --</option>
+            {members.map(m => {
+              const uid = m.uid || m.id;
+              return <option key={uid} value={uid}>{m.nick || uid} ({m.role || "member"})</option>;
+            })}
+          </select>
+        </label>
+        <label className="tt-cm-field">
+          <span>Type <code>TRANSFER</code> to confirm</span>
+          <input className="ttv2-input" value={confirmText} onChange={e => setConfirmText(e.target.value)} placeholder="TRANSFER" required />
+        </label>
+        {error && <p className="tt-cm-error" role="alert">{error}</p>}
+        <div>
+          <button type="submit" className="tt-cm-danger-button" disabled={busy || !targetUid || confirmText.trim().toUpperCase() !== "TRANSFER"}>
+            {busy ? "Transferring…" : "Transfer Ownership"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 /* ---------------- Shell ---------------- */
 export default function CommunitySettingsModal({ initialTab = "profile", onClose, onDeleted }) {
   const ctx = useCommunity();
   const { community, base, isOwner: owner, actor } = ctx;
   const [saved, setSaved] = useState(false);
   const sections = [
-    ["profile", "Profile", base.has("manageCommunity")],
+    ["profile", "Profile & Access", base.has("manageCommunity")],
+    ["bots", "Bots & AutoMod", base.has("manageCommunity")],
+    ["applications", "Applications", base.has("kickMembers") || base.has("manageCommunity")],
     ["roles", "Roles", base.has("manageRoles")],
     ["members", "Members", base.has("manageRoles") || base.has("kickMembers") || base.has("banMembers") || base.has("timeoutMembers") || base.has("manageNicknames")],
     ["requests", "Join requests", base.has("kickMembers")],
     ["bans", "Bans", base.has("banMembers")],
-    ["audit", "Audit log", base.has("viewAuditLog")]
+    ["audit", "Audit log", base.has("viewAuditLog")],
+    ["transfer", "Transfer Ownership", owner]
   ].filter(([, , ok]) => ok);
   const [tab, setTab] = useState(sections.some(([key]) => key === initialTab) ? initialTab : sections[0]?.[0] || "none");
   return (
@@ -411,8 +634,11 @@ export default function CommunitySettingsModal({ initialTab = "profile", onClose
           <button type="button" className="tt-cm-icon-button tt-cm-settings-close" aria-label="Close" onClick={onClose}>✕</button>
           {tab === "none" && <p className="tt-cm-muted">You don't have any community permissions.</p>}
           {tab === "profile" && <div><h3 className="tt-cm-settings-h">Community profile</h3>
-            <CommunityForm initial={community} isOwner={owner} submitLabel={saved ? "Saved ✓" : "Save changes"} busyLabel="Saving…"
+            <CommunityForm initial={community} profile={ctx.profile} isOwner={owner} submitLabel={saved ? "Saved ✓" : "Save changes"} busyLabel="Saving…"
               onSubmit={async (form) => { await updateCommunitySettings(actor, community.id, form); setSaved(true); setTimeout(() => setSaved(false), 1800); }} /></div>}
+          {tab === "bots" && <BotsSection />}
+          {tab === "applications" && <ApplicationsSection />}
+          {tab === "transfer" && owner && <TransferOwnershipSection onTransferred={onClose} />}
           {tab === "roles" && <RolesSection />}
           {tab === "members" && <MembersSection />}
           {tab === "requests" && <RequestsSection />}

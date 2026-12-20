@@ -67,7 +67,12 @@ export function settingsPayload(form) {
     tokenSymbol: BASE58.test(mint) ? String(form.tokenSymbol || "").slice(0, 16) : "",
     tokenName: BASE58.test(mint) ? String(form.tokenName || "").slice(0, 40) : "",
     holderMinAmount: BASE58.test(mint) ? Math.max(0, Number(form.holderMinAmount) || 0) : 0,
-    tags: cleanTags(form.tags)
+    tags: cleanTags(form.tags),
+    ...(form.accessMode !== undefined ? { accessMode: ["public", "application", "paywall"].includes(form.accessMode) ? form.accessMode : "public" } : {}),
+    ...(form.applicationQuestions !== undefined ? { applicationQuestions: (Array.isArray(form.applicationQuestions) ? form.applicationQuestions : []).map(q => String(q || "").trim().slice(0, 160)).filter(Boolean).slice(0, 3) } : {}),
+    ...(form.paywall !== undefined ? { paywall: form.paywall || null } : {}),
+    ...(form.bots !== undefined ? { bots: form.bots || {} } : {}),
+    ...(form.rulesText !== undefined ? { rulesText: String(form.rulesText || "").trim().slice(0, 2000) } : {})
   };
 }
 
