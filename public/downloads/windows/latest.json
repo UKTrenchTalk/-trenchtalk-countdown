@@ -1,11 +1,11 @@
 {
-  "version": "1.1.1",
-  "notes": "Fixes the double Windows title bar, keeps Create and your profile visible, and tightens the sidebar.",
-  "pub_date": "2026-12-07T18:15:28Z",
+  "version": "1.1.2",
+  "notes": "Raid buttons now open X reply, like and repost popups inside the TrenchTalk app instead of sending you to your browser.",
+  "pub_date": "2026-12-20T15:06:53Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUEN2MzJSREtQc3V0K2d2V1VxbEV5T1hxNmpQS2JFbDVQOWU4ZnpjTEMyUFNsS2FxWEdlczU0a21DYVp0UGpEaWd0WWR4TXA2U2RrZXNQekdQZVdsU1k5R0RwNWpaMWdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjY3MzI4CWZpbGU6VHJlbmNoVGFsa18xLjEuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xLjEKVTBhcmowNHBDYnN3YnNWNFRqREJYTkZZdVFiVTZuRlNrZmN6Ylp3Mzk5UzlrZEpSUm1nVkhQQlF4SVA4RFZwd2JDWStoemhxaXBUdHEzemM5SWkyQ3c9PQo=",
-      "url": "https://www.trenchtalk.live/downloads/TrenchTalk-Setup-1.1.1.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUEN2MzJSREtQc2k4bmRoeWpTVzdKWWp2eXlySW80dm1OR3o0RUZxYllyWVJwMWxLNHkrUTZmV2hrWkcxWEFtZldpRDFiRis1dG1nQWJyQW44WEZWbGZuUCt4Um91MXdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Nzc5MjAxCWZpbGU6VHJlbmNoVGFsa18xLjEuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xLjIKTU9aQzc0L3JoWnA4aTF3MWZkNTU5Yk5NSXZaWkEzcE5CY254N2FlMHVGNW5jTEJOMkVOVDNZL043YkFoLzY0R0RCMWN5Tmk2RFVZRi81RmNIbmRWQnc9PQo=",
+      "url": "https://www.trenchtalk.live/downloads/TrenchTalk-Setup-1.1.2.exe"
     }
   }
 }

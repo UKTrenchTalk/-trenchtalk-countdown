@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-10T21:15:07Z",
+  "updated": "2026-12-20T15:06:53Z",
   "android": {
     "version": "1.1.4",
     "code": 7,
@@ -12,12 +12,12 @@
     "notes": "Photos open your phone's gallery (Photo Picker) when you add images to a chat, plus smoother messages and a faster start."
   },
   "windows": {
-    "version": "1.1.1",
-    "file": "TrenchTalk-Setup-1.1.1.exe",
-    "url": "https://www.trenchtalk.live/downloads/TrenchTalk-Setup-1.1.1.exe",
-    "bytes": 2499898,
-    "sha256": "cf6547944f5fcbd1d24996051b201e0edf10c296eda5647d1a3625fa6bd570fc",
+    "version": "1.1.2",
+    "file": "TrenchTalk-Setup-1.1.2.exe",
+    "url": "https://www.trenchtalk.live/downloads/TrenchTalk-Setup-1.1.2.exe",
+    "bytes": 2499575,
+    "sha256": "2deb70c4e530ee0ad199b5823c1a66b273748b102a956c21b1cd1ff03c7780aa",
     "minOs": "Windows 10 or 11 (64-bit)",
-    "notes": "Fixes the double Windows title bar, keeps Create and your profile visible, and tightens the sidebar."
+    "notes": "Raid buttons now open X reply, like and repost popups inside the TrenchTalk app instead of sending you to your browser."
   }
 }
