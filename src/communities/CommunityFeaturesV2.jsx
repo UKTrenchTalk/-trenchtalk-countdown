@@ -456,20 +456,59 @@ export function RaidsPulseTab({ communityId, user, isMember, canMod, onOpenProfi
             </div>
             {r.note && <p className="ttv2-feed-post-text">{r.note}</p>}
             <div className="ttv2-progress"><i style={{ width: `${pct}%` }} /></div>
-            <div className="ttv2-row">
+            <div className="ttv2-row" style={{ flexWrap: "wrap", gap: 8 }}>
               <AuthorLine uid={r.createdBy} onOpenProfile={onOpenProfile} />
-              <button type="button" className={`ttv2-btn ${engaged ? "" : "is-primary"}`} onClick={async () => {
-                window.open(r.url, "_blank", "noopener,noreferrer");
-                if (isMember && !engaged) await engageRaid(user, communityId, r.id).catch(() => {});
-              }}>
-                {engaged ? "Engaged ✓ · Open ↗" : "Engage & Open X ↗"}
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                {extractXTweetId(r.url) && (
+                  <>
+                    <button type="button" className="ttv2-btn" style={{ height: 32, fontSize: 12.5, padding: "0 11px" }} onClick={async () => {
+                      openRaidMiniPopup(buildXRaidIntent(r.url, "like"));
+                      if (isMember && !engaged) await engageRaid(user, communityId, r.id).catch(() => {});
+                    }}>Like</button>
+                    <button type="button" className="ttv2-btn" style={{ height: 32, fontSize: 12.5, padding: "0 11px" }} onClick={async () => {
+                      openRaidMiniPopup(buildXRaidIntent(r.url, "retweet"));
+                      if (isMember && !engaged) await engageRaid(user, communityId, r.id).catch(() => {});
+                    }}>Repost</button>
+                  </>
+                )}
+                <button type="button" className={`ttv2-btn ${engaged ? "" : "is-primary"}`} onClick={async () => {
+                  openRaidMiniPopup(buildXRaidIntent(r.url, "reply", r.note));
+                  if (isMember && !engaged) await engageRaid(user, communityId, r.id).catch(() => {});
+                }}>
+                  {engaged ? "Raided ✓ · Reply" : "Raid Reply"}
+                </button>
+              </div>
             </div>
           </div>
         );
       })}
     </div>
   );
+}
+
+function extractXTweetId(rawUrl) {
+  const m = String(rawUrl || "").match(/(?:x\.com|twitter\.com)\/[^\s/]+\/status(?:es)?\/(\d+)/i);
+  return m ? m[1] : "";
+}
+
+function buildXRaidIntent(rawUrl, kind = "reply", note = "") {
+  const tweetId = extractXTweetId(rawUrl);
+  if (!tweetId) return rawUrl;
+  if (kind === "like") return `https://x.com/intent/like?tweet_id=${tweetId}`;
+  if (kind === "retweet") return `https://x.com/intent/retweet?tweet_id=${tweetId}`;
+  const params = new URLSearchParams({ in_reply_to: tweetId });
+  if (note && note.trim()) params.set("text", note.trim());
+  return `https://x.com/intent/post?${params.toString()}`;
+}
+
+function openRaidMiniPopup(targetUrl) {
+  const w = 560;
+  const h = 480;
+  const left = Math.max(0, Math.round((window.screenX || 0) + ((window.outerWidth || window.innerWidth || 1200) - w) / 2));
+  const top = Math.max(0, Math.round((window.screenY || 0) + ((window.outerHeight || window.innerHeight || 800) - h) / 2));
+  const features = `popup=yes,width=${w},height=${h},left=${left},top=${top},scrollbars=yes,resizable=yes`;
+  const win = window.open(targetUrl, "trenchtalk_x_raid_popup", features);
+  if (win && typeof win.focus === "function") win.focus();
 }
 
 export function BotEmbedCard({ communityId, botData, user, isMember }) {
@@ -544,17 +583,37 @@ export function BotEmbedCard({ communityId, botData, user, isMember }) {
       <div className="ttv2-bot-card">
         <div className="ttv2-bot-head"><span className="ttv2-bot-tag">BOT</span><span>Raid Bot · Target {botData.target || 25}</span></div>
         {botData.note && <div style={{ fontSize: 13.5 }}>{botData.note}</div>}
-        <div className="ttv2-row">
-          <small style={{ color: "var(--tt-text-muted)", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "65%" }}>{botData.url}</small>
-          <button type="button" className="ttv2-btn is-primary" style={{ height: 32, fontSize: 12.5 }} onClick={async () => {
-            window.open(botData.url, "_blank", "noopener,noreferrer");
-            if (isMember && !raidEngaged && botData.raidId) {
-              setRaidEngaged(true);
-              await engageRaid(user, communityId, botData.raidId).catch(() => {});
-            }
-          }}>
-            {raidEngaged ? "Engaged ✓" : "Engage Raid ↗"}
-          </button>
+        <div className="ttv2-row" style={{ flexWrap: "wrap", gap: 8 }}>
+          <small style={{ color: "var(--tt-text-muted)", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "55%" }}>{botData.url}</small>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            {extractXTweetId(botData.url) && (
+              <>
+                <button type="button" className="ttv2-btn" style={{ height: 30, fontSize: 12, padding: "0 10px" }} onClick={async () => {
+                  openRaidMiniPopup(buildXRaidIntent(botData.url, "like"));
+                  if (isMember && !raidEngaged && botData.raidId) {
+                    setRaidEngaged(true);
+                    await engageRaid(user, communityId, botData.raidId).catch(() => {});
+                  }
+                }}>Like</button>
+                <button type="button" className="ttv2-btn" style={{ height: 30, fontSize: 12, padding: "0 10px" }} onClick={async () => {
+                  openRaidMiniPopup(buildXRaidIntent(botData.url, "retweet"));
+                  if (isMember && !raidEngaged && botData.raidId) {
+                    setRaidEngaged(true);
+                    await engageRaid(user, communityId, botData.raidId).catch(() => {});
+                  }
+                }}>Repost</button>
+              </>
+            )}
+            <button type="button" className="ttv2-btn is-primary" style={{ height: 30, fontSize: 12 }} onClick={async () => {
+              openRaidMiniPopup(buildXRaidIntent(botData.url, "reply", botData.note));
+              if (isMember && !raidEngaged && botData.raidId) {
+                setRaidEngaged(true);
+                await engageRaid(user, communityId, botData.raidId).catch(() => {});
+              }
+            }}>
+              {raidEngaged ? "Raided ✓" : "Raid Reply"}
+            </button>
+          </div>
         </div>
       </div>
     );
