@@ -67,6 +67,26 @@ import { ReportHost, openReport } from "./admin/ReportDialog.jsx"; // out29
 import LockScreen from "./admin/LockScreen.jsx"; // out29
 import { isStaffProfile, restrictionOf, watchModeration } from "./admin/adminService.js"; // out29
 // Wallet (Solana libraries) loads only when the Wallet page is opened.
+// TC-84: hide bot accounts (crypto X mirror bots and anything flagged as a bot) from the People tab.
+const CRYPTO_MIRROR_HANDLES = new Set([
+  "solana", "ethereum", "binance", "bitcoin", "coinbase", "base",
+  "phantom", "jupiterexchange", "pumpfun", "chainlink", "avax",
+  "arbitrum", "hyperliquidx", "metamask"
+]);
+function isBotProfile(item) {
+  if (!item) return false;
+  const ids = [item.id, item.uid].map((v) => String(v || "").toLowerCase());
+  if (ids.some((v) => v.startsWith("xmirror_"))) return true;
+  if (item.mirrorAccount === true || item.isBot === true || item.bot === true) return true;
+  if (String(item.role || "").toLowerCase() === "bot" || String(item.accountType || "").toLowerCase() === "bot") return true;
+  if (item.mirrorSource) return true;
+  // Mirror bot whose doc id lost the prefix: match a mirrored handle only if the id looks bot-like,
+  // so real members named e.g. "solana" stay visible.
+  const handle = String(item.username || item.handle || "").replace(/^@/, "").toLowerCase();
+  if (CRYPTO_MIRROR_HANDLES.has(handle) && ids.some((v) => v.includes("mirror") || v.includes("bot"))) return true;
+  return false;
+}
+
 const WalletPage = lazy(() => import("./wallet/WalletPage.jsx"));
 const CoinDetail = lazy(() => import("./coins/CoinDetail.jsx")); // out32: chart + stats sheet
 const AdminPage = lazy(() => import("./admin/AdminPage.jsx")); // out29
@@ -1484,7 +1504,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
         }
 
         if (exploreTab === "people") {
-          rows = rows.filter((item) => item.id !== user?.uid);
+          rows = rows.filter((item) => item.id !== user?.uid && !isBotProfile(item));
         }
 
         if (!cancelled) {
