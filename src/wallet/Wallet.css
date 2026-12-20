@@ -64,10 +64,10 @@
 .tt-wallet-account-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .tt-wallet-account-text strong { font-size: 14.5px; }
 .tt-wallet-address { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--tt-sidebar-muted); font: 600 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; }
-.tt-wallet-total { display: flex; flex-direction: column; gap: 2px; margin: 22px 0 18px; }
-.tt-wallet-total span { color: var(--tt-sidebar-muted); font-size: 13px; font-weight: 600; }
-.tt-wallet-total strong { font-family: var(--tt-display); font-size: clamp(32px, 7vw, 44px); line-height: 1.1; letter-spacing: -.02em; }
-.tt-wallet-total small { color: var(--tt-sidebar-muted); font-size: 13px; }
+.tt-wallet-total { display: flex; flex-direction: column; gap: 4px; margin: 20px 0 18px; position: relative; z-index: 1; }
+.tt-wallet-total > span { color: var(--tt-sidebar-muted); font-size: 13px; font-weight: 600; }
+.tt-wallet-total > strong { font-family: var(--tt-display); font-size: clamp(36px, 6vw, 48px); font-weight: 800; line-height: 1.08; letter-spacing: -.025em; color: var(--tt-sidebar-text); font-variant-numeric: tabular-nums; }
+.tt-wallet-total > small { color: var(--tt-sidebar-muted); font-size: 13.5px; font-weight: 500; }
 .tt-wallet-quick { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 420px; }
 .tt-wallet-quick > * {
   display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0 8px; border: 0; border-radius: 16px;
@@ -256,22 +256,25 @@
 
 /* Cross-device Wallet Bridge & Amount paid over TrenchTalk */
 .tt-wallet-paid-row {
-  margin-top: 14px;
+  position: relative;
+  z-index: 1;
+  margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px solid var(--tt-border);
+  border-top: 1px solid rgb(255 255 255 / .12);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 0.84rem;
+  font-size: 13px;
 }
-.tt-wallet-paid-row span {
-  color: var(--tt-text-muted);
+.tt-wallet-paid-row > span {
+  color: var(--tt-sidebar-muted);
   font-weight: 600;
 }
-.tt-wallet-paid-row strong {
-  color: var(--tt-text);
+.tt-wallet-paid-row > strong {
+  color: var(--tt-sidebar-text);
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 .tt-wallet-bridge-box {
   display: grid;
