@@ -209,7 +209,13 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
     return <div className="ttdm-system-row" data-id={message.id}><span>{message.text}</span></div>;
   }
   const isTransfer = message.type === "transfer" && Boolean(message.transferId);
-  const isInvite = message.type === "invite" && Boolean(message.inviteId);
+  const pastedCommunityMatch = !message.deleted && typeof message.text === "string"
+    ? message.text.match(/https?:\/\/(?:www\.)?trenchtalk\.live\/(?:\?[^\s]*[?&]c=|c\/)([a-z0-9_-]+)/i)
+    : null;
+  const isInvite = (message.type === "invite" && Boolean(message.inviteId || message.communityId)) || Boolean(pastedCommunityMatch);
+  const inviteMessage = pastedCommunityMatch && message.type !== "invite"
+    ? { ...message, type: "invite", inviteKind: "community", inviteId: pastedCommunityMatch[1].toLowerCase() }
+    : message;
   const isRichCard = isTransfer || isInvite;
   const senderUid = message.senderUid || (mine ? meUid : peerUid);
   const isImage = message.type === "image" && (safeUrl(message.attachment?.url) || message.localUrl) && !message.deleted;
@@ -243,7 +249,7 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
           {isTransfer
             ? <TransferCard message={message} mine={mine} meUid={meUid} myName={me?.displayName || "Member"} onToast={actions.toast} />
             : isInvite
-            ? <InviteCard message={message} mine={mine} me={me} meUid={meUid} onJoinGroup={actions.openGroup} onToast={actions.toast} />
+            ? <InviteCard message={inviteMessage} mine={mine} me={me} meUid={meUid} onJoinGroup={actions.openGroup} onToast={actions.toast} />
             : hasText && <p className="ttdm-text">{renderMentions(message.text, me?.username)}{meta}</p>}
         </>}
         {(!hasText || message.deleted) && !editing && meta}

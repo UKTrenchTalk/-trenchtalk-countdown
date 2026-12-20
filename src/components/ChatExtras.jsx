@@ -1319,12 +1319,26 @@ export function TransferCard({ message, mine, meUid, myName, onToast }) {
 
 /* ======================== In-Chat Rich DM Invite Card (Groups & Communities) ======================== */
 export function InviteCard({ message, mine, me, meUid, onJoinGroup, onOpenCommunity, onToast }) {
-  const kind = message.inviteKind === "community" ? "community" : "group";
-  const inviteId = message.inviteId || "";
-  const name = message.inviteName || (kind === "community" ? "Community" : "Group chat");
-  const desc = message.inviteDescription || "";
-  const avatarUrl = safeUrl(message.inviteAvatarUrl || "");
-  const memberCount = Number(message.inviteMemberCount) || 0;
+  const kind = (message.inviteKind === "community" || Boolean(message.communityId)) ? "community" : "group";
+  const inviteId = message.inviteId || message.communityId || "";
+  const [liveComm, setLiveComm] = useState(null);
+
+  useEffect(() => {
+    if (!inviteId || kind !== "community") return;
+    let alive = true;
+    getDoc(doc(db, "communities", inviteId))
+      .then((snap) => {
+        if (!alive || !snap.exists()) return;
+        setLiveComm(snap.data() || null);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [inviteId, kind]);
+
+  const name = message.inviteName || message.title || liveComm?.name || (kind === "community" ? `c/${inviteId || "community"}` : "Group chat");
+  const desc = message.inviteDescription || message.description || liveComm?.description || "";
+  const avatarUrl = safeUrl(message.inviteAvatarUrl || message.avatarUrl || liveComm?.iconUrl || "");
+  const memberCount = Number(message.inviteMemberCount || message.memberCount || liveComm?.memberCount) || 0;
 
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(false);
