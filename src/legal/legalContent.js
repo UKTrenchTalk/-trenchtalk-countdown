@@ -2,7 +2,6 @@
 // Used by the in-app reader (LegalPage.jsx) and by scripts/build-legal-pages.mjs,
 // which writes the crawlable static copies to public/legal/*.html.
 //
-// BEFORE LAUNCH: replace every [PLACEHOLDER] and have a UK solicitor review.
 // When you change the Terms or Privacy Policy in a material way, bump
 // LEGAL_VERSION — every user will then be asked to accept again.
 //
@@ -15,14 +14,14 @@ export const LEGAL_EFFECTIVE_DATE = "20 December 2026";
 export const LEGAL_ENTITY = {
   brand: "TrenchTalk",
   site: "trenchtalk.live",
-  legalName: "[LEGAL NAME]",
-  address: "[BUSINESS ADDRESS]",
-  email: "[CONTACT EMAIL]",
+  legalName: "Zak Plant trading as TrenchTalk",
+  address: "United Kingdom",
+  email: "director@trenchtalk.live",
   minimumAge: 18
 };
 
 const E = LEGAL_ENTITY;
-const WHO = `TrenchTalk is operated by ${E.legalName}, a sole trader based in the United Kingdom trading as “TrenchTalk” (“TrenchTalk”, “we”, “us”, “our”). Our address is ${E.address} and you can contact us at ${E.email}.`;
+const WHO = `TrenchTalk is operated by ${E.legalName}, a sole trader based in the United Kingdom (“TrenchTalk”, “we”, “us”, “our”). You can contact us at ${E.email}.`;
 
 export const NOT_ADVICE_SHORT = "Not financial advice. Coin data comes from third parties and may be wrong. Crypto is high risk — you could lose everything you put in. Do your own research.";
 
