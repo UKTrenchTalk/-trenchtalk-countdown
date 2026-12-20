@@ -239,7 +239,8 @@ service cloud.firestore {
       // Created once at sign-up (inside the username transaction). Role is always "user".
       allow create: if isUser(userId)
         && incoming().keys().hasOnly(['username', 'usernameLower', 'email', 'photoURL', 'bio', 'role',
-                                      'createdAt', 'acceptedTermsVersion', 'acceptedAt'])
+                                      'createdAt', 'acceptedTermsVersion', 'acceptedAt',
+                                      'emailVerifiedByCode', 'emailVerifiedAt'])
         && incoming().keys().hasAll(['username', 'usernameLower', 'email', 'role', 'createdAt'])
         && validUsername(incoming().usernameLower)
         && incoming().username == incoming().usernameLower
@@ -250,6 +251,10 @@ service cloud.firestore {
         && (!('bio' in incoming()) || isStr(incoming().bio, 300))
         && (!('acceptedTermsVersion' in incoming()) || isStr(incoming().acceptedTermsVersion, 20))
         && nowOrMissing(incoming(), 'acceptedAt')
+        // 6-digit signup code: written together, only as true + server time, at profile creation.
+        && (!('emailVerifiedByCode' in incoming()) || incoming().emailVerifiedByCode == true)
+        && (('emailVerifiedByCode' in incoming()) == ('emailVerifiedAt' in incoming()))
+        && nowOrMissing(incoming(), 'emailVerifiedAt')
         && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.uid == request.auth.uid;
 
       // Owner can edit profile fields, record Terms acceptance and tutorial completion.
