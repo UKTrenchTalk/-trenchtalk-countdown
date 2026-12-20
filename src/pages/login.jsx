@@ -352,9 +352,17 @@ export default function Login() {
     let createdUser = null;
 
     try {
+      // TC-86: capture the form NOW (event.currentTarget is null after the first await) and read
+      // fields via form.elements with optional chaining. On the signup verification step the
+      // email/password/username inputs are not mounted, so form.email is undefined; that step
+      // uses the details saved in verifyStep instead.
       const form = event.currentTarget;
-      const email = form.email.value.trim();
-      const password = form.password.value;
+      const field = (name) => {
+        const el = form?.elements?.namedItem?.(name);
+        return el && typeof el.value === "string" ? el.value : "";
+      };
+      const email = field("email").trim();
+      const password = field("password");
 
       if (isRegister) {
         // Step 2: Verify the 6-digit email code BEFORE creating the Firebase account
@@ -411,7 +419,7 @@ export default function Login() {
           throw new Error("Please agree to the Terms and Privacy Policy and confirm you understand the risks.");
         }
 
-        const validation = validateUsername(form.username.value);
+        const validation = validateUsername(field("username"));
 
         if (!validation.valid) {
           throw new Error(validation.message);
@@ -569,7 +577,8 @@ export default function Login() {
         throw new Error("Please agree to the Terms and Privacy Policy and confirm you understand the risks.");
       }
 
-      const username = event.currentTarget.username.value;
+      const usernameEl = event.currentTarget?.elements?.namedItem?.("username");
+      const username = usernameEl && typeof usernameEl.value === "string" ? usernameEl.value : "";
 
       await reserveUsername(googleUser, username);
 
