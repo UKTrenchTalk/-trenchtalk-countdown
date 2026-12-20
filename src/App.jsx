@@ -926,7 +926,10 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     if (!user?.uid) { setMessageContacts([]); return; }
     const conversationsRef = collection(db, "users", user.uid, "conversations");
     const unsubscribe = onSnapshot(conversationsRef,
-      snapshot => setMessageContacts(snapshot.docs.map(item => ({ uid: item.id, ...item.data() }))
+      // TC-93: read pending serverTimestamp() writes as a local estimate. Without this, right after sending a
+      // message the inbox doc's updatedAt is null until the server ack, so that chat dropped to the BOTTOM of the
+      // list and its time went blank, then snapped back to the top a moment later.
+      snapshot => setMessageContacts(snapshot.docs.map(item => ({ uid: item.id, ...item.data({ serverTimestamps: "estimate" }) }))
         .sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0))),
       error => console.error("Could not listen for message contacts:", error)
     );
