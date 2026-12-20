@@ -79,6 +79,12 @@ function getErrorMessage(error) {
 }
 
 // Firebase errors carry a raw "Firebase: Error (auth/...)" message: always show the friendly one.
+// TC-88: never surface internal server-configuration details to users.
+function userSafeServerError(msg, fallback) {
+  const m = typeof msg === "string" ? msg : "";
+  if (!m || /not configured|isn.t configured|unconfigured|RESEND_API_KEY|on this server|Cloudflare/i.test(m)) return fallback;
+  return m;
+}
 function messageFor(error) {
   if (error?.code && String(error.code).startsWith("auth/")) return getErrorMessage(error);
   return error?.message || getErrorMessage(error || {});
@@ -451,17 +457,25 @@ export default function Login() {
         });
         const sendData = await sendRes.json().catch(() => ({}));
 
-        if (sendData.unconfigured && sendData.fallbackAllowed) {
-          setVerifyStep({
-            email,
-            username: validation.username,
-            password,
-            verifySessionToken: "",
-            fallbackMode: true,
-          });
-          setNotice(
-            "6-digit email code delivery isn't configured yet on this server. You can continue below to create your account and verify via Firebase email link."
-          );
+        // TC-88: if 6-digit code email delivery isn't available on the server, don't stop or show a
+        // banner. Finish signup in this same submit: create the account, save the profile and send
+        // the standard Firebase verification email. Once RESEND_API_KEY is set the code flow runs as normal.
+        const codeDeliveryUnavailable =
+          sendData.unconfigured === true ||
+          sendRes.status === 501 ||
+          sendRes.status === 503 ||
+          /not configured|isn.t configured|unconfigured|RESEND_API_KEY/i.test(String(sendData.error || ""));
+        if (codeDeliveryUnavailable && !(sendRes.ok && sendData.ok)) {
+          const result = await createUserWithEmailAndPassword(auth, email, password);
+          createdUser = result.user;
+          await reserveUsername(createdUser, validation.username, { emailVerifiedByCode: false });
+          try { await sendEmailVerification(createdUser); } catch (mailError) { console.warn("Verification email not sent:", mailError); }
+          saveCredential(createdUser.uid, createdUser.email || email, password);
+          const uname = validation.username;
+          setVerifyStep(null);
+          setVerifyCode("");
+          setCaptchaProof(null);
+          setNotice("Account created successfully. Welcome to TrenchTalk, " + uname + ". Check your inbox for a verification email.");
           return;
         }
 
@@ -470,7 +484,7 @@ export default function Login() {
             setCaptchaProof(null);
             setCaptchaResetKey((k) => k + 1);
           }
-          throw new Error(sendData.error || "Could not send verification code. Please try again.");
+          throw new Error(userSafeServerError(sendData.error, "Could not send verification code. Please try again."));
         }
 
         setVerifyStep({
@@ -662,7 +676,7 @@ export default function Login() {
           setCaptchaProof(null);
           setCaptchaResetKey((k) => k + 1);
         }
-        throw new Error(data.error || "Could not resend verification code.");
+        throw new Error(userSafeServerError(data.error, "Could not resend verification code."));
       }
       setVerifyStep((prev) => (prev ? { ...prev, verifySessionToken: data.verifySessionToken || prev.verifySessionToken } : prev));
       setResendCooldown(data.cooldownSeconds || 60);
