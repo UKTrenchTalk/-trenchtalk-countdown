@@ -41,6 +41,7 @@ import Onboarding, { onboardingStorageKey } from "./components/Onboarding.jsx";
 import { holdSplash, releaseSplash } from "./components/Splash.jsx";
 import AccountSwitcher from "./accounts/AccountSwitcher.jsx";
 import { CryptoFeedsButton } from "./feeds/CryptoFeeds.jsx"; // TC-50: ••• crypto feeds picker
+import { XTracker } from "./feeds/XTracker.jsx"; // TC-70: J7-style customisable X tracker
 import { forgetCredential } from "./accounts/accountVault.js";
 import LegalPage from "./legal/LegalPage.jsx";
 import TermsGate from "./legal/TermsGate.jsx";
@@ -2246,17 +2247,21 @@ useEffect(() => {
                 <div className="tt-feed-tabs" role="tablist" aria-label="Feed">
                   <button type="button" role="tab" aria-selected={feedTab === "for-you"} className={feedTab === "for-you" ? "selected" : ""} onClick={() => setFeedTab("for-you")}>For you</button>
                   <button type="button" role="tab" aria-selected={feedTab === "following"} className={feedTab === "following" ? "selected" : ""} onClick={() => setFeedTab("following")}>Following</button>
+                  <button type="button" role="tab" aria-selected={feedTab === "xtracker"} className={feedTab === "xtracker" ? "selected" : ""} onClick={() => setFeedTab("xtracker")}><span className="xt-tab-live" aria-hidden="true" />X Tracker</button>
                   <CryptoFeedsButton uid={user?.uid} />
                 </div>
 
+                {feedTab !== "xtracker" && <>
                 <button type="button" className="ttp-quick-compose" onClick={() => navigate("create")} aria-label="Write a post">
                   <Avatar letter={username[0]?.toUpperCase()} imageUrl={profile?.avatarUrl} decoration={profile?.decoration} />
                   <span className="ttp-quick-pill">What's happening?</span>
                   <span className="ttp-quick-icon" aria-hidden="true"><Icon name="image" size={20} /></span>
                 </button>
                 <PostComposer user={user} profile={profile} />
+                </>}
+                {feedTab === "xtracker" && <XTracker user={user} />}
 
-                <HomeFeed
+                {feedTab !== "xtracker" && <HomeFeed
                   user={user}
                   tab={feedTab}
                   emptyForYou={(
@@ -2278,7 +2283,7 @@ useEffect(() => {
                     <button type="button" className="tt-button-primary" onClick={() => { setExploreTab("people"); navigate("explore"); }}>Discover people</button>
                   </EmptyState>
                   )}
-                />
+                />}
               </section>
 
               {/* Right rail (wide screens only) */}
