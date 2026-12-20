@@ -120,8 +120,10 @@
 /* phones: the open chat follows the visual viewport (keyboard), safe areas respected */
 @media (max-width: 750px) {
   .ttdm-shell.tt44 .ttdm-chat.mobile-open { top: var(--ttdm-vtop, 0px); height: var(--ttdm-vh, 100dvh); }
-  .ttdm-shell.tt44 .ttdm-row { padding: 1px 10px; }
-  .ttdm-shell.tt44 .ttdm-col { max-width: 80%; }
+  .ttdm-shell.tt44 .ttdm-row { padding: 1px 6px; }
+  /* TC-92: longer chat lines on phones */
+  .ttdm-shell.tt44 .ttdm-col { max-width: 92%; }
+  .ttdm-shell.tt44 .ttdm-row.theirs .ttdm-col { max-width: calc(100% - 38px); }
   .ttdm-shell.tt44 .ttdm-typing-row { padding-left: 48px; }
   .ttdm-shell.tt44 .ttdm-file-btn { flex-basis: 38px; width: 38px; height: 40px; margin-bottom: 2px; }
   .ttdm-shell.tt44 .ttdm-composer-wrap { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
