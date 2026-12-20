@@ -1242,7 +1242,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       const latest = new Map();
       for (const m of messages) {
         if (m.optimistic) continue;
-        for (const uid of m.readBy || []) if (uid !== m.senderUid) latest.set(uid, m.id);
+        for (const uid of m.readBy || []) if (uid !== m.senderUid && uid !== user.uid) latest.set(uid, m.id);
       }
       for (const [uid, id] of latest) seenUnder.set(id, [...(seenUnder.get(id) || []), uid]);
     }
