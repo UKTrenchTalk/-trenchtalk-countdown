@@ -11,6 +11,7 @@ import { pushFor } from "./notifications/notifyServer.js"; // out16
 import { registerNativeBack } from "./native/nativeBridge.js"; // out20: Android back button
 import NotificationCenter from "./notifications/NotificationCenter.jsx"; // out16
 
+import Countdown from "./countdown.jsx";
 
 import Login from "./pages/login.jsx";
 
@@ -2012,9 +2013,15 @@ useEffect(() => {
 
   if (!user) {
 
-    // TC-67: one unified launch + login page; it shows the countdown and locks
-    // sign-in until 2026-12-20T12:00:00Z, then becomes the plain login page.
-    return <Login />;
+    return showLogin ? (
+
+      <Login />
+
+    ) : (
+
+      <Countdown onLogin={() => setShowLogin(true)} />
+
+    );
 
   }
 
