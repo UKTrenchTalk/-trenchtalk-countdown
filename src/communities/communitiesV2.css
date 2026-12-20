@@ -1,0 +1,680 @@
+/* Communities v2 — UI Overhaul, Featured Hero Banner, Public Divider, Feed, Alpha Calls, Raids, Bots, Paywall, Applications.
+   Theme-token driven so Light, Pink/Rose, and Dark themes all look elevated and cohesive. */
+
+/* === 1. Fix Card & Hero Title Overlap Bug === */
+.tt30-ccard-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 14px !important;
+  padding-top: 12px;
+  min-width: 0;
+}
+.tt30-ccard-icon {
+  margin-top: -34px;
+  flex: none;
+  border-radius: 16px !important;
+  box-shadow: 0 0 0 4px var(--tt-surface), 0 6px 14px rgba(0, 0, 0, 0.16);
+  background: var(--tt-surface);
+  position: relative;
+  z-index: 2;
+}
+.tt30-ccard-id {
+  margin-top: 0 !important;
+  padding-top: 2px !important;
+}
+.tt30-ccard-id {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.tt30-ccard-id strong {
+  color: var(--tt-text);
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.tt30-ccard-id small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tt-text-muted);
+  font-size: 12px;
+}
+
+.tt-cm-view.tt30-room .tt30-hero .tt-cm-header-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 0 18px;
+  padding-top: 12px;
+  min-width: 0;
+}
+.tt-cm-view.tt30-room .tt30-hero .tt-cm-header-icon {
+  margin-top: -42px;
+  flex: none;
+  width: 76px !important;
+  height: 76px !important;
+  border-radius: 22px !important;
+  box-shadow: 0 0 0 5px var(--tt-surface), 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+.tt-cm-view.tt30-room .tt30-hero .tt-cm-header-copy {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+/* === 2. Elevated Card Hover & SVG Filter Pills === */
+.tt30-ccard {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--tt-surface);
+  border: 1px solid var(--tt30-line, var(--tt-border));
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  cursor: pointer;
+}
+.tt30-ccard:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 55%, var(--tt-border));
+  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, 0.28);
+}
+.tt30-filter {
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.tt30-filter svg {
+  flex: none;
+  opacity: 0.9;
+}
+.tt30-filter:hover:not(.is-on) {
+  border-color: color-mix(in srgb, var(--tt-text) 25%, var(--tt-border));
+  color: var(--tt-text);
+}
+.ttv2-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 14%, transparent);
+  color: var(--tt-text);
+}
+.ttv2-mode-badge.is-paywall {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(234, 88, 12, 0.18));
+  color: #d97706;
+}
+.ttv2-mode-badge.is-app {
+  background: color-mix(in srgb, #6366f1 15%, transparent);
+  color: #6366f1;
+}
+
+/* === 3. Featured Community Hero Banner (Full-Width) === */
+.ttv2-featured-hero {
+  position: relative;
+  width: 100%;
+  min-height: 230px;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 35%, var(--tt-border));
+  background-color: #111318;
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 22px 24px;
+  cursor: pointer;
+  box-shadow: 0 20px 44px -24px rgba(0, 0, 0, 0.55);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.ttv2-featured-hero:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.65);
+}
+.ttv2-featured-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(9, 11, 16, 0.32) 0%, rgba(9, 11, 16, 0.58) 45%, rgba(9, 11, 16, 0.92) 100%),
+    linear-gradient(90deg, rgba(9, 11, 16, 0.72) 0%, rgba(9, 11, 16, 0.25) 60%, rgba(9, 11, 16, 0.55) 100%);
+  pointer-events: none;
+}
+.ttv2-featured-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ttv2-featured-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.ttv2-featured-badge svg {
+  color: #fbbf24;
+}
+.ttv2-featured-bottom {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 32px;
+}
+.ttv2-featured-identity {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  min-width: 0;
+  flex: 1;
+}
+.ttv2-featured-avatar {
+  flex: none;
+  border-radius: 20px !important;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.24), 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+.ttv2-featured-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ttv2-featured-copy h2 {
+  margin: 0;
+  color: #ffffff;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 850;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+.ttv2-featured-copy p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 14px;
+  line-height: 1.45;
+  max-width: 60ch;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ttv2-featured-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.ttv2-featured-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.13);
+  backdrop-filter: blur(6px);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ttv2-featured-cta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--tt30-acc, var(--tt-primary));
+  color: var(--tt30-ink, #0b0f08);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 850;
+  cursor: pointer;
+  box-shadow: 0 10px 26px -10px rgba(0, 0, 0, 0.65);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.ttv2-featured-cta:hover {
+  transform: translateY(-1px) scale(1.02);
+  filter: brightness(1.05);
+}
+.ttv2-featured-cta.is-open {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0b0f08;
+}
+
+@media (max-width: 640px) {
+  .ttv2-featured-hero { min-height: 210px; padding: 16px; }
+  .ttv2-featured-bottom { flex-direction: column; align-items: stretch; gap: 14px; margin-top: 20px; }
+  .ttv2-featured-cta { align-self: flex-end; }
+}
+
+/* === 4. Split Grey Horizontal Divider: ──────── Public Communities ──────── === */
+.ttv2-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 6px 0 2px;
+  color: var(--tt-text-muted);
+  font-size: 12.5px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ttv2-divider::before,
+.ttv2-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: color-mix(in srgb, var(--tt-text-muted) 26%, transparent);
+}
+
+/* === 5. Community View Mode Tabs (Rooms / Feed / Alpha Calls / Raids & Pulse / Members) === */
+.ttv2-mode-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 2px;
+}
+.ttv2-mode-tabs::-webkit-scrollbar { display: none; }
+.ttv2-mode-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface);
+  color: var(--tt-text-muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.ttv2-mode-tab:hover:not(.is-active) {
+  color: var(--tt-text);
+  border-color: color-mix(in srgb, var(--tt-text) 25%, var(--tt-border));
+}
+.ttv2-mode-tab.is-active {
+  background: var(--tt-text);
+  border-color: var(--tt-text);
+  color: var(--tt-surface);
+}
+.ttv2-mode-tab em {
+  font-style: normal;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 22%, transparent);
+  color: var(--tt-text);
+}
+.ttv2-mode-tab.is-active em {
+  background: var(--tt30-acc, var(--tt-primary));
+  color: var(--tt30-ink, #0b0f08);
+}
+
+/* === 6. Community Feed, Alpha Calls, Raids, Sentiment Meter === */
+.ttv2-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.ttv2-card {
+  border-radius: 18px;
+  background: var(--tt-surface);
+  border: 1px solid var(--tt-border);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ttv2-feed-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ttv2-feed-composer textarea,
+.ttv2-input {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font: inherit;
+  font-size: 14.5px;
+  padding: 11px 14px;
+  resize: vertical;
+}
+.ttv2-feed-composer textarea:focus,
+.ttv2-input:focus {
+  outline: none;
+  border-color: var(--tt30-acc, var(--tt-primary));
+}
+.ttv2-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ttv2-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+.ttv2-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tt-text) 30%, var(--tt-border));
+}
+.ttv2-btn.is-primary {
+  border: 0;
+  background: var(--tt30-acc, var(--tt-primary));
+  color: var(--tt30-ink, #0b0f08);
+}
+.ttv2-btn.is-danger {
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.08);
+}
+.ttv2-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.ttv2-feed-post-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ttv2-feed-post-text {
+  margin: 0;
+  color: var(--tt-text);
+  font-size: 14.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ttv2-feed-imgs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+.ttv2-feed-imgs img {
+  width: 100%;
+  max-height: 300px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--tt-border);
+}
+.ttv2-pill-ca {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--tt-text);
+  text-decoration: none;
+}
+
+/* Sentiment Meter */
+.ttv2-sentiment-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--tt-surface-2);
+  overflow: hidden;
+  display: flex;
+}
+.ttv2-sentiment-bull { background: linear-gradient(90deg, #16a34a, #22c55e); transition: width 0.3s ease; }
+.ttv2-sentiment-bear { background: linear-gradient(90deg, #dc2626, #ef4444); transition: width 0.3s ease; }
+.ttv2-sentiment-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ttv2-sent-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  border-radius: 12px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ttv2-sent-btn.is-bull.is-on { background: rgba(34, 197, 94, 0.16); border-color: #22c55e; color: #16a34a; }
+.ttv2-sent-btn.is-bear.is-on { background: rgba(239, 68, 68, 0.16); border-color: #ef4444; color: #dc2626; }
+
+/* Alpha Calls & PnL Leaderboard */
+.ttv2-pnl-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 850;
+}
+.ttv2-pnl-badge.is-up { background: rgba(34, 197, 94, 0.15); color: #16a34a; }
+.ttv2-pnl-badge.is-down { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+.ttv2-leaderboard-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--tt-surface-2);
+}
+
+/* Raid progress */
+.ttv2-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--tt-surface-2);
+  overflow: hidden;
+}
+.ttv2-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tt30-acc, var(--tt-primary));
+  transition: width 0.25s ease;
+}
+
+/* === 7. Slash Command Autocomplete & Bot Embed Cards === */
+.ttv2-slash-pop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  border-radius: 16px;
+  background: var(--tt-surface);
+  border: 1px solid var(--tt-border);
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.45);
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ttv2-slash-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--tt-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ttv2-slash-item:hover,
+.ttv2-slash-item.is-selected {
+  background: var(--tt-surface-2);
+}
+.ttv2-slash-cmd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--tt30-acc, var(--tt-primary));
+}
+.ttv2-slash-desc {
+  color: var(--tt-text-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttv2-bot-card {
+  margin-top: 6px;
+  border-radius: 14px;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+  border-left: 3px solid var(--tt30-acc, var(--tt-primary));
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ttv2-bot-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tt-text-muted);
+}
+.ttv2-bot-tag {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--tt30-acc, var(--tt-primary));
+  color: var(--tt30-ink, #0b0f08);
+  font-size: 10px;
+  font-weight: 900;
+}
+.ttv2-poll-opt {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface);
+  color: var(--tt-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  overflow: hidden;
+}
+.ttv2-poll-opt.is-picked {
+  border-color: var(--tt30-acc, var(--tt-primary));
+}
+.ttv2-poll-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 16%, transparent);
+  pointer-events: none;
+  transition: width 0.25s ease;
+}
+.ttv2-poll-opt > span,
+.ttv2-poll-opt > em {
+  position: relative;
+  z-index: 1;
+  font-style: normal;
+}
+
+/* === 8. Paywall Unlock Gate Card & Bot Settings Grid === */
+.ttv2-paywall-card {
+  border-radius: 22px;
+  background: linear-gradient(145deg, var(--tt-surface), var(--tt-surface-2));
+  border: 1px solid color-mix(in srgb, #f59e0b 45%, var(--tt-border));
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 560px;
+  margin: 12px auto;
+}
+.ttv2-paywall-price {
+  font-size: 28px;
+  font-weight: 900;
+  color: var(--tt-text);
+  letter-spacing: -0.02em;
+}
+.ttv2-paywall-price small {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tt-text-muted);
+}
+.ttv2-bot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.ttv2-bot-tile {
+  border-radius: 16px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
