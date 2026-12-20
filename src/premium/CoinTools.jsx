@@ -116,14 +116,13 @@ export function CoinToastHost() {
 async function toggleWatch({ uid, items, premium, ids }, coin) {
   if (!uid) { coinToast("Log in to build a watchlist."); return; }
   const id = watchItemId(coin);
-  if (ids.has(id)) { await removeFromWatchlist(uid, id); coinToast(`Removed $${coin.symbol} from your watchlist`); return; }
+  if (ids.has(id)) { await removeFromWatchlist(uid, id); return; } // watchlist add/remove toasts turned off (Zak, 20 Dec)
   if (!premium && items.length >= LIMITS.free.watchlist) {
     coinToast(`Free watchlists hold ${LIMITS.free.watchlist} coins. Premium is unlimited.`);
     openPremium();
     return;
   }
   await addToWatchlist(uid, coin);
-  coinToast(`Added $${coin.symbol} to your watchlist`);
 }
 
 const StarIcon = ({ on }) => <svg viewBox="0 0 24 24" width="17" height="17" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true"><path d="m12 3.2 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8L12 3.2Z" /></svg>;
