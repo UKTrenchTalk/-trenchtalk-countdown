@@ -1,6 +1,7 @@
 // TC-46: Coins page Premium tools: watchlist star, price / market-cap alerts, featured coin, watchlist strip,
 // and the background alert checker (in-app toast + browser notification).
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { auth } from "../firebase.js";
 import { onAuthStateChanged } from "firebase/auth";
 import { coinKey, refreshCoin } from "../coins/coinData.js";
@@ -29,58 +30,86 @@ export function useWatchlist() {
 // Smooth shared toast for coin tools & site-wide notifications (auto-dismisses reliably, never sticks).
 const toastListeners = new Set();
 let toastSeq = 0;
-export function coinToast(text, duration = 2800) {
+const TOAST_FADE_MS = 220;
+export function coinToast(text, duration = 3000) {
   const payload = text ? { id: ++toastSeq, text, duration } : null;
   toastListeners.forEach((fn) => { try { fn(payload); } catch { /* ignore */ } });
 }
 export function CoinToastHost() {
   const [t, setT] = useState(null);
   const [leaving, setLeaving] = useState(false);
+  const hideTimer = useRef(null);
+  const doneTimer = useRef(null);
+  const leavingRef = useRef(false);
+  const aliveRef = useRef(true);
+
+  const clearTimers = () => {
+    if (hideTimer.current) { clearTimeout(hideTimer.current); hideTimer.current = null; }
+    if (doneTimer.current) { clearTimeout(doneTimer.current); doneTimer.current = null; }
+  };
+  // Start the fade-out, then always unmount after the fade (hard fallback so it can never stick).
+  const dismissNow = () => {
+    if (hideTimer.current) { clearTimeout(hideTimer.current); hideTimer.current = null; }
+    if (leavingRef.current) return; // already fading; don't restart the unmount timer
+    leavingRef.current = true;
+    setLeaving(true);
+    if (doneTimer.current) clearTimeout(doneTimer.current);
+    doneTimer.current = setTimeout(() => {
+      doneTimer.current = null;
+      leavingRef.current = false;
+      setT(null);
+      setLeaving(false);
+    }, TOAST_FADE_MS + 60);
+  };
+  const dismissRef = useRef(dismissNow);
+  dismissRef.current = dismissNow;
 
   useEffect(() => {
+    aliveRef.current = true;
     const onToast = (next) => {
-      if (!next) { setLeaving(true); return; }
+      if (!aliveRef.current) return;
+      clearTimers();
+      if (!next) { dismissRef.current(); return; }
+      leavingRef.current = false;
       setLeaving(false);
       setT(next);
+      const dur = Number(next.duration) > 0 ? Number(next.duration) : 3000;
+      hideTimer.current = setTimeout(() => { hideTimer.current = null; dismissRef.current(); }, dur);
     };
     toastListeners.add(onToast);
-    const clear = () => { setLeaving(false); setT(null); };
+    const clear = () => { clearTimers(); leavingRef.current = false; setLeaving(false); setT(null); };
     window.addEventListener("popstate", clear);
     window.addEventListener("hashchange", clear);
     return () => {
+      aliveRef.current = false;
+      clearTimers();
       toastListeners.delete(onToast);
       window.removeEventListener("popstate", clear);
       window.removeEventListener("hashchange", clear);
     };
   }, []);
 
-  useEffect(() => {
-    if (!t) return undefined;
-    setLeaving(false);
-    const hideAt = setTimeout(() => setLeaving(true), Math.max(1200, t.duration || 2800));
-    return () => clearTimeout(hideAt);
-  }, [t?.id]);
-
-  useEffect(() => {
-    if (!leaving || !t) return undefined;
-    const doneAt = setTimeout(() => { setT(null); setLeaving(false); }, 230);
-    return () => clearTimeout(doneAt);
-  }, [leaving, t?.id]);
-
-  if (!t) return null;
-  return (
-    <button
-      type="button"
+  if (!t || typeof document === "undefined") return null;
+  // Portal to <body> so no ancestor stacking context, overflow, transform or pointer-events can block it.
+  return createPortal(
+    <div
       className={"ttpm-toast" + (leaving ? " is-leaving" : "")}
       role="status"
       aria-live="polite"
       title="Click to dismiss"
-      onClick={() => setLeaving(true)}
+      onClick={dismissNow}
     >
       <span className="ttpm-toast-dot" aria-hidden="true" />
       <span className="ttpm-toast-text">{t.text}</span>
-      <span className="ttpm-toast-x" aria-hidden="true">×</span>
-    </button>
+      <button
+        type="button"
+        className="ttpm-toast-x"
+        aria-label="Dismiss notification"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); dismissNow(); }}
+      >×</button>
+    </div>,
+    document.body
   );
 }
 

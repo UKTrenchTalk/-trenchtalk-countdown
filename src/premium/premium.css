@@ -243,10 +243,14 @@ button.ttpm-lock:hover { background: color-mix(in srgb, var(--ttpm-ink) 14%, tra
   font-weight: 700;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.1);
   cursor: pointer;
+  pointer-events: auto;
+  z-index: 99999;
   animation: ttpm-toast-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  transition: opacity 0.22s ease;
 }
 .ttpm-toast.is-leaving {
   animation: ttpm-toast-out 0.22s ease forwards;
+  opacity: 0;
   pointer-events: none;
 }
 .ttpm-toast-dot {
@@ -258,7 +262,13 @@ button.ttpm-lock:hover { background: color-mix(in srgb, var(--ttpm-ink) 14%, tra
   flex: none;
 }
 .ttpm-toast-text { line-height: 1.3; text-align: left; }
+.ttpm-toast-x:hover { color: var(--tt-text); background: color-mix(in srgb, var(--tt-text) 14%, var(--tt-hover)); }
+.ttpm-toast-x:focus-visible { outline: 2px solid var(--tt-primary); outline-offset: 1px; }
 .ttpm-toast-x {
+  cursor: pointer;
+  pointer-events: auto;
+  border: 0;
+  padding: 0;
   margin-left: 2px;
   width: 20px;
   height: 20px;
