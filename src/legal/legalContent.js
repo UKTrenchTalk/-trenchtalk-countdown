@@ -14,14 +14,14 @@ export const LEGAL_EFFECTIVE_DATE = "20 December 2026";
 export const LEGAL_ENTITY = {
   brand: "TrenchTalk",
   site: "trenchtalk.live",
-  legalName: "Zak Plant trading as TrenchTalk",
+  legalName: "Zak Plant · TrenchTalk",
   address: "United Kingdom",
   email: "director@trenchtalk.live",
   minimumAge: 18
 };
 
 const E = LEGAL_ENTITY;
-const WHO = `TrenchTalk is operated by ${E.legalName}, a sole trader based in the United Kingdom (“TrenchTalk”, “we”, “us”, “our”). You can contact us at ${E.email}.`;
+const WHO = `TrenchTalk is operated by Zak Plant (TrenchTalk), based in the United Kingdom (“TrenchTalk”, “we”, “us”, “our”). You can contact us at ${E.email}.`;
 
 export const NOT_ADVICE_SHORT = "Not financial advice. Coin data comes from third parties and may be wrong. Crypto is high risk — you could lose everything you put in. Do your own research.";
 
