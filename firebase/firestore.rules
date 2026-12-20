@@ -1139,7 +1139,7 @@ service cloud.firestore {
           && m.tags is list && m.tags.size() <= 5
           && (!('accessMode' in m) || m.accessMode in ['public', 'application', 'paywall'])
           && (!('applicationQuestions' in m) || (m.applicationQuestions is list && m.applicationQuestions.size() <= 3))
-          && (!('paywall' in m) || m.paywall is map)
+          && (!('paywall' in m) || m.paywall == null || (m.paywall is map && m.paywall.size() <= 12))
           && (!('bots' in m) || m.bots is map)
           && (!('rulesText' in m) || isStr(m.rulesText, 2000));
       }

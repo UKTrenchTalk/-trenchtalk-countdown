@@ -785,3 +785,34 @@
     padding: 18px 18px !important;
   }
 }
+
+/* Create community dialog: keep the Cancel / Create community footer visible at 100% zoom;
+   the form body scrolls inside the dialog instead of pushing the buttons below the fold. */
+.tt-cm-modal.tt-cm-create-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: min(88vh, calc(100dvh - 40px));
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.tt-cm-create-modal > header { flex: 0 0 auto; }
+.tt-cm-create-modal > .tt-cm-form {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.tt-cm-create-modal .tt-cm-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: auto -22px 0;
+  padding: 12px 22px 18px;
+  border-top: 1px solid var(--tt-border);
+  background: var(--tt-surface);
+}
+@media (max-width: 640px) {
+  .tt-cm-modal.tt-cm-create-modal { max-height: 92dvh; }
+  .tt-cm-create-modal .tt-cm-form-actions { margin: auto -16px 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+}

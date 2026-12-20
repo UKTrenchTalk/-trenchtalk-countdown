@@ -213,7 +213,7 @@ function CreateModal({ user, profile, onClose, onCreated }) {
   }, [onClose]);
   return (
     <div className="tt-cm-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="tt-cm-modal" role="dialog" aria-modal="true" aria-labelledby="tt-cm-create-title">
+      <div className="tt-cm-modal tt-cm-create-modal" role="dialog" aria-modal="true" aria-labelledby="tt-cm-create-title">
         <header><div><span className="tt-eyebrow">NEW COMMUNITY</span><h2 id="tt-cm-create-title">Create a community</h2></div><button type="button" className="tt-cm-icon-button" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button></header>
         <CommunityForm profile={profile} onCancel={onClose} onSubmit={async (form) => { const id = await createCommunity(user, form); onCreated(id); }} />
       </div>

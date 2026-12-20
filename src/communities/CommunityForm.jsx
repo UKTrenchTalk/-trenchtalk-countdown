@@ -97,7 +97,7 @@ export default function CommunityForm({ initial = null, profile = null, submitLa
       : null;
     try { await onSubmit({ ...form, tags, applicationQuestions, paywall, visibility: form.accessMode === "public" ? form.visibility : "private" }); }
     catch (submitError) {
-      console.error(submitError);
+      console.error(`[communities] ${editing ? "update" : "create"} failed (${submitError?.code || "unknown"}):`, submitError);
       setError(submitError?.code === "permission-denied" ? (editing ? "You don't have permission to change these settings." : "That name was just taken, or something didn't validate. Try another URL.") : (submitError.message || "Something went wrong."));
     } finally {
       // out13: always clear the busy state (editing used to stay on "Saving…" after a successful save).
