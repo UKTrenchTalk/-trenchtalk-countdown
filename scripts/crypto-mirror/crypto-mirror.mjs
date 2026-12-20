@@ -253,8 +253,21 @@ if (!DRY) {
   Timestamp = FsTimestamp;
 }
 
-let ok = 0, failed = 0, published = 0;
+let ok = 0, failed = 0, published = 0, repaired = 0;
 const retryQueue = [];
+
+async function rehostAll(handle, photos) {
+  const media = [];
+  for (const u of photos) {
+    try {
+      const cu = cleanMediaUrl(u);
+      media.push(await rehost(cu.includes("?") ? cu : cu + "?name=large"));
+    } catch (imgErr) {
+      console.warn(`${handle} media rehost skipped: ${imgErr.message}`);
+    }
+  }
+  return media;
+}
 
 async function processHandle(handle, attempts = 2) {
   const tweets = await fetchTimeline(handle, attempts);
@@ -274,16 +287,21 @@ async function processHandle(handle, attempts = 2) {
   }
   for (const c of fresh) {
     const ref = db.doc(`posts/xm${c.id}`);
-    if ((await ref.get()).exists) continue;
-    const media = [];
-    for (const u of c.photos) {
-      try {
-        const cu = cleanMediaUrl(u);
-        media.push(await rehost(cu.includes("?") ? cu : cu + "?name=large"));
-      } catch (imgErr) {
-        console.warn(`${handle} media rehost skipped: ${imgErr.message}`);
+    const existing = await ref.get();
+    // Already mirrored: if it was saved without its images (earlier re-host failures), attach them now.
+    if (existing.exists) {
+      const have = existing.get("media");
+      if (c.photos.length && (!Array.isArray(have) || have.length === 0)) {
+        const fixed = await rehostAll(handle, c.photos);
+        if (fixed.length) {
+          await ref.update({ media: fixed });
+          repaired++;
+          console.log(`${handle}: attached ${fixed.length} image(s) to existing post xm${c.id}`);
+        }
       }
+      continue;
     }
+    const media = await rehostAll(handle, c.photos);
     await ref.create({
       authorUid: uid,
       authorName: String(prof.displayName || handle).slice(0, 60),
@@ -334,5 +352,5 @@ if (retryQueue.length > 0) {
   }
 }
 
-console.log(`done: ${ok} ok, ${failed} failed, ${published} published${DRY ? " (dry run)" : ""}`);
+console.log(`done: ${ok} ok, ${failed} failed, ${published} published, ${repaired} image repairs${DRY ? " (dry run)" : ""}`);
 if (ok === 0) process.exit(1);
