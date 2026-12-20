@@ -265,6 +265,7 @@ const PLUS_ICONS = {
   raid: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></svg>,
   call: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></svg>,
   price: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v10M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.4 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1 0-2-.5-2.5-1.5" /></svg>,
+  image: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="m20.5 16-4.8-4.8L7 19.5" /></svg>,
   rules: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z" /><path d="M9 12h7M9 16h7M9 8h3" /></svg>,
   clear: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
 };
@@ -310,7 +311,9 @@ function PlusActionsMenu({ items, anchorRef, onClose }) {
 
 /* ---------- composer ---------- */
 function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPosted, onConfirmed, onFailed }) {
-  const { user, profile, community, base, isOwner } = useCommunity();
+  const { user, profile, community, base, isOwner, isBoss } = useCommunity();
+  // Server Posts: the community owner, or community admins (isBoss = owner or Administrator role).
+  const canServerPost = Boolean(isOwner || isBoss);
   const recentSentRef = useRef([]);
   const [plusOpen, setPlusOpen] = useState(false);
   const [serverOpen, setServerOpen] = useState(false);
@@ -352,13 +355,10 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
     requestAnimationFrame(() => { const el = area.current; if (!el) return; el.focus(); el.setSelectionRange(value.length, value.length); });
   }
   const plusItems = [
-    isOwner && { id: "server", label: "Server Post", run: () => { setPlusOpen(false); setServerOpen(true); } },
-    botOn("pollRaid") && { id: "poll", label: "Create Poll", run: () => insertCommand('/poll "Question" | Option 1 | Option 2') },
-    botOn("pollRaid") && { id: "raid", label: "Start Raid", run: () => insertCommand("/raid ") },
-    botOn("alpha") && { id: "call", label: "Alpha Call", run: () => insertCommand("/call ") },
-    botOn("alpha") && { id: "price", label: "Token Price", run: () => insertCommand("/price ") },
-    botOn("automod") && { id: "rules", label: "Post Rules", run: () => insertCommand("/rules") },
-    canMod && botOn("automod") && { id: "clear", label: "Clear Chat", danger: true, run: () => insertCommand("/clear 10") }
+    canServerPost && { id: "server", label: "Server Post", run: () => { setPlusOpen(false); setServerOpen(true); } },
+    canAttach && { id: "image", label: "Add Image", run: () => { setPlusOpen(false); fileRef.current?.click(); } },
+    botOn("pollRaid") && { id: "raid", label: "Start a Raid", run: () => insertCommand("/raid ") },
+    botOn("pollRaid") && { id: "poll", label: "Create Poll", run: () => insertCommand('/poll "Question" | Option 1 | Option 2') }
   ].filter(Boolean);
   const slashMatches = useMemo(() => {
     const t = text.trimStart();
@@ -459,11 +459,8 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
         </button>}
         {plusOpen && plusItems.length > 0 && <PlusActionsMenu items={plusItems} anchorRef={plusRef} onClose={() => setPlusOpen(false)} />}
-        {serverOpen && isOwner && <ServerPostModal channel={channel} channelId={channelId} canAttach={canAttach} onClose={() => setServerOpen(false)} onPosted={post => { onPosted?.(post); }} />}
+        {serverOpen && canServerPost && <ServerPostModal channel={channel} channelId={channelId} canAttach={canAttach} onClose={() => setServerOpen(false)} onPosted={post => { onPosted?.(post); }} />}
         <input ref={fileRef} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => { addImage(e.target.files?.[0]); e.target.value = ""; }} />
-        {canAttach && <button type="button" className="tt-chat-attach" title={`Add image (up to ${MAX_IMAGES}, 8 MB each)`} aria-label="Add image" disabled={uploading || images.length >= MAX_IMAGES} onClick={() => fileRef.current?.click()}>
-          {uploading ? <span className="ttdm-spinner" /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 8v8M8 12h8" /></svg>}
-        </button>}
         <textarea ref={area} value={text} onChange={e => setText(e.target.value)} onKeyDown={onKeyDown} onSelect={mention.onSelect} maxLength={MAX_POST} rows={1} placeholder={placeholder} aria-label={`Message #${channel.name}`} enterKeyHint="send" />
         {slow && <span className={`tt-cm-slowchip ${waiting ? "is-waiting" : ""}`} title={`Slowmode: one message every ${slowLabel(channel.slowmode)}`}>🐢 {waiting ? formatWait(waiting) : slowLabel(channel.slowmode)}</span>}
         <button type="submit" className="tt-chat-send" aria-label="Send" disabled={busy || uploading || waiting > 0 || (!text.trim() && !images.length)}>
