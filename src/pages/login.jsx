@@ -797,6 +797,19 @@ export default function Login() {
         .tt-lg-panel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 140px; pointer-events: none; background: linear-gradient(90deg, rgba(212, 251, 12, .035), transparent); }
         .tt-lg-formwrap { position: relative; width: 100%; max-width: 410px; margin: auto; padding: 12px 0; }
 
+        /* TC-83: the app shell locks body/#root to height:100% + overflow:hidden, which clipped the
+           taller Create account form with no way to scroll. Let the login page scroll instead. */
+        html, body, #root { height: auto !important; max-height: none !important; overflow-x: hidden !important; overflow-y: auto !important; }
+        @media (min-width: 900px) {
+          /* Desktop split: keep the shell locked and make the right auth column its own scroller.
+             Percentage heights (not vh) stay correct under the html { zoom } large-screen scaling. */
+          html, body, #root { height: 100% !important; max-height: 100% !important; overflow: hidden !important; }
+          .tt-lg { height: 100%; min-height: 0; }
+          .tt-lg-hero { height: 100%; }
+          .tt-lg-panel { height: 100%; min-height: 0; max-height: 100%; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: 48px; }
+          .tt-lg-formwrap { margin: auto; padding: 12px 0 24px; }
+        }
+
         .tt-lg-tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 5px; border-radius: 99px; background: var(--field); }
         .tt-lg-tabs i { position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc(50% - 5px); border-radius: 99px; background: rgba(255, 255, 255, .11); box-shadow: 0 6px 20px -6px rgba(0, 0, 0, .6); transition: transform .5s var(--out); }
         .tt-lg.is-register .tt-lg-tabs i { transform: translateX(100%); }
