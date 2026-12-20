@@ -20,8 +20,6 @@ import {
 import "./posts.css";
 import { filterCryptoFeeds, noteMirrorAuthors, useHiddenCryptoFeeds } from "../feeds/cryptoFeeds.js"; // TC-50
 import { OPEN_CRYPTO_FEEDS } from "../feeds/CryptoFeeds.jsx"; // TC-50
-import { useXTrackedFeed } from "../feeds/xTrackerFeed.js"; // TC-70
-import { XTrackLabel, XCaPills, XTrackedPost } from "../feeds/XTracker.jsx"; // TC-70
 
 const denied = (e) => /permission|denied/i.test(String(e?.code || e?.message || ""));
 function ago(value) {
@@ -268,7 +266,6 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
             <UserName uid={post.authorUid} fallback={author} badge handle={!detail} onClick={onOpenProfile ? () => onOpenProfile(post.authorUid) : undefined} />
             {!detail && <span className="ttp-dot" aria-hidden="true">·</span>}
             {!detail && <time className="ttp-time" title={fullDate(post.createdAt)}>{ago(post.createdAt)}</time>}
-            {!detail && post.__xtracked && <span className="xt-label-native"><XTrackLabel /></span>}
             <div className="ttp-menu-wrap">
               <button type="button" className="ttp-more" aria-label="Post options" aria-expanded={menu} onClick={(e) => { e.stopPropagation(); setMenu((m) => !m); setConfirm(false); }}><Icon name="more" size={18} /></button>
               {menu && (
@@ -302,7 +299,6 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
             </div>
           ) : <div className="ttp-body tt-post-body"><RichText text={post.text} />{post.edited && <span className="ttp-edited"> (edited)</span>}</div>}
           <Media urls={post.media} />
-          {post.__xtracked && <XCaPills text={post.text} url={post.mirrorId ? `https://x.com/${post.__xhandle || post.authorUsername}/status/${post.mirrorId}` : ""} say={say} />}
           {post.callData?.address && <CallCard call={post.callData} />}
           {detail && <div className="ttp-detail-time">{fullDate(post.createdAt)}</div>}
           <footer className="ttp-actions">
@@ -323,20 +319,13 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
 function Skeleton({ n = 3 }) {
   return <div className="ttp-skeletons" aria-busy="true" aria-label="Loading posts">{Array.from({ length: n }).map((_, i) => <div className="ttp-skel" key={i}><span className="a" /><div><span className="l1" /><span className="l2" /><span className="l3" /></div></div>)}</div>;
 }
-export function PostList({ posts, loading, error, empty, onRetry, pinnedId = "", fresh, xprefs }) {
-  const { say } = usePosts();
+export function PostList({ posts, loading, error, empty, onRetry, pinnedId = "" }) {
   if (loading && !posts.length) return <Skeleton />;
   if (error && !posts.length) return (
     <div className="ttp-state"><strong>Couldn't load posts.</strong><span>Check your connection and try again.</span>{onRetry && <button type="button" className="tt-button-ghost" onClick={onRetry}>Retry</button>}</div>
   );
   if (!posts.length) return empty || null;
-  return (
-    <div className="ttp-list">
-      {posts.map((p) => (p.__xlive
-        ? <XTrackedPost key={p.id} post={p} prefs={xprefs} isNew={Boolean(fresh?.has(p.id))} say={say} />
-        : <PostCard key={p.id} post={p} repostedBy={p.__repostedBy || ""} pinned={Boolean(pinnedId) && p.id === pinnedId} />))}
-    </div>
-  );
+  return <div className="ttp-list">{posts.map((p) => <PostCard key={p.id} post={p} repostedBy={p.__repostedBy || ""} pinned={Boolean(pinnedId) && p.id === pinnedId} />)}</div>;
 }
 
 /* ---------- home feed ---------- */
@@ -357,10 +346,7 @@ export function HomeFeed({ user, tab, emptyForYou, emptyFollowing }) {
   useEffect(() => { noteMirrorAuthors(latest.posts); }, [latest.posts]);
   useEffect(() => { noteMirrorAuthors(follow.posts); }, [follow.posts]);
   const s = tab === "following" ? follow : latest;
-  const basePosts = useMemo(() => filterCryptoFeeds(s.posts, hidden), [s.posts, hidden]);
-  // TC-70: tracked X posts merged straight into the Home feed (X Tracker on/off lives in the ••• menu).
-  const tracked = useXTrackedFeed(basePosts, user?.uid, true);
-  const posts = tracked.posts;
+  const posts = useMemo(() => filterCryptoFeeds(s.posts, hidden), [s.posts, hidden]);
   // TC-50: everything loaded is a mirrored crypto post the member hid.
   const filteredOut = !s.loading && !posts.length && s.posts.length > 0;
   const empty = filteredOut ? (
@@ -370,7 +356,7 @@ export function HomeFeed({ user, tab, emptyForYou, emptyFollowing }) {
       <button type="button" className="tt-button-primary" onClick={() => window.dispatchEvent(new Event(OPEN_CRYPTO_FEEDS))}>Choose crypto feeds</button>
     </div>
   ) : (tab === "following" ? emptyFollowing : emptyForYou);
-  return <PostList posts={posts} loading={s.loading && !posts.length} error={s.error} empty={empty} onRetry={() => setReload((n) => n + 1)} fresh={tracked.fresh} xprefs={tracked.prefs} />;
+  return <PostList posts={posts} loading={s.loading} error={s.error} empty={empty} onRetry={() => setReload((n) => n + 1)} />;
 }
 
 /* ---------- one post + replies ---------- */

@@ -40,10 +40,29 @@ function cloudCfg() {
   };
 }
 
-async function rehost(url) {
+const cleanMediaUrl = (u) => xmlDecode(String(u || "")).trim();
+
+async function rehost(rawUrl) {
+  const url = cleanMediaUrl(rawUrl);
   const { cloud, preset } = cloudCfg();
-  const body = new URLSearchParams({ file: url, upload_preset: preset, folder: "trenchtalk/communities" });
-  const r = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`, { method: "POST", body });
+  const endpoint = `https://api.cloudinary.com/v1_1/${cloud}/image/upload`;
+  // 1) Let Cloudinary fetch the remote image.
+  let r = await fetch(endpoint, {
+    method: "POST",
+    body: new URLSearchParams({ file: url, upload_preset: preset, folder: "trenchtalk/communities" }),
+  });
+  // 2) If that fails, download the bytes ourselves and upload them directly.
+  if (!r.ok) {
+    const img = await fetch(url, { headers: { "User-Agent": USER_AGENTS[0] } });
+    if (!img.ok) throw new Error("cloudinary " + r.status + ", source " + img.status);
+    const type = img.headers.get("content-type") || "image/jpeg";
+    if (!/^image\//.test(type)) throw new Error("not an image: " + type);
+    const form = new FormData();
+    form.append("file", new Blob([await img.arrayBuffer()], { type }), "image.jpg");
+    form.append("upload_preset", preset);
+    form.append("folder", "trenchtalk/communities");
+    r = await fetch(endpoint, { method: "POST", body: form });
+  }
   if (!r.ok) throw new Error("cloudinary " + r.status);
   const j = await r.json();
   if (!String(j.secure_url).startsWith("https://res.cloudinary.com/")) throw new Error("bad cdn url");
@@ -55,10 +74,20 @@ const RSS_SOURCES = [
   "https://rsshub.woodland.cafe/twitter/user/",
   "https://rsshub.rss.tips/twitter/user/",
 ];
-const xmlDecode = (s) => String(s || "")
+const xmlDecodeOnce = (s) => String(s || "")
   .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'")
   .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, "&");
+// RSSHub double-encodes descriptions (&amp;amp;), so decode until stable.
+const xmlDecode = (s) => {
+  let out = String(s || "");
+  for (let i = 0; i < 3; i++) {
+    const next = xmlDecodeOnce(out);
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+};
 const tag = (block, name) => {
   const m = block.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">"));
   return m ? xmlDecode(m[1]).trim() : "";
@@ -249,7 +278,8 @@ async function processHandle(handle, attempts = 2) {
     const media = [];
     for (const u of c.photos) {
       try {
-        media.push(await rehost(u.includes("?") ? u : u + "?name=large"));
+        const cu = cleanMediaUrl(u);
+        media.push(await rehost(cu.includes("?") ? cu : cu + "?name=large"));
       } catch (imgErr) {
         console.warn(`${handle} media rehost skipped: ${imgErr.message}`);
       }

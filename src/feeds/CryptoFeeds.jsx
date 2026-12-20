@@ -3,15 +3,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BotTag } from "../profiles/liveProfiles.jsx";
 import { hideAllCryptoFeeds, setCryptoFeedVisible, showAllCryptoFeeds, useHiddenCryptoFeeds, useMirrorAccounts } from "./cryptoFeeds.js";
-import { XTrackerSettings } from "./XTracker.jsx"; // TC-70: ••• opens X Tracker options
-import { useXTrackerPrefs } from "./xTrackerPrefs.js";
 import "./feeds.css";
 
 export const OPEN_CRYPTO_FEEDS = "tt:open-crypto-feeds";
 
 export function CryptoFeedsButton({ uid }) {
   const hidden = useHiddenCryptoFeeds(uid);
-  const prefs = useXTrackerPrefs(uid);
   const [open, setOpen] = useState(false);
   const btnRef = useRef(null);
   useEffect(() => {
@@ -21,11 +18,11 @@ export function CryptoFeedsButton({ uid }) {
   }, []);
   return (
     <>
-      <button ref={btnRef} type="button" className={`tt-cf-more ${open ? "is-open" : ""}`} aria-label="X Tracker options" title="X Tracker options" aria-haspopup="dialog" aria-expanded={open} onMouseDown={(event) => event.stopPropagation()} onClick={() => setOpen((v) => !v)}>
+      <button ref={btnRef} type="button" className={`tt-cf-more ${open ? "is-open" : ""}`} aria-label="Crypto feed sources" title="Choose crypto feeds" aria-haspopup="dialog" aria-expanded={open} onMouseDown={(event) => event.stopPropagation()} onClick={() => setOpen((v) => !v)}>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
-        {(hidden.size > 0 || prefs.enabled === false) && <span className="tt-cf-more-dot" aria-hidden="true" />}
+        {hidden.size > 0 && <span className="tt-cf-more-dot" aria-hidden="true" />}
       </button>
-      {open && <XTrackerSettings prefs={prefs} onClose={() => setOpen(false)} />}
+      {open && <CryptoFeedsPicker uid={uid} anchorRef={btnRef} onClose={() => setOpen(false)} />}
     </>
   );
 }
