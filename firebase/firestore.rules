@@ -784,7 +784,7 @@ service cloud.firestore {
           && (!('replyTo' in incoming()) || validReply(incoming().replyTo))
           && incoming().createdAt == request.time
           && incoming().readBy == [request.auth.uid]
-          && stamped(request.auth.uid, 'dm');
+          && (incoming().type == 'transfer' || stamped(request.auth.uid, 'dm'));
 
         // Sender: edit or delete-for-everyone.
         allow update: if isParticipant()
