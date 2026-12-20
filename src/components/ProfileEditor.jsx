@@ -505,110 +505,129 @@ export default function ProfileEditor({
 
           {/* PROFILE ARTWORK */}
 
-          <section className="ttpe-settings-group">
+          <section className="ttpe-settings-group ttpe-artwork-group">
 
             <div className="ttpe-section-heading has-icon">
               <span className="ttpe-section-icon"><Icon name="sparkle" size={18} /></span>
               <div>
                 <h2>Profile artwork</h2>
-                <p>Upload and position your profile images.</p>
+                <p>Tune your banner framing, gradient backdrop and avatar silhouette.</p>
               </div>
             </div>
 
-            <div className="ttpe-field">
-              <label>BANNER POSITION</label>
+            <div className="ttpe-artwork-controls">
+              <div className="ttpe-artwork-card">
+                <div className="ttpe-artwork-card-head">
+                  <label>BANNER POSITION</label>
+                  <span className="ttpe-artwork-val">{form.bannerPosition || "center"}</span>
+                </div>
+                <div className="ttpe-seg-row" role="radiogroup" aria-label="Banner position">
+                  {[
+                    ["top", "Top"],
+                    ["center", "Center"],
+                    ["bottom", "Bottom"],
+                    ["left", "Left"],
+                    ["right", "Right"],
+                  ].map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      role="radio"
+                      aria-checked={(form.bannerPosition || "center") === val}
+                      className={(form.bannerPosition || "center") === val ? "selected" : ""}
+                      onClick={() => updateField("bannerPosition", val)}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-              <select
-                value={form.bannerPosition}
-                onChange={e =>
-                  updateField("bannerPosition", e.target.value)
-                }
-              >
-                <option value="center">Centre</option>
-                <option value="top">Top</option>
-                <option value="bottom">Bottom</option>
-                <option value="left">Left</option>
-                <option value="right">Right</option>
-              </select>
+              <div className="ttpe-artwork-card">
+                <div className="ttpe-artwork-card-head">
+                  <label htmlFor="ttpe-banner-h">BANNER HEIGHT</label>
+                  <span className="ttpe-artwork-val">{form.bannerHeight}px</span>
+                </div>
+                <input
+                  id="ttpe-banner-h"
+                  className="ttpe-range"
+                  type="range"
+                  min="100"
+                  max="360"
+                  step="10"
+                  value={form.bannerHeight}
+                  onChange={e => updateField("bannerHeight", e.target.value)}
+                />
+                <div className="ttpe-range-ticks"><span>Compact</span><span>Standard</span><span>Tall</span></div>
+              </div>
+
+              <div className="ttpe-artwork-card is-wide">
+                <div className="ttpe-artwork-card-head">
+                  <label>AVATAR SHAPE</label>
+                  <span className="ttpe-artwork-val">{form.avatarShape || "circle"}</span>
+                </div>
+                <div className="ttpe-shape-row" role="radiogroup" aria-label="Avatar shape">
+                  {[
+                    ["circle", "Circle"],
+                    ["rounded", "Rounded"],
+                    ["square", "Square"],
+                  ].map(([value, label]) => (
+                    <button
+                      type="button"
+                      key={value}
+                      role="radio"
+                      aria-checked={(form.avatarShape || "circle") === value}
+                      className={(form.avatarShape || "circle") === value ? "selected" : ""}
+                      onClick={() => updateField("avatarShape", value)}
+                    >
+                      <span className={"ttpe-shape-glyph is-" + value} aria-hidden="true" />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="ttpe-field">
-              <label>BANNER GRADIENT</label>
+            <div className="ttpe-field ttpe-gradient-field">
+              <div className="ttpe-artwork-card-head">
+                <label>BANNER GRADIENT</label>
+                {form.bannerUrl && (
+                  <button type="button" className="ttpe-link-button" onClick={() => updateField("bannerUrl", "")}>
+                    Remove image to use gradient
+                  </button>
+                )}
+              </div>
               <div className="ttpe-gradient-row" role="radiogroup" aria-label="Banner gradient">
-                {BANNER_GRADIENTS.map(([id, title, css]) => (
-                  <button type="button" key={id} role="radio" aria-checked={(form.bannerGradient || "none") === id} title={title}
-                    className={`ttpe-gradient ${(form.bannerGradient || "none") === id ? "selected" : ""}`}
-                    style={{ background: css || `repeating-linear-gradient(45deg, var(--tt-surface-2) 0 6px, var(--tt-surface) 6px 12px)` }}
-                    onClick={() => updateField("bannerGradient", id)}><span>{title}</span>{isPremiumCosmetic("bannerGradient", id) && <PremiumLock small isNew={PREMIUM_NEW.has(id)} unlocked={premium} />}</button>
-                ))}
+                {BANNER_GRADIENTS.map(([id, title, css]) => {
+                  const active = (form.bannerGradient || "none") === id;
+                  const locked = isPremiumCosmetic("bannerGradient", id);
+                  const isNew = PREMIUM_NEW.has(id);
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      role="radio"
+                      aria-checked={active}
+                      title={title}
+                      className={"ttpe-gradient" + (active ? " selected" : "") + (id === "none" ? " is-none" : "")}
+                      style={{ background: css || "repeating-linear-gradient(45deg, var(--tt-surface-2) 0 6px, var(--tt-surface) 6px 12px)" }}
+                      onClick={() => updateField("bannerGradient", id)}
+                    >
+                      {locked && (
+                        <span className={"ttpe-grad-badge" + (premium ? " is-unlocked" : "")}>
+                          {isNew ? "NEW" : "PRO"}
+                        </span>
+                      )}
+                      <span className="ttpe-grad-label">{title}</span>
+                    </button>
+                  );
+                })}
               </div>
-              {form.bannerUrl
-                ? <p className="ttpe-cosmetics-hint">Your banner image is showing. <button type="button" className="ttpe-link-button" onClick={() => updateField("bannerUrl", "")}>Remove image to use the gradient</button></p>
-                : <p className="ttpe-cosmetics-hint">Shown as your banner. Upload an image to replace it.</p>}
-            </div>
-
-            <div className="ttpe-field">
-              <label>
-                BANNER HEIGHT · {form.bannerHeight}px
-              </label>
-
-              <input
-                type="range"
-                min="100"
-                max="360"
-                step="10"
-                value={form.bannerHeight}
-                onChange={e =>
-                  updateField("bannerHeight", e.target.value)
-                }
-              />
-            </div>
-
-            <div className="ttpe-field">
-              <label>AVATAR SHAPE</label>
-
-              <div className="ttpe-choice-row">
-                {[
-                  ["circle", "Circle"],
-                  ["rounded", "Rounded"],
-                  ["square", "Square"]
-                ].map(([value, label]) => (
-                  <button
-                    type="button"
-                    key={value}
-                    className={
-                      form.avatarShape === value ? "selected" : ""
-                    }
-                    onClick={() => updateField("avatarShape", value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="ttpe-field">
-              <label>AVATAR SIZE</label>
-
-              <div className="ttpe-choice-row">
-                {["small", "medium", "large"].map(value => (
-                  <button
-                    type="button"
-                    key={value}
-                    className={
-                      form.avatarSize === value ? "selected" : ""
-                    }
-                    onClick={() => updateField("avatarSize", value)}
-                  >
-                    {value}
-                  </button>
-                ))}
-              </div>
+              {!form.bannerUrl && <p className="ttpe-cosmetics-hint">Shown as your banner backdrop. Upload an image above to override.</p>}
             </div>
 
           </section>
 
-          {/* COSMETICS — Discord-style */}
           <section className="ttpe-settings-group ttpe-cosmetics">
             <div className="ttpe-section-heading has-icon">
               <span className="ttpe-section-icon"><Icon name="sparkle" size={18} /></span>

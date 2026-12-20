@@ -25,7 +25,9 @@ import { guardHuman } from "../security/suspicion.js";
 import "../messages44.css";
 import { useMentionPicker, renderMentions } from "../mentions/MentionPicker.jsx"; // TC-54
 import { dispatchMentions, markMentionsRead, useUnreadMentions } from "../mentions/mentionService.js";
-import { GroupInfoModal, GroupSvg, MoneySvg, NativeGroupBadge, SendMoneyModal, SettingsSvg, TransferCard } from "./ChatExtras.jsx";
+import { GroupInfoModal, GroupSvg, InviteCard, MoneySvg, NativeGroupBadge, SendMoneyModal, SettingsSvg, TransferCard } from "./ChatExtras.jsx";
+import { ReactionIcon, REACTION_LABELS } from "./ReactionIcons.jsx";
+import { uploadProfileImage } from "../Services/cloudinaryService.js";
 
 const MAX_MESSAGE_LENGTH = 2000;
 
@@ -207,6 +209,8 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
     return <div className="ttdm-system-row" data-id={message.id}><span>{message.text}</span></div>;
   }
   const isTransfer = message.type === "transfer" && Boolean(message.transferId);
+  const isInvite = message.type === "invite" && Boolean(message.inviteId);
+  const isRichCard = isTransfer || isInvite;
   const senderUid = message.senderUid || (mine ? meUid : peerUid);
   const isImage = message.type === "image" && (safeUrl(message.attachment?.url) || message.localUrl) && !message.deleted;
   const hasText = Boolean(message.text) && !message.deleted;
@@ -219,7 +223,7 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
   </span>;
   const onlyMedia = isImage && !hasText && !message.replyTo;
   return <SwipeRow as="article" onReply={() => actions.reply(message)} disabled={Boolean(message.deleted || message.optimistic || editing)}
-    className={`ttdm-row ${mine ? "mine" : "theirs"} ${start ? "is-start" : ""} ${end ? "is-end" : ""} ${message.optimistic ? "is-pending" : ""} ${message._fresh ? "is-new" : ""}`}
+    className={`ttdm-row ${mine ? "mine" : "theirs"} ${start ? "is-start" : ""} ${end ? "is-end" : ""} ${message.optimistic ? "is-pending" : ""} ${message._fresh ? "is-new" : ""} ${isRichCard ? "has-card" : ""}`}
     onContextMenu={event => actions.menu(event, message)}
     onTouchStart={event => actions.press(event, message)}
     onTouchMove={actions.cancelPress}
@@ -230,7 +234,7 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
     {!mine && <div className="ttdm-row-avatar">{end && <UserAvatar uid={senderUid} fallback={fallback} size={30} className="ttdm-avatar-live small" onClick={actions.openProfile ? () => actions.openProfile(senderUid) : undefined} />}</div>}
     <div className="ttdm-col">
       {group && !mine && start && <small className="ttdm-sender-name"><LiveName uid={senderUid} fallback={{ displayName: message.senderName || "Member" }} /></small>}
-      <div className={`ttdm-bubble ${onlyMedia ? "is-media" : ""} ${message.deleted ? "is-deleted" : ""} ${isImage ? "has-media" : ""} ${isTransfer ? "is-transfer" : ""}`}>
+      <div className={`ttdm-bubble ${onlyMedia ? "is-media" : ""} ${message.deleted ? "is-deleted" : ""} ${isImage ? "has-media" : ""} ${isRichCard ? "is-transfer" : ""}`}>
         {message.replyTo && <div className="ttdm-reply-quote"><Icon name="reply" size={12} /><b>{quotedUid ? <LiveName uid={quotedUid} fallback={{ displayName: message.replyTo.senderName }} /> : message.replyTo.senderName}</b><span>{message.replyTo.text}</span></div>}
         {message.deleted ? <p className="ttdm-deleted">This message was deleted.</p> : editing ? <EditBox message={message} onSave={actions.saveEdit} onCancel={actions.cancelEdit} /> : <>
           {isImage && <ChatImage message={message} onOpen={actions.openImage} />}
@@ -238,17 +242,19 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
           {!isImage && message.type !== "video" && safeUrl(message.attachment?.url) && <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noopener noreferrer" download><span><Icon name="paperclip" size={18} /></span><div><b>{message.attachment.name}</b><small>{((message.attachment.size || 0) / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}
           {isTransfer
             ? <TransferCard message={message} mine={mine} meUid={meUid} myName={me?.displayName || "Member"} onToast={actions.toast} />
+            : isInvite
+            ? <InviteCard message={message} mine={mine} me={me} meUid={meUid} onJoinGroup={actions.openGroup} onToast={actions.toast} />
             : hasText && <p className="ttdm-text">{renderMentions(message.text, me?.username)}{meta}</p>}
         </>}
         {(!hasText || message.deleted) && !editing && meta}
       </div>
-      {reactions.length > 0 && <div className="ttdm-reactions">{reactions.map(([emoji, ids]) => <button type="button" key={emoji} className={ids.includes(meUid) ? "selected" : ""} onClick={() => actions.react(message, emoji)}>{emoji} <span>{ids.length}</span></button>)}</div>}
+      {reactions.length > 0 && <div className="ttdm-reactions">{reactions.map(([emoji, ids]) => <button type="button" key={emoji} className={ids.includes(meUid) ? "selected" : ""} title={REACTION_LABELS[emoji] || emoji} onClick={() => actions.react(message, emoji)}><ReactionIcon emoji={emoji} size={13} /> <span>{ids.length}</span></button>)}</div>}
       {showStatusLabel && <small className={`ttdm-read-state ${status === "seen" ? "is-seen" : ""}`}>{status === "seen" ? "Seen" : status === "sending" ? "Sending…" : "Sent"}</small>}
     </div>
     {!message.deleted && !message.optimistic && <div className="ttdm-hover-actions" role="toolbar" aria-label="Message actions">
-      {QUICK_REACTIONS.map(emoji => <button type="button" key={emoji} title={`React ${emoji}`} onClick={() => actions.react(message, emoji)}>{emoji}</button>)}
+      {QUICK_REACTIONS.map(emoji => <button type="button" key={emoji} className="tt-rx-btn" title={REACTION_LABELS[emoji] || `React ${emoji}`} aria-label={REACTION_LABELS[emoji] || `React ${emoji}`} onClick={() => actions.react(message, emoji)}><ReactionIcon emoji={emoji} size={15} /></button>)}
       <button type="button" title="Reply" aria-label="Reply" onClick={() => actions.reply(message)}><Icon name="reply" size={16} /></button>
-      {mine && !isImage && <button type="button" title="Edit" aria-label="Edit" onClick={() => actions.edit(message)}><Icon name="pen" size={15} /></button>}
+      {mine && !isImage && !isRichCard && <button type="button" title="Edit" aria-label="Edit" onClick={() => actions.edit(message)}><Icon name="pen" size={15} /></button>}
       {mine && <button type="button" className="danger" title="Delete" aria-label="Delete" onClick={() => actions.remove(message)}><Icon name="trash" size={15} /></button>}
       <button type="button" title="More" aria-label="More actions" onClick={event => actions.menu(event, message)}><Icon name="more" size={18} stroke={3} /></button>
     </div>}
@@ -336,31 +342,61 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
 }));
 
 
-function GroupBadge({ size, name }) {
-  return <NativeGroupBadge size={size} name={name} />;
+function GroupBadge({ size, name, avatarUrl }) {
+  return <NativeGroupBadge size={size} name={name} avatarUrl={avatarUrl} />;
 }
 
 // New group: name + 2 or more friends. Creates conversations/{autoId} (isGroup) and an inbox entry for every member.
 function NewGroupModal({ me, profile, friends, onClose, onCreated }) {
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [uploadingPic, setUploadingPic] = useState(false);
   const [term, setTerm] = useState("");
   const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const byUid = useMemo(() => new Map(friends.map(f => [f.uid, f])), [friends]);
   const matches = friends.filter(f => !picked.includes(f.uid) && ((f.displayName || "") + " " + (f.username || "")).toLowerCase().includes(term.trim().toLowerCase())).slice(0, 30);
-  const canCreate = name.trim().length > 0 && picked.length >= 2 && !busy;
+  const canCreate = name.trim().length > 0 && picked.length >= 1 && !busy && !uploadingPic;
+
+  async function onPickAvatar(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || uploadingPic) return;
+    setUploadingPic(true); setErr("");
+    try {
+      const url = await uploadProfileImage(file, "avatar");
+      setAvatarUrl(url);
+    } catch (e2) {
+      setErr(e2?.message || "Could not upload group photo.");
+    } finally {
+      setUploadingPic(false);
+    }
+  }
+
   async function create() {
     if (!canCreate) return;
     setBusy(true); setErr("");
     try {
       const groupName = name.trim().slice(0, 60);
+      const groupDesc = description.trim().slice(0, 240);
       const participants = [me.uid, ...new Set(picked)];
       const ref = doc(collection(db, "conversations"));
-      await setDoc(ref, { isGroup: true, name: groupName, participants, createdBy: me.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastMessage: "" });
+      await setDoc(ref, {
+        isGroup: true,
+        name: groupName,
+        description: groupDesc,
+        avatarUrl: avatarUrl || "",
+        participants,
+        createdBy: me.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        lastMessage: "",
+      });
       const batch = writeBatch(db);
       participants.forEach(uid => batch.set(doc(db, "users", uid, "conversations", ref.id), {
-        uid: ref.id, displayName: groupName, username: "", avatarUrl: "", conversationId: ref.id, isGroup: true, memberCount: participants.length,
+        uid: ref.id, displayName: groupName, username: "", avatarUrl: avatarUrl || "", conversationId: ref.id, isGroup: true, memberCount: participants.length,
         createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastMessage: "", unreadCount: 0
       }));
       await batch.commit();
@@ -374,7 +410,16 @@ function NewGroupModal({ me, profile, friends, onClose, onCreated }) {
   return <div className="ttdm-gm-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
     <div className="ttdm-gm" role="dialog" aria-modal="true" aria-label="New group chat">
       <div className="ttdm-gm-head"><strong>New group</strong><button type="button" className="ttdm-gm-x" aria-label="Close" onClick={onClose}>×</button></div>
+      <div className="ttdm-gm-pic-row">
+        <NativeGroupBadge size="md" name={name || "G"} avatarUrl={avatarUrl} />
+        <label className="ttdm-ginfo-edit-btn">
+          {uploadingPic ? "Uploading…" : avatarUrl ? "Change group pic" : "Add group pic"}
+          <input type="file" accept="image/*" hidden disabled={uploadingPic} onChange={onPickAvatar} />
+        </label>
+        {avatarUrl && <button type="button" className="ttdm-ginfo-edit-btn is-subtle" onClick={() => setAvatarUrl("")}>Remove</button>}
+      </div>
       <input className="ttdm-gm-input" value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="Group name (required)" aria-label="Group name" autoFocus />
+      <textarea className="ttdm-gm-input ttdm-gm-desc" value={description} maxLength={240} rows={2} onChange={e => setDescription(e.target.value)} placeholder="Short group bio / description (optional)" aria-label="Group description" />
       {picked.length > 0 && <div className="ttdm-gm-chips">{picked.map(uid => <span key={uid} className="ttdm-gm-chip">{byUid.get(uid)?.displayName || "Member"}<button type="button" aria-label="Remove" onClick={() => setPicked(p => p.filter(x => x !== uid))}>×</button></span>)}</div>}
       <input className="ttdm-gm-input" value={term} onChange={e => setTerm(e.target.value)} placeholder="Search friends to add (pick 2 or more)" aria-label="Search friends" />
       <div className="ttdm-gm-list">
@@ -434,7 +479,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const activeContact = contacts.find(c => c.uid === activeUid) || null;
   const isGroup = Boolean(activeContact?.isGroup);
   const [groupMembers, setGroupMembers] = useState([]);
-  const [groupMeta, setGroupMeta] = useState({ createdBy: "", name: "" });
+  const [groupMeta, setGroupMeta] = useState({ createdBy: "", name: "", avatarUrl: "", description: "" });
   const [groupOpen, setGroupOpen] = useState(false);
   const [groupInfoOpen, setGroupInfoOpen] = useState(false);
   const [sendMoneyOpen, setSendMoneyOpen] = useState(false);
@@ -523,7 +568,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       const convData = snapshot.data() || {};
       const participants = convData.participants || [];
       setGroupMembers(convData.isGroup ? participants : []);
-      setGroupMeta(convData.isGroup ? { createdBy: convData.createdBy || "", name: convData.name || "" } : { createdBy: "", name: "" });
+      setGroupMeta(convData.isGroup ? { createdBy: convData.createdBy || "", name: convData.name || "", avatarUrl: convData.avatarUrl || "", description: convData.description || "" } : { createdBy: "", name: "", avatarUrl: "", description: "" });
       if (!participants.includes(user.uid) || (!convData.isGroup && !participants.includes(activeUid))) {
         setConversationReady(false);
         setError("You do not have access to this conversation.");
@@ -1129,7 +1174,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     remove: (m) => live.current.removeMessage(m),
     openImage: (id, rect) => setViewer({ id, rect }),
     openProfile: onOpenProfile ? (uid) => live.current.onOpenProfile?.(uid) : undefined,
-    toast: showPayToast
+    toast: showPayToast, openGroup: (gid) => { pendingActiveRef.current = gid; setActiveUid(gid); setMobileChatOpen(true); setError(""); }
   }), [Boolean(onOpenProfile)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Live (current) name, falling back to the copy saved on the inbox doc.
@@ -1202,7 +1247,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             onTouchEnd={cancelContactPress}
             onTouchCancel={cancelContactPress}
           >
-            <span className="ttdm-contact-avatar">{contact.isGroup ? <GroupBadge name={contact.displayName} /> : <Avatar contact={contact} />}{unread && <i className="ttdm-unread-dot" aria-hidden="true" />}{!contact.isGroup && <PresenceDot uid={contact.uid} />}</span>
+            <span className="ttdm-contact-avatar">{contact.isGroup ? <GroupBadge name={contact.displayName} avatarUrl={contact.avatarUrl} /> : <Avatar contact={contact} />}{unread && <i className="ttdm-unread-dot" aria-hidden="true" />}{!contact.isGroup && <PresenceDot uid={contact.uid} />}</span>
             <span className="ttdm-contact-meta">
               <span className="ttdm-contact-top"><strong>{contact.isGroup ? (contact.displayName || "Group") : <UserName uid={contact.uid} fallback={contact} />}</strong><time>{listTime(contact.updatedAt)}</time></span>
               <span className="ttdm-contact-bottom"><small>{contact.lastMessage || (contact.isGroup ? (contact.memberCount || "") + " members" : contact.username ? `@${contact.username}` : "Say hello 👋")}</small>{unread && <i className="ttdm-unread">{contact.unreadCount > 99 ? "99+" : contact.unreadCount}</i>}</span>
@@ -1222,7 +1267,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
         <header className="ttdm-chat-head">
           <button type="button" className="ttdm-mobile-back" aria-label="Back to conversations" onClick={() => setMobileChatOpen(false)}><Icon name="back" size={22} stroke={2.2} /></button>
           {isGroup
-            ? <button type="button" className="ttdm-head-group-trigger" onClick={() => setGroupInfoOpen(true)} title="Group settings & members"><GroupBadge name={groupMeta.name || activeContact.displayName} /></button>
+            ? <button type="button" className="ttdm-head-group-trigger" onClick={() => setGroupInfoOpen(true)} title="Group settings & members"><GroupBadge name={groupMeta.name || activeContact.displayName} avatarUrl={groupMeta.avatarUrl || activeContact.avatarUrl} /></button>
             : <Avatar contact={activeContact} onOpen={openProfile} />}
           <div className="ttdm-chat-title">
             {isGroup
@@ -1248,9 +1293,9 @@ export default function Messages({ user, profile, contacts = [], preferences = n
           <div className="ttdm-content" ref={contentRef}>
             <div ref={topSentinelRef} className="ttdm-top-sentinel" aria-hidden="true" />
             {older.done || !loadedRef.current ? <div className="ttdm-welcome">
-              {isGroup ? <GroupBadge size="large" name={groupMeta.name || activeContact.displayName} /> : <Avatar contact={activeContact} size="large" onOpen={openProfile} />}
+              {isGroup ? <GroupBadge size="large" name={groupMeta.name || activeContact.displayName} avatarUrl={groupMeta.avatarUrl || activeContact.avatarUrl} /> : <Avatar contact={activeContact} size="large" onOpen={openProfile} />}
               {isGroup ? <h2>{activeContact.displayName || "Group"}</h2> : <h2><UserName uid={activeContact.uid} fallback={activeContact} onClick={openProfile ? () => openProfile(activeContact.uid) : undefined} /></h2>}
-              {isGroup ? <p>This is the beginning of the <b>{activeContact.displayName}</b> group chat · {memberCount} members.</p> : <p>This is the beginning of your direct message history with <b>{profileName(liveActive)}</b>.</p>}
+              {isGroup ? <p>{groupMeta.description ? <>{groupMeta.description}<br /><small>{memberCount} members</small></> : <>This is the beginning of the <b>{activeContact.displayName}</b> group chat · {memberCount} members.</>}</p> : <p>This is the beginning of your direct message history with <b>{profileName(liveActive)}</b>.</p>}
               {loadedRef.current && messages.length === 0 && <span className="ttdm-welcome-hint">Say hi — your first message starts the conversation 👋</span>}
             </div> : <div className="ttdm-older">
               {older.loading ? <span className="ttdm-spinner" aria-label="Loading older messages" /> : <button type="button" onClick={loadOlder}>Load older messages</button>}
@@ -1342,7 +1387,11 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   {groupInfoOpen && isGroup && activeContact && <GroupInfoModal
     groupId={activeContact.uid}
     groupName={groupMeta.name || activeContact.displayName}
+    groupAvatarUrl={groupMeta.avatarUrl || activeContact.avatarUrl || ""}
+    groupDescription={groupMeta.description || ""}
     createdBy={groupMeta.createdBy}
+    myAvatar={profile?.avatarUrl || user.photoURL || ""}
+    onToast={showPayToast}
     members={groupMembers}
     me={user}
     myName={senderName()}
@@ -1363,6 +1412,6 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     onClose={() => setSendMoneyOpen(false)}
     onSent={(res) => showPayToast(`Sent ${res.amount} ${res.asset} in chat!`)}
   />}
-  {payToast && <div className="ttdm-pay-toast" role="status">{payToast}</div>}
+  {payToast && <button type="button" className="ttdm-pay-toast" role="status" title="Dismiss" onClick={() => setPayToast("")}><span className="ttpm-toast-dot" aria-hidden="true" /><span>{payToast}</span><span className="ttpm-toast-x" aria-hidden="true">×</span></button>}
   </section>;
 }

@@ -33,7 +33,7 @@ function ProfileCard({ uid, profile: rawProfile, displayName, username, relation
     "--profile-avatar-border": profile?.avatarBorderColor || "#e4eadc"
   };
   // out30: website + Telegram removed (can't be verified); stored data untouched.
-  const links = [["X", profile?.twitter]].map(([label, url]) => [label, safeUrl(url)]).filter(([, url]) => url);
+  const links = [["Twitter", profile?.twitter]].map(([label, url]) => [label, safeUrl(url)]).filter(([, url]) => url);
   const bannerUrl = safeUrl(profile?.bannerUrl);
   return (
     <div className={`tt-public-profile-card theme-${profile?.profileTheme || "minimal"} layout-${profile?.profileLayout || "standard"} decoration-${profile?.decoration || "none"}`} style={customStyle}>
@@ -49,10 +49,19 @@ function ProfileCard({ uid, profile: rawProfile, displayName, username, relation
           <div className="tt-profile-namestack"><h2>{displayName}{uid && <LiveVerifiedBadge uid={uid} size={22} className="tt-profile-verified" />}<PremiumBadge profile={profile} size={22} className="tt-profile-verified" /><LiveBotTag uid={uid} profile={profile} className="is-large" /></h2><span className="tt-profile-handle">@{username}</span></div>
           <p>{profile?.bio || "No bio added yet."}</p>
           {profile?.featuredCoin?.address || profile?.featuredCoin?.coinId ? <FeaturedCoinCard coin={profile.featuredCoin} own={own} uid={uid} /> : null}
-          {links.length > 0 && <div className="tt-profile-links">{links.map(([label, url]) => <a key={label} href={url} {...EXTERNAL_LINK}>{label} ↗</a>)}</div>}
         </div>
         <div className="tt-profile-stats">{stats.map(stat => <div className="tt-profile-stat" key={stat.label}><strong>{stat.value}</strong><span>{stat.label}</span></div>)}</div>
-        {own && <ProfileInsightsButton uid={uid} />}
+        {(own || links.length > 0) && (
+          <div className="tt-profile-bottom-actions">
+            {own && <ProfileInsightsButton uid={uid} />}
+            {links.map(([label, url]) => (
+              <a key={label} className="tt-profile-social-pill" href={url} {...EXTERNAL_LINK}>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                <span>{label} ↗</span>
+              </a>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

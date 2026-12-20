@@ -1073,3 +1073,431 @@ html.tt-tauri .ttiv-bar { padding-top: calc(8px + var(--tt-titlebar-h, 0px)); }
   font-weight: 700;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
+
+
+/* =====================================================================
+   UI POLISH: Native SVG reactions, redesigned theme-native Transfer Card,
+   DM Invite Cards, Group Pic/Bio UI, Smooth Glass Toast
+   ===================================================================== */
+.tt-rx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tt-text-muted);
+  transition: color 0.14s ease, background-color 0.14s ease, transform 0.14s ease;
+}
+.tt-rx-btn:hover { color: var(--tt-text); transform: scale(1.12); }
+.tt-rx-svg { display: block; flex: none; }
+.tt-rx-svg.is-heart { color: #f43f5e; }
+.tt-rx-svg.is-fire { color: #f97316; }
+.tt-rx-svg.is-thumb { color: var(--tt-primary); }
+.tt-rx-svg.is-laugh { color: #eab308; }
+.tt-rx-svg.is-eyes { color: #38bdf8; }
+.tt-rx-svg.is-spark { color: #a855f7; }
+
+.ttdm-shell.tt44 .ttdm-reactions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--tt-border);
+  border-radius: 999px;
+  background: var(--tt-surface);
+  color: var(--tt-text);
+  font-size: 12px;
+  font-weight: 700;
+  transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+.ttdm-shell.tt44 .ttdm-reactions button.selected {
+  border-color: color-mix(in srgb, var(--tt-primary) 60%, var(--tt-border));
+  background: color-mix(in srgb, var(--tt-primary) 14%, var(--tt-surface));
+}
+.ttdm-shell.tt44 .ttdm-hover-actions {
+  border: 1px solid var(--tt-border);
+  background: color-mix(in srgb, var(--tt-surface) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+}
+/* Never let the hover toolbar cover a Transfer or Invite card */
+.ttdm-shell.tt44 .ttdm-row.has-card {
+  margin-top: 22px;
+}
+.ttdm-shell.tt44 .ttdm-row.has-card .ttdm-hover-actions {
+  top: -36px;
+}
+
+/* Redesigned Theme-Native Paid Money / On-Chain Transfer Card */
+.ttdm-transfer-card {
+  width: 292px;
+  max-width: 100%;
+  border-radius: 18px;
+  padding: 15px 16px;
+  background: var(--tt-surface);
+  border: 1px solid var(--tt-border-strong, var(--tt-border));
+  color: var(--tt-text);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.08), inset 0 1px 0 color-mix(in srgb, var(--tt-text) 6%, transparent);
+}
+.ttdm-transfer-card.is-pending {
+  border-color: color-mix(in srgb, var(--tt-primary) 45%, var(--tt-border));
+  background: linear-gradient(165deg, color-mix(in srgb, var(--tt-primary) 10%, var(--tt-surface)), var(--tt-surface));
+}
+.ttdm-transfer-card.is-claimed {
+  border-color: color-mix(in srgb, #22c55e 36%, var(--tt-border));
+  background: linear-gradient(165deg, color-mix(in srgb, #22c55e 8%, var(--tt-surface)), var(--tt-surface));
+}
+.ttdm-transfer-card.is-cancelled {
+  opacity: 0.78;
+  border-color: var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text-muted);
+}
+.ttdm-transfer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--tt-text-muted);
+}
+.ttdm-transfer-coin-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tt-primary) 18%, var(--tt-surface-2));
+  color: var(--tt-primary);
+}
+.ttdm-transfer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+  color: var(--tt-text-muted);
+}
+.ttdm-transfer-status.is-claimed {
+  background: color-mix(in srgb, #22c55e 14%, var(--tt-surface));
+  border-color: color-mix(in srgb, #22c55e 36%, transparent);
+  color: #16a34a;
+}
+.ttdm-transfer-status.is-pending {
+  background: color-mix(in srgb, var(--tt-primary) 15%, var(--tt-surface));
+  border-color: color-mix(in srgb, var(--tt-primary) 40%, transparent);
+  color: var(--tt-text);
+}
+.ttdm-status-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tt-primary);
+  display: inline-block;
+}
+.ttdm-transfer-amt {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 2px 0;
+}
+.ttdm-transfer-amt strong {
+  font-size: 1.85rem;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--tt-text);
+}
+.ttdm-transfer-ticker {
+  font-size: 0.85rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+  color: var(--tt-text-muted);
+}
+.ttdm-transfer-note {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--tt-surface-2);
+  font-size: 0.82rem;
+  color: var(--tt-text);
+  line-height: 1.35;
+}
+.ttdm-transfer-meta {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--tt-text-muted);
+}
+.ttdm-transfer-cancel {
+  border: 1px solid var(--tt-border-strong, var(--tt-border));
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+}
+.ttdm-transfer-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+  color: var(--tt-text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.ttdm-transfer-link:hover {
+  background: var(--tt-hover);
+  color: var(--tt-text);
+}
+
+/* Rich DM Invite Card (Groups & Communities) */
+.ttdm-invite-card {
+  width: 296px;
+  max-width: 100%;
+  border-radius: 18px;
+  padding: 14px 15px;
+  background: var(--tt-surface);
+  border: 1px solid var(--tt-border-strong, var(--tt-border));
+  color: var(--tt-text);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.08);
+}
+.ttdm-invite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ttdm-invite-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--tt-text-muted);
+}
+.ttdm-invite-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--tt-text-muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+}
+.ttdm-invite-body {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.ttdm-invite-av {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  overflow: hidden;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+}
+.ttdm-invite-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ttdm-invite-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ttdm-invite-info strong {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--tt-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ttdm-invite-info p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--tt-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ttdm-invite-foot { display: flex; }
+.ttdm-invite-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--tt-primary);
+  color: var(--tt-primary-ink);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.ttdm-invite-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); }
+.ttdm-invite-btn:disabled { opacity: 0.6; cursor: wait; }
+.ttdm-invite-btn.is-joined {
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  border: 1px solid var(--tt-border-strong, var(--tt-border));
+}
+.ttdm-invite-sent-note {
+  width: 100%;
+  text-align: center;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--tt-surface-2);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--tt-text-muted);
+}
+
+/* Group Picture, Bio & DM Invite Picker */
+.ttdm-group-badge.has-pic { padding: 0; overflow: hidden; }
+.ttdm-group-pic { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.ttdm-gm-pic-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.ttdm-gm-desc {
+  resize: none;
+  min-height: 54px;
+  font-family: inherit;
+}
+.ttdm-ginfo-pic-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.ttdm-ginfo-pic-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ttdm-ginfo-edit-btn.is-subtle {
+  opacity: 0.75;
+}
+.ttdm-ginfo-desc-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+}
+.ttdm-ginfo-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--tt-text-muted);
+  text-align: center;
+}
+.ttdm-ginfo-desc-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ttdm-ginfo-desc-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--tt-border-strong, var(--tt-border));
+  background: var(--tt-bg);
+  color: var(--tt-text);
+  font: inherit;
+  font-size: 0.84rem;
+  resize: none;
+}
+.ttdm-ginfo-desc-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.ttdm-ginfo-desc-actions small {
+  margin-right: auto;
+  font-size: 0.72rem;
+  color: var(--tt-text-muted);
+}
+.ttdm-ginfo-desc-actions button {
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--tt-primary);
+  color: var(--tt-primary-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ttdm-ginfo-desc-actions button.is-ghost {
+  background: var(--tt-surface-2);
+  color: var(--tt-text-muted);
+}
+.ttdm-add-pill.is-sent {
+  background: color-mix(in srgb, #22c55e 16%, var(--tt-surface-2));
+  color: #16a34a;
+}
+
+/* Smooth Glassmorphic Chat Toast */
+.ttdm-pay-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tt-tabbar-h, 0px) + 22px + env(safe-area-inset-bottom));
+  transform: translate3d(-50%, 0, 0);
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 460px);
+  padding: 10px 14px 10px 15px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tt-surface) 90%, transparent);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  color: var(--tt-text);
+  border: 1px solid var(--tt-border-strong, var(--tt-border));
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.22);
+  cursor: pointer;
+  animation: ttpm-toast-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}

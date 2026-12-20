@@ -168,3 +168,367 @@
 .name-fx-holo :is(h2, .tt-un) { background: linear-gradient(100deg, #ff9ad5, #a6f0ff, #c8ffb0, #ffe7a3, #c9a6ff, #ff9ad5); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; filter: drop-shadow(0 0 1px rgb(0 0 0 / .35)); animation: tt-shine 3.5s linear infinite; }
 .name-fx-molten :is(h2, .tt-un) { background: linear-gradient(100deg, #ff6a00 0%, #ffd23f 25%, #fff6d0 38%, #f5b301 52%, #ff3d00 75%, #ffd23f 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none; filter: drop-shadow(0 0 4px rgb(255 140 0 / .45)); animation: tt-shine 2.8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .tt-deco-holo, .tt-deco-aurora, .tt-deco-goldcrest, .tt-fx-prism::before { animation: none !important; } }
+
+
+/* =====================================================================
+   +20 NEW 3D / FLOATING / LAYERED AVATAR DECORATIONS
+   ===================================================================== */
+@keyframes tt-halo-bob { 0%, 100% { transform: translateX(-50%) rotateX(68deg) translateY(0); } 50% { transform: translateX(-50%) rotateX(68deg) translateY(-5px); } }
+@keyframes tt-saturn-tilt { 0%, 100% { transform: translate(-50%, -50%) rotate(-24deg) scaleY(0.32); } 50% { transform: translate(-50%, -50%) rotate(-20deg) scaleY(0.36); } }
+@keyframes tt-wing-flap { 0%, 100% { transform: scaleX(1) translateY(0); } 50% { transform: scaleX(1.06) translateY(-3%); } }
+@keyframes tt-vortex-spin { to { transform: rotate(-360deg); } }
+@keyframes tt-glitch-shift { 0%, 92%, 100% { transform: translate(0, 0); } 94% { transform: translate(-2px, 1px); } 96% { transform: translate(2px, -1px); } 98% { transform: translate(-1px, -1px); } }
+@keyframes tt-zap { 0%, 88%, 100% { opacity: 0.72; filter: brightness(1); } 91% { opacity: 1; filter: brightness(1.6); } 95% { opacity: 0.8; filter: brightness(1.1); } 97% { opacity: 1; filter: brightness(1.8); } }
+@keyframes tt-sheen-move { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+@keyframes tt-fx-scroll { 0% { background-position: 0 0; } 100% { background-position: 0 180px; } }
+@keyframes tt-fx-diag { 0% { background-position: 0 0; } 100% { background-position: 160px 160px; } }
+@keyframes tt-fx-scan { 0% { transform: translateY(-100%); } 100% { transform: translateY(420%); } }
+@keyframes tt-fx-radar { to { transform: rotate(360deg); } }
+
+/* 1. Cyber Halo — 3D tilted floating cyan/magenta neon ring above avatar */
+.tt-deco-cyberhalo { inset: -10%; border-radius: 50%; border: 2px solid rgb(0 240 255 / 0.4); box-shadow: 0 0 12px rgb(0 240 255 / 0.35); }
+.tt-deco-cyberhalo::before {
+  content: ""; position: absolute; left: 50%; top: -22%; width: 88%; height: 88%;
+  border-radius: 50%; border: 4px solid #00f0ff;
+  box-shadow: 0 0 12px #00f0ff, 0 0 24px #ff2a85, inset 0 0 8px #00f0ff;
+  animation: tt-halo-bob 2.6s ease-in-out infinite;
+}
+.tt-deco-wrap.is-small .tt-deco-cyberhalo::before { border-width: 2.5px; }
+
+/* 2. Angel Wings — luminous feathered wing arcs flanking the avatar */
+.tt-deco-angelwings { inset: -12%; border: 2px solid rgb(255 255 255 / 0.55); box-shadow: 0 0 14px rgb(224 242 254 / 0.7); }
+.tt-deco-angelwings::before, .tt-deco-angelwings::after {
+  content: ""; position: absolute; top: 8%; width: 34%; height: 74%;
+  border-radius: 90% 10% 70% 30%;
+  background: linear-gradient(180deg, #ffffff, #dbeafe 65%, rgb(186 230 253 / 0.2));
+  filter: drop-shadow(0 0 8px rgb(255 255 255 / 0.8));
+  animation: tt-wing-flap 3.2s ease-in-out infinite;
+}
+.tt-deco-angelwings::before { left: -24%; transform-origin: right center; border-radius: 85% 15% 25% 75%; }
+.tt-deco-angelwings::after { right: -24%; transform-origin: left center; border-radius: 15% 85% 75% 25%; }
+
+/* 3. Devil Horns — 3D crimson horns + ember ring */
+.tt-deco-devilhorns { inset: -8%; border: var(--deco-w) solid #dc2626; box-shadow: 0 0 14px rgb(220 38 38 / 0.7), inset 0 0 10px rgb(127 29 29 / 0.6); }
+.tt-deco-devilhorns::before, .tt-deco-devilhorns::after {
+  content: ""; position: absolute; top: -18%; width: 22%; height: 34%;
+  background: linear-gradient(160deg, #ff4d4d, #991b1b 75%, #450a0a);
+  box-shadow: 0 0 8px rgb(239 68 68 / 0.7);
+}
+.tt-deco-devilhorns::before { left: 8%; border-radius: 90% 10% 80% 20%; transform: rotate(-28deg); }
+.tt-deco-devilhorns::after { right: 8%; border-radius: 10% 90% 20% 80%; transform: rotate(28deg); }
+
+/* 4. Solar Corona — radiant multi-ring solar flare */
+.tt-deco-solarcorona {
+  inset: -14%;
+  background: conic-gradient(#fef08a, #f59e0b, #ea580c, #fde047, #dc2626, #f59e0b, #fef08a);
+  -webkit-mask: radial-gradient(farthest-side, transparent 70%, #000 76%, #000 88%, transparent 100%);
+  mask: radial-gradient(farthest-side, transparent 70%, #000 76%, #000 88%, transparent 100%);
+  filter: drop-shadow(0 0 10px rgb(245 158 11 / 0.8));
+  animation: tt-spin 7s linear infinite;
+}
+
+/* 5. Crystal Shard — rotating crystalline prism ring */
+.tt-deco-crystalshard {
+  inset: -11%;
+  background: conic-gradient(from 45deg, #e0f2fe, #38bdf8, #a855f7, #f0abfc, #7dd3fc, #e0f2fe);
+  -webkit-mask: var(--ring-mask); mask: var(--ring-mask);
+  --deco-w: 5px;
+  filter: drop-shadow(0 0 9px rgb(56 189 248 / 0.65));
+  animation: tt-spin 5s linear infinite;
+}
+.tt-deco-crystalshard::after {
+  content: ""; position: absolute; inset: -4%; border-radius: 26%;
+  border: 1.5px solid rgb(224 242 254 / 0.55); transform: rotate(45deg);
+}
+
+/* 6. Liquid Gold 3D — beveled 3D metallic gold torus */
+.tt-deco-liquidgold {
+  inset: -9%;
+  border: calc(var(--deco-w) + 1px) solid transparent;
+  background: linear-gradient(135deg, #fff7cc, #f5c84c 25%, #b47b12 50%, #ffe680 75%, #9a6408) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  box-shadow: 0 4px 14px rgb(245 200 76 / 0.55), inset 0 2px 6px rgb(255 255 255 / 0.7);
+  animation: tt-pulse 3s ease-in-out infinite;
+}
+
+/* 7. Plasma Vortex — swirling violet/cyan dual helix */
+.tt-deco-plasmavortex {
+  inset: -12%;
+  background: conic-gradient(#7c3aed, #06b6d4, transparent 35%, #ec4899, #3b82f6, transparent 85%, #7c3aed);
+  -webkit-mask: radial-gradient(farthest-side, transparent 72%, #000 78%, #000 92%, transparent 100%);
+  mask: radial-gradient(farthest-side, transparent 72%, #000 78%, #000 92%, transparent 100%);
+  filter: drop-shadow(0 0 10px rgb(124 58 237 / 0.75));
+  animation: tt-vortex-spin 3.2s linear infinite;
+}
+
+/* 8. Neon Crown 3D — floating glowing 3D neon crown above avatar */
+.tt-deco-neoncrown { inset: -7%; border: 2.5px solid #f472b6; box-shadow: 0 0 12px #f472b6, 0 0 20px rgb(192 132 252 / 0.5); }
+.tt-deco-neoncrown::before {
+  content: ""; position: absolute; left: 50%; top: -24%; width: 52%; height: 28%;
+  transform: translateX(-50%);
+  clip-path: polygon(0% 100%, 8% 15%, 32% 62%, 50% 0%, 68% 62%, 92% 15%, 100% 100%);
+  background: linear-gradient(180deg, #fef08a, #f472b6 55%, #a855f7);
+  filter: drop-shadow(0 0 8px #f472b6);
+  animation: tt-float 2.2s ease-in-out infinite;
+}
+
+/* 9. Saturn Rings — 3D tilted planetary ring orbiting across avatar */
+.tt-deco-saturnrings { inset: -8%; border: 2px solid rgb(251 191 36 / 0.45); }
+.tt-deco-saturnrings::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 158%; height: 158%;
+  border-radius: 50%; border: 5px solid transparent;
+  border-top-color: rgb(251 191 36 / 0.25);
+  border-bottom-color: #fbbf24;
+  border-left-color: #f59e0b;
+  border-right-color: #fde68a;
+  box-shadow: 0 0 12px rgb(251 191 36 / 0.65);
+  animation: tt-saturn-tilt 3.8s ease-in-out infinite;
+}
+.tt-deco-wrap.is-small .tt-deco-saturnrings::before { border-width: 3px; }
+
+/* 10. Emerald Flame — rising emerald-green plasma fire aura */
+.tt-deco-emeraldflame {
+  inset: -13%;
+  background: conic-gradient(from 180deg, #059669, #34d399, #a7f3d0, #10b981, #047857, #6ee7b7, #059669);
+  -webkit-mask: radial-gradient(farthest-side, transparent 71%, #000 77%, #000 89%, transparent 100%);
+  mask: radial-gradient(farthest-side, transparent 71%, #000 77%, #000 89%, transparent 100%);
+  filter: drop-shadow(0 0 10px rgb(16 185 129 / 0.75));
+  animation: tt-flicker 1.6s ease-in-out infinite;
+}
+
+/* 11. Frost Prism — icy faceted rim */
+.tt-deco-frostprism {
+  inset: -10%;
+  border: var(--deco-w) solid #bae6fd;
+  box-shadow: 0 0 14px #38bdf8, inset 0 0 12px #e0f2fe;
+}
+.tt-deco-frostprism::before {
+  content: ""; position: absolute; inset: -6%; border-radius: 50%;
+  border: 2px dashed rgb(224 242 254 / 0.85);
+  animation: tt-spin 12s linear infinite;
+}
+
+/* 12. Void Portal — event-horizon dark purple gravitational lensing */
+.tt-deco-voidportal {
+  inset: -12%;
+  background: conic-gradient(#09050f, #7c3aed, #c084fc, #1e1b4b, #4c1d95, #09050f);
+  -webkit-mask: radial-gradient(farthest-side, transparent 68%, #000 75%, #000 92%, transparent 100%);
+  mask: radial-gradient(farthest-side, transparent 68%, #000 75%, #000 92%, transparent 100%);
+  filter: drop-shadow(0 0 12px rgb(124 58 237 / 0.85));
+  animation: tt-vortex-spin 4.5s linear infinite;
+}
+
+/* 13. Diamond Laurel — gleaming diamond-beveled wreath */
+.tt-deco-diamondlaurel {
+  inset: -10%;
+  border: var(--deco-w) double #e2e8f0;
+  box-shadow: 0 0 14px rgb(248 250 252 / 0.8), 0 0 24px rgb(56 189 248 / 0.45);
+  animation: tt-pulse 2.6s ease-in-out infinite;
+}
+
+/* 14. Glitch Cube — 3D RGB chromatic-split wireframe */
+.tt-deco-glitchcube {
+  inset: -8%; border-radius: 22%;
+  border: 2.5px solid #00f0ff;
+  box-shadow: -3px -2px 0 rgb(255 0 110 / 0.85), 3px 2px 0 rgb(0 240 255 / 0.85);
+  animation: tt-glitch-shift 2.4s steps(2) infinite;
+}
+
+/* 15. Lightning Arc — crackling high-voltage ring */
+.tt-deco-lightningarc {
+  inset: -11%;
+  background: conic-gradient(transparent 0 12%, #e0f2fe 15%, #38bdf8 22%, transparent 28% 58%, #fff 61%, #60a5fa 68%, transparent 74%);
+  -webkit-mask: var(--ring-mask); mask: var(--ring-mask);
+  --deco-w: 5px;
+  filter: drop-shadow(0 0 10px #38bdf8);
+  animation: tt-spin 1.8s linear infinite, tt-zap 2.1s infinite;
+}
+
+/* 16. Matrix Ring — phosphor-green segmented HUD ring */
+.tt-deco-matrixring {
+  inset: -10%;
+  border: 3px dashed #22c55e;
+  box-shadow: 0 0 12px rgb(34 197 94 / 0.65), inset 0 0 8px rgb(34 197 94 / 0.35);
+  animation: tt-spin 10s linear infinite;
+}
+
+/* 17. Ruby Crest — 3D faceted ruby bevel */
+.tt-deco-rubycrest {
+  inset: -9%;
+  border: calc(var(--deco-w) + 1px) solid transparent;
+  background: linear-gradient(135deg, #fecdd3, #e11d48 35%, #881337 65%, #fb7185) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  box-shadow: 0 4px 14px rgb(225 29 72 / 0.55);
+}
+
+/* 18. Celestial Moon — orbiting crescent moon + starlight */
+.tt-deco-celestialmoon {
+  inset: -10%; border: 2px solid rgb(199 210 254 / 0.65);
+  box-shadow: 0 0 12px rgb(129 140 248 / 0.55);
+  animation: tt-spin 11s linear infinite;
+}
+.tt-deco-celestialmoon::before {
+  content: ""; position: absolute; top: -8%; left: 50%; width: 18%; height: 18%;
+  border-radius: 50%; box-shadow: inset 4px -2px 0 1px #fef08a;
+  filter: drop-shadow(0 0 6px #fef08a);
+}
+
+/* 19. Phoenix Aura — fiery crimson-gold rising corona */
+.tt-deco-phoenixaura {
+  inset: -13%;
+  background: conic-gradient(#dc2626, #f97316, #facc15, #ef4444, #fbbf24, #dc2626);
+  -webkit-mask: radial-gradient(farthest-side, transparent 70%, #000 76%, #000 90%, transparent 100%);
+  mask: radial-gradient(farthest-side, transparent 70%, #000 76%, #000 90%, transparent 100%);
+  filter: drop-shadow(0 0 12px rgb(249 115 22 / 0.8));
+  animation: tt-flicker 1.3s ease-in-out infinite;
+}
+
+/* 20. Obsidian Bevel — 3D dark obsidian & titanium frame */
+.tt-deco-obsidianbevel {
+  inset: -9%;
+  border: calc(var(--deco-w) + 1px) solid transparent;
+  background: linear-gradient(145deg, #cbd5e1, #1e293b 35%, #020617 65%, #94a3b8) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  box-shadow: 0 5px 14px rgb(0 0 0 / 0.55), inset 0 1px 4px rgb(255 255 255 / 0.35);
+}
+
+/* =====================================================================
+   +20 NEW PROFILE EFFECTS
+   ===================================================================== */
+.tt-fx-cybergrid {
+  background-image:
+    linear-gradient(rgb(0 240 255 / 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 42 133 / 0.12) 1px, transparent 1px);
+  background-size: 28px 28px;
+  animation: tt-fx-scroll 6s linear infinite;
+}
+.tt-fx-stardust {
+  background-image:
+    radial-gradient(1.5px 1.5px at 20% 30%, #fff, transparent),
+    radial-gradient(2px 2px at 72% 20%, #fde68a, transparent),
+    radial-gradient(1.5px 1.5px at 45% 75%, #e0f2fe, transparent),
+    radial-gradient(2px 2px at 85% 65%, #fff, transparent);
+  background-size: 160px 160px;
+  animation: tt-fx-diag 12s linear infinite;
+}
+.tt-fx-neonrain {
+  background-image: repeating-linear-gradient(115deg, transparent 0 18px, rgb(0 240 255 / 0.16) 18px 19.5px, transparent 19.5px 38px, rgb(244 114 182 / 0.14) 38px 39.5px);
+  background-size: 180px 180px;
+  animation: tt-fx-scroll 3.5s linear infinite;
+}
+.tt-fx-sakura {
+  background-image:
+    radial-gradient(4px 2.5px at 18% 22%, rgb(255 183 213 / 0.7), transparent),
+    radial-gradient(5px 3px at 66% 42%, rgb(251 207 232 / 0.65), transparent),
+    radial-gradient(4px 2.5px at 38% 78%, rgb(244 114 182 / 0.55), transparent);
+  background-size: 150px 150px;
+  animation: tt-fx-diag 9s linear infinite;
+}
+.tt-fx-lightning {
+  background: radial-gradient(circle at 75% 15%, rgb(186 230 253 / 0.28), transparent 55%);
+  animation: tt-zap 4.2s ease-in-out infinite;
+}
+.tt-fx-holowave {
+  background: linear-gradient(125deg, rgb(56 189 248 / 0.16), rgb(192 132 252 / 0.16), rgb(244 114 182 / 0.16), rgb(52 211 153 / 0.16));
+  background-size: 240% 240%;
+  animation: tt-sheen-move 7s ease-in-out infinite alternate;
+}
+.tt-fx-lasergrid::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 22%;
+  background: linear-gradient(180deg, transparent, rgb(0 240 255 / 0.22), transparent);
+  animation: tt-fx-scan 4s linear infinite;
+}
+.tt-fx-fireflies {
+  background-image:
+    radial-gradient(3px 3px at 22% 65%, rgb(253 224 71 / 0.75), transparent),
+    radial-gradient(2.5px 2.5px at 78% 35%, rgb(163 230 53 / 0.7), transparent),
+    radial-gradient(3px 3px at 54% 82%, rgb(254 240 138 / 0.65), transparent);
+  background-size: 170px 170px;
+  animation: tt-pulse 3.4s ease-in-out infinite;
+}
+.tt-fx-icecrystals {
+  box-shadow: inset 0 0 36px rgb(186 230 253 / 0.35);
+  background: linear-gradient(135deg, rgb(224 242 254 / 0.18), transparent 45%, rgb(125 211 252 / 0.16));
+}
+.tt-fx-vortex {
+  background: radial-gradient(circle at 80% 20%, rgb(139 92 246 / 0.22), rgb(236 72 153 / 0.1) 45%, transparent 70%);
+  animation: tt-pulse 5s ease-in-out infinite;
+}
+.tt-fx-sunbeams {
+  background: repeating-linear-gradient(125deg, rgb(253 224 71 / 0.1) 0 24px, transparent 24px 64px);
+}
+.tt-fx-radar::after {
+  content: ""; position: absolute; inset: -40%;
+  background: conic-gradient(from 0deg, rgb(34 197 94 / 0.16), transparent 22%);
+  animation: tt-fx-radar 6s linear infinite;
+}
+.tt-fx-velvet {
+  background: linear-gradient(110deg, transparent 20%, rgb(255 255 255 / 0.12) 50%, transparent 80%);
+  background-size: 220% 100%;
+  animation: tt-sheen-move 5.5s ease-in-out infinite alternate;
+}
+.tt-fx-plasma {
+  background:
+    radial-gradient(circle at 20% 25%, rgb(168 85 247 / 0.22), transparent 50%),
+    radial-gradient(circle at 85% 75%, rgb(236 72 153 / 0.2), transparent 50%);
+  animation: tt-pulse 4.5s ease-in-out infinite;
+}
+.tt-fx-binary {
+  background-image: repeating-linear-gradient(90deg, rgb(34 197 94 / 0.12) 0 2px, transparent 2px 18px);
+  animation: tt-fx-scroll 5s linear infinite;
+}
+.tt-fx-hearts {
+  background-image:
+    radial-gradient(10px 10px at 20% 30%, rgb(244 114 182 / 0.22), transparent),
+    radial-gradient(14px 14px at 78% 60%, rgb(251 113 133 / 0.18), transparent),
+    radial-gradient(8px 8px at 50% 85%, rgb(249 168 212 / 0.24), transparent);
+  animation: tt-pulse 4s ease-in-out infinite;
+}
+.tt-fx-diamonddust {
+  background-image:
+    radial-gradient(2px 2px at 15% 40%, #fff, transparent),
+    radial-gradient(2px 2px at 60% 18%, #bae6fd, transparent),
+    radial-gradient(1.5px 1.5px at 88% 72%, #fff, transparent);
+  background-size: 130px 130px;
+  animation: tt-pulse 2.4s ease-in-out infinite;
+}
+.tt-fx-lava {
+  background: linear-gradient(0deg, rgb(239 68 68 / 0.24), rgb(249 115 22 / 0.12) 38%, transparent 72%);
+  animation: tt-pulse 3.8s ease-in-out infinite;
+}
+.tt-fx-oceanwave {
+  background:
+    radial-gradient(ellipse at 30% 100%, rgb(6 182 212 / 0.22), transparent 55%),
+    radial-gradient(ellipse at 75% 0%, rgb(56 189 248 / 0.16), transparent 50%);
+  animation: tt-pulse 5.2s ease-in-out infinite;
+}
+.tt-fx-eclipse {
+  box-shadow: inset 0 0 42px rgb(245 158 11 / 0.28), inset 0 0 18px rgb(0 0 0 / 0.45);
+}
+
+/* =====================================================================
+   +20 NEW NAME STYLES
+   ===================================================================== */
+.name-fx-cyberpunk h2, .tt-name.name-fx-cyberpunk { background: linear-gradient(90deg, #00f0ff, #ff2a85, #00f0ff); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: tt-sheen-move 4s linear infinite; }
+.name-fx-emerald h2, .tt-name.name-fx-emerald { background: linear-gradient(90deg, #059669, #34d399, #a7f3d0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-crimson h2, .tt-name.name-fx-crimson { background: linear-gradient(90deg, #be123c, #f43f5e, #fda4af); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-ice h2, .tt-name.name-fx-ice { background: linear-gradient(90deg, #38bdf8, #e0f2fe, #7dd3fc); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 6px rgb(56 189 248 / 0.4)); }
+.name-fx-sunset h2, .tt-name.name-fx-sunset { background: linear-gradient(90deg, #ff512f, #f09819, #ff7eb3); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-vaporwave h2, .tt-name.name-fx-vaporwave { background: linear-gradient(90deg, #ff6ec7, #a855f7, #38bdf8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-toxic h2, .tt-name.name-fx-toxic { background: linear-gradient(90deg, #84cc16, #d9f99d, #22c55e); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 6px rgb(132 204 22 / 0.45)); }
+.name-fx-obsidian h2, .tt-name.name-fx-obsidian { background: linear-gradient(180deg, #cbd5e1, #475569 55%, #0f172a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-rosegold h2, .tt-name.name-fx-rosegold { background: linear-gradient(90deg, #b76e79, #f7cad0, #d4a373); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-diamond h2, .tt-name.name-fx-diamond { background: linear-gradient(90deg, #94a3b8, #ffffff, #7dd3fc, #ffffff); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: tt-sheen-move 3.5s linear infinite; }
+.name-fx-inferno h2, .tt-name.name-fx-inferno { background: linear-gradient(90deg, #dc2626, #f97316, #facc15, #dc2626); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: tt-sheen-move 3s linear infinite; }
+.name-fx-nebula h2, .tt-name.name-fx-nebula { background: linear-gradient(90deg, #6366f1, #c084fc, #f472b6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-mint h2, .tt-name.name-fx-mint { background: linear-gradient(90deg, #10b981, #5eead4, #2dd4bf); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-royal h2, .tt-name.name-fx-royal { background: linear-gradient(90deg, #7e22ce, #c084fc, #f5c84c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-titanium h2, .tt-name.name-fx-titanium { background: linear-gradient(180deg, #f8fafc, #94a3b8 50%, #475569); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-sakura h2, .tt-name.name-fx-sakura { background: linear-gradient(90deg, #ec4899, #f9a8d4, #fed7aa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-electric h2, .tt-name.name-fx-electric { background: linear-gradient(90deg, #2563eb, #38bdf8, #818cf8); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 6px rgb(59 130 246 / 0.45)); }
+.name-fx-copper h2, .tt-name.name-fx-copper { background: linear-gradient(90deg, #9a3412, #fb923c, #fed7aa, #b45309); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.name-fx-phantom h2, .tt-name.name-fx-phantom { color: var(--profile-name, var(--tt-text)); text-shadow: 0 0 10px rgb(226 232 240 / 0.8), 0 0 20px rgb(148 163 184 / 0.5); }
+.name-fx-solarpunk h2, .tt-name.name-fx-solarpunk { background: linear-gradient(90deg, #eab308, #84cc16, #10b981); -webkit-background-clip: text; background-clip: text; color: transparent; }

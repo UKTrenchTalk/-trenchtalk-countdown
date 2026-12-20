@@ -691,7 +691,7 @@ service cloud.firestore {
         return signedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
       }
 
-      allow get: if signedIn() && (resource == null || request.auth.uid in resource.data.participants);
+      allow get: if signedIn() && (resource == null || request.auth.uid in resource.data.participants || request.auth.uid in resource.data.get('invitedUids', []));
       allow list: if false;
 
       allow create: if signedIn() && notRestricted()
@@ -705,14 +705,17 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/users/$(incoming().participants[0])/friends/$(incoming().participants[1]))
         && existsAfter(/databases/$(database)/documents/users/$(incoming().participants[1])/friends/$(incoming().participants[0]));
 
-      // Group DMs: auto-ID document with isGroup, a name and 3-50 participants (creator included).
+      // Group DMs: auto-ID document with isGroup, a name, optional picture/description, and 2-50 participants (creator included).
       allow create: if signedIn() && notRestricted()
-        && incoming().keys().hasOnly(['participants', 'createdAt', 'updatedAt', 'lastMessage', 'isGroup', 'name', 'createdBy'])
+        && incoming().keys().hasOnly(['participants', 'createdAt', 'updatedAt', 'lastMessage', 'isGroup', 'name', 'createdBy', 'avatarUrl', 'description', 'invitedUids'])
         && incoming().isGroup == true
         && incoming().createdBy == request.auth.uid
         && incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 60
+        && (!('avatarUrl' in incoming()) || isStr(incoming().avatarUrl, 600))
+        && (!('description' in incoming()) || isStr(incoming().description, 240))
+        && (!('invitedUids' in incoming()) || (incoming().invitedUids is list && incoming().invitedUids.size() <= 100))
         && incoming().participants is list
-        && incoming().participants.size() >= 3 && incoming().participants.size() <= 50
+        && incoming().participants.size() >= 2 && incoming().participants.size() <= 50
         && request.auth.uid in incoming().participants
         && !conversationId.matches('.*_.*')
         && (!('lastMessage' in incoming()) || isStr(incoming().lastMessage, 200));
@@ -724,14 +727,35 @@ service cloud.firestore {
         && (!changedKeys().hasAny(['lastMessage']) || isStr(incoming().lastMessage, 200))
         && (!changedKeys().hasAny(['lastSenderUid']) || incoming().lastSenderUid == request.auth.uid);
 
-      // Group creator (owner): rename group, add/kick members, or transfer ownership.
+      // Group creator (owner): rename group, update picture/description, add/kick members, invite, or transfer ownership.
       allow update: if signedIn()
         && resource.data.get('isGroup', false) == true
         && resource.data.createdBy == request.auth.uid
-        && changedKeys().hasOnly(['name', 'participants', 'createdBy', 'lastMessage', 'lastMessageAt', 'lastSenderUid', 'updatedAt'])
+        && changedKeys().hasOnly(['name', 'avatarUrl', 'description', 'invitedUids', 'participants', 'createdBy', 'lastMessage', 'lastMessageAt', 'lastSenderUid', 'updatedAt'])
         && incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 60
+        && (!('avatarUrl' in incoming()) || isStr(incoming().avatarUrl, 600))
+        && (!('description' in incoming()) || isStr(incoming().description, 240))
+        && (!('invitedUids' in incoming()) || (incoming().invitedUids is list && incoming().invitedUids.size() <= 100))
         && incoming().participants is list && incoming().participants.size() >= 1 && incoming().participants.size() <= 50
         && incoming().createdBy in incoming().participants;
+
+      // Group members: add invitedUids when sending a DM invite card.
+      allow update: if signedIn()
+        && resource.data.get('isGroup', false) == true
+        && request.auth.uid in resource.data.participants
+        && changedKeys().hasOnly(['invitedUids', 'updatedAt'])
+        && incoming().invitedUids is list && incoming().invitedUids.size() <= 100;
+
+      // Invited user: accept a group invite (adds only themselves to participants).
+      allow update: if signedIn() && notRestricted()
+        && resource.data.get('isGroup', false) == true
+        && request.auth.uid in resource.data.get('invitedUids', [])
+        && !(request.auth.uid in resource.data.participants)
+        && request.auth.uid in incoming().participants
+        && incoming().participants.size() == resource.data.participants.size() + 1
+        && incoming().participants.size() <= 50
+        && incoming().participants.hasAll(resource.data.participants)
+        && changedKeys().hasOnly(['participants', 'invitedUids', 'lastMessage', 'updatedAt']);
 
       // Any group member: leave the group (removes only themselves from participants).
       allow update: if signedIn()
@@ -769,14 +793,23 @@ service cloud.firestore {
         allow create: if isParticipant()
           && incoming().keys().hasOnly(['senderUid', 'senderName', 'senderAvatarUrl', 'text', 'type',
                                         'attachment', 'createdAt', 'readBy', 'replyTo',
-                                        'transferId', 'transferAmount', 'transferAsset', 'transferNote', 'recipientUid', 'recipientName'])
+                                        'transferId', 'transferAmount', 'transferAsset', 'transferNote', 'recipientUid', 'recipientName',
+                                        'inviteKind', 'inviteId', 'inviteName', 'inviteDescription', 'inviteAvatarUrl', 'inviteMemberCount'])
           && incoming().senderUid == request.auth.uid
           && isStr(incoming().text, 4000)
-          && incoming().type in ['text', 'image', 'video', 'file', 'system', 'transfer']
+          && incoming().type in ['text', 'image', 'video', 'file', 'system', 'transfer', 'invite']
           && (
             incoming().type == 'text' ? incoming().text.size() > 0
             : incoming().type == 'system' ? incoming().text.size() > 0
             : incoming().type == 'transfer' ? ('transferId' in incoming() && isStr(incoming().transferId, 128) && incoming().transferAmount is number && incoming().transferAmount > 0 && incoming().transferAsset in ['SOL', 'USDC'])
+            : incoming().type == 'invite' ? (
+                incoming().inviteKind in ['group', 'community']
+                && isStr(incoming().inviteId, 128) && incoming().inviteId.size() > 0
+                && isStr(incoming().inviteName, 80) && incoming().inviteName.size() > 0
+                && (!('inviteDescription' in incoming()) || isStr(incoming().inviteDescription, 240))
+                && (!('inviteAvatarUrl' in incoming()) || isStr(incoming().inviteAvatarUrl, 600))
+                && (!('inviteMemberCount' in incoming()) || (incoming().inviteMemberCount is int && incoming().inviteMemberCount >= 0 && incoming().inviteMemberCount <= 1000000))
+              )
             : validAttachment(incoming().attachment)
           )
           && (!('senderName' in incoming()) || isStr(incoming().senderName, 60))

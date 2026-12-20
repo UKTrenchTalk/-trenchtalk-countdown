@@ -26,38 +26,60 @@ export function useWatchlist() {
   return { uid, items, premium, ids: useMemo(() => new Set(items.map((i) => i.id)), [items]) };
 }
 
-// Small shared toast for coin tools.
-let toastFn = null;
-let toastTimer = null;
+// Smooth shared toast for coin tools & site-wide notifications (auto-dismisses reliably, never sticks).
+const toastListeners = new Set();
 let toastSeq = 0;
-export function coinToast(text) {
-  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
-  if (!text) { toastFn?.(null); return; }
-  const id = ++toastSeq;
-  toastFn?.({ id, text });
-  toastTimer = setTimeout(() => {
-    toastTimer = null;
-    toastFn?.((cur) => (cur && cur.id === id ? null : cur));
-  }, 2200);
+export function coinToast(text, duration = 2800) {
+  const payload = text ? { id: ++toastSeq, text, duration } : null;
+  toastListeners.forEach((fn) => { try { fn(payload); } catch { /* ignore */ } });
 }
 export function CoinToastHost() {
   const [t, setT] = useState(null);
+  const [leaving, setLeaving] = useState(false);
+
   useEffect(() => {
-    toastFn = setT;
-    const clear = () => { if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; } setT(null); };
+    const onToast = (next) => {
+      if (!next) { setLeaving(true); return; }
+      setLeaving(false);
+      setT(next);
+    };
+    toastListeners.add(onToast);
+    const clear = () => { setLeaving(false); setT(null); };
     window.addEventListener("popstate", clear);
     window.addEventListener("hashchange", clear);
     return () => {
-      toastFn = null;
-      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      toastListeners.delete(onToast);
       window.removeEventListener("popstate", clear);
       window.removeEventListener("hashchange", clear);
     };
   }, []);
+
+  useEffect(() => {
+    if (!t) return undefined;
+    setLeaving(false);
+    const hideAt = setTimeout(() => setLeaving(true), Math.max(1200, t.duration || 2800));
+    return () => clearTimeout(hideAt);
+  }, [t?.id]);
+
+  useEffect(() => {
+    if (!leaving || !t) return undefined;
+    const doneAt = setTimeout(() => { setT(null); setLeaving(false); }, 230);
+    return () => clearTimeout(doneAt);
+  }, [leaving, t?.id]);
+
   if (!t) return null;
   return (
-    <button type="button" className="ttpm-toast" role="status" aria-live="polite" title="Dismiss" onClick={() => coinToast("")}>
-      {t.text}
+    <button
+      type="button"
+      className={"ttpm-toast" + (leaving ? " is-leaving" : "")}
+      role="status"
+      aria-live="polite"
+      title="Click to dismiss"
+      onClick={() => setLeaving(true)}
+    >
+      <span className="ttpm-toast-dot" aria-hidden="true" />
+      <span className="ttpm-toast-text">{t.text}</span>
+      <span className="ttpm-toast-x" aria-hidden="true">×</span>
     </button>
   );
 }
