@@ -892,3 +892,68 @@
 @media (max-width: 640px) {
   .tt30-ccard.is-banner { min-height: 210px; padding: 16px; }
 }
+
+/* === TC-98: Public Communities = 1-column stack of full-width wide banner cards, laid out like the Featured hero === */
+.tt30-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.tt30-ccard.is-banner {
+  justify-content: flex-end;
+  min-height: 220px;
+  padding: 24px 28px;
+  border-radius: 24px;
+}
+.tt30-ccard-scrim {
+  background:
+    linear-gradient(180deg, rgba(9, 14, 10, 0.14) 0%, rgba(9, 14, 10, 0.4) 50%, rgba(9, 14, 10, 0.88) 100%),
+    linear-gradient(90deg, rgba(9, 14, 10, 0.74) 0%, rgba(9, 14, 10, 0.34) 55%, rgba(9, 14, 10, 0.1) 100%);
+}
+.tt30-ccard-bottom {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: auto;
+  padding-top: 40px;
+}
+.tt30-ccard-identity { display: flex; align-items: flex-end; gap: 16px; min-width: 0; flex: 1; }
+.tt30-ccard.is-banner .tt30-ccard-icon {
+  flex: none;
+  margin-top: 0 !important;
+  border-radius: 20px !important;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.24), 0 10px 24px rgba(0, 0, 0, 0.45) !important;
+}
+.tt30-ccard-copy { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.tt30-ccard.is-banner .tt30-ccard-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.tt30-ccard.is-banner .tt30-ccard-id strong {
+  color: #ffffff;
+  font-size: clamp(20px, 2.2vw, 26px);
+  font-weight: 850;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+.tt30-ccard.is-banner .tt30-ccard-id small { color: rgba(255, 255, 255, 0.78); font-size: 12.5px; }
+.tt30-ccard.is-banner .tt30-ccard-desc {
+  position: static;
+  margin: 0;
+  min-height: 0;
+  max-width: 64ch;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.tt30-ccard.is-banner .tt30-ccard-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 4px; min-width: 0; }
+.tt30-ccard.is-banner .tt30-ccard-meta span { flex: none; white-space: nowrap; }
+.tt30-ccard.is-banner .tt30-ccard-cta { flex: none; height: 42px; padding: 0 20px; font-size: 14px; }
+.tt30-ccard.is-skeleton { min-height: 220px; border-radius: 24px; }
+@media (max-width: 640px) {
+  .tt30-grid { gap: 12px; }
+  .tt30-ccard.is-banner { min-height: 210px; padding: 16px; border-radius: 22px; }
+  .tt30-ccard-bottom { flex-direction: column; align-items: stretch; gap: 14px; padding-top: 28px; }
+  .tt30-ccard-identity { align-items: flex-start; gap: 12px; }
+  .tt30-ccard.is-banner .tt30-ccard-cta { align-self: flex-end; }
+}

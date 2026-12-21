@@ -184,21 +184,23 @@ function HubCard({ community, joined, onOpen, onJoin, busy }) {
     <article className="tt30-ccard is-banner is-mention-host" style={bannerStyle} role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
       <MentionDot match={n => n.surface === "community" && n.communityId === community.id} className="is-corner" label={`You were mentioned in c/${community.id}`} />
       <div className="tt30-ccard-scrim" aria-hidden="true" />
-      <div className="tt30-ccard-top">
-        <CommunityIcon community={community} size={54} className="tt30-ccard-icon" />
-        <div className="tt30-ccard-id">
-          <strong>{community.name}</strong>
-          <small>c/{community.id} <AccessBadge community={community} /></small>
-        </div>
-      </div>
-      <p className="tt30-ccard-desc">{community.description || "No description yet."}</p>
-      <div className="tt30-ccard-foot">
-        <div className="tt30-ccard-meta">
-          <span><Icon name="users" size={13} /> {(community.memberCount || 0).toLocaleString()} members</span>
-          {live ? <span className="is-live"><i aria-hidden="true" /> Live</span> : null}
-          {rooms > 0 && <span># {rooms} rooms</span>}
-          {community.tokenSymbol && <span className="is-token">{"$" + community.tokenSymbol}</span>}
-          {(community.tags || []).slice(0, 2).map(t => <span key={t}>#{t}</span>)}
+      <div className="tt30-ccard-bottom">
+        <div className="tt30-ccard-identity">
+          <CommunityIcon community={community} size={64} className="tt30-ccard-icon" />
+          <div className="tt30-ccard-copy">
+            <div className="tt30-ccard-id">
+              <strong>{community.name}</strong>
+              <small>c/{community.id} <AccessBadge community={community} /></small>
+            </div>
+            <p className="tt30-ccard-desc">{community.description || "No description yet."}</p>
+            <div className="tt30-ccard-meta">
+              <span><Icon name="users" size={13} /> {(community.memberCount || 0).toLocaleString()} members</span>
+              {live ? <span className="is-live"><i aria-hidden="true" /> Live</span> : null}
+              {rooms > 0 && <span># {rooms} rooms</span>}
+              {community.tokenSymbol && <span className="is-token">{"$" + community.tokenSymbol}</span>}
+              {(community.tags || []).slice(0, 3).map(t => <span key={t}>#{t}</span>)}
+            </div>
+          </div>
         </div>
         <button type="button" className={`ttv2-featured-cta tt30-ccard-cta ${joined ? "is-open" : ""}`} disabled={busy && !joined}
           onClick={(event) => { event.stopPropagation(); if (joined) onOpen(community.id); else onJoin(community); }}>

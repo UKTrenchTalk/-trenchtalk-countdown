@@ -2009,3 +2009,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   display: inline-flex; align-items: center; font-style: normal; padding: 2px 9px; border-radius: 999px;
   background: rgba(255, 255, 255, 0.14); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, 0.92);
 }
+
+/* TC-98: Explore -> Communities = 1-column stack of full-width wide banner cards, like the Featured hero. */
+.tt-discovery-grid.is-communities { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.tt-discovery-card.tt-discovery-community {
+  align-items: flex-end; gap: 18px; min-height: 220px; padding: 24px 28px; border-radius: 24px;
+}
+.tt-discovery-community-scrim {
+  background:
+    linear-gradient(180deg, rgba(9, 14, 10, 0.14) 0%, rgba(9, 14, 10, 0.4) 50%, rgba(9, 14, 10, 0.88) 100%),
+    linear-gradient(90deg, rgba(9, 14, 10, 0.74) 0%, rgba(9, 14, 10, 0.34) 55%, rgba(9, 14, 10, 0.1) 100%);
+}
+.tt-discovery-card.tt-discovery-community .tt-discovery-copy { flex: 1; gap: 5px; }
+.tt-discovery-card.tt-discovery-community .tt-discovery-copy strong { font-size: clamp(20px, 2.2vw, 26px); font-weight: 850; white-space: normal; overflow-wrap: anywhere; }
+.tt-discovery-community-cta {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; height: 42px; padding: 0 20px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95); color: #0b0f08; font-size: 14px; font-weight: 850;
+  box-shadow: 0 10px 26px -10px rgba(0, 0, 0, 0.65); pointer-events: none;
+}
+@media (max-width: 640px) {
+  .tt-discovery-grid.is-communities { gap: 12px; }
+  .tt-discovery-card.tt-discovery-community { flex-wrap: wrap; min-height: 210px; padding: 16px; border-radius: 22px; gap: 12px; }
+  .tt-discovery-card.tt-discovery-community .tt-discovery-copy { flex: 1 1 calc(100% - 70px); }
+  .tt-discovery-community-cta { margin-left: auto; }
+}

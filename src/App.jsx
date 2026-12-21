@@ -2461,12 +2461,13 @@ useEffect(() => {
                       {exploreResults.map((person) => <PersonCard key={person.id} person={person} onOpen={(item) => openPublicProfile(item)} />)}
                     </div>
                   ) : exploreTab === "communities" ? (
-                    <div className="tt-discovery-grid">
+                    <div className="tt-discovery-grid is-communities">
                       {exploreResults.map((community) => <article className="tt-discovery-card tt-discovery-community is-clickable" key={community.id} role="button" tabIndex={0} onClick={() => openCommunity(community.id)} onKeyDown={(event) => { if (event.key === "Enter") openCommunity(community.id); }} style={{ backgroundImage: community.bannerUrl ? `url(${JSON.stringify(community.bannerUrl)})` : "linear-gradient(125deg, #1d3b26 0%, #2f5a3a 48%, #0f2417 100%)" }}>
                         {/* TC-97: full-banner community card, like the Featured community hero. */}
                         <span className="tt-discovery-community-scrim" aria-hidden="true" />
                         <CommunityIcon community={community} size={54} />
                         <div className="tt-discovery-copy"><strong>{community.name || community.title || community.slug || "Community"}</strong><span className="tt-discovery-community-meta"><em>{community.memberCount ?? community.membersCount ?? 0} members</em></span>{(community.description || community.bio) && <p>{community.description || community.bio}</p>}</div>
+                        <span className="ttv2-featured-cta is-open tt-discovery-community-cta" aria-hidden="true">Open <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg></span>
                       </article>)}
                     </div>
                   ) : (
