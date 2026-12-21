@@ -9,7 +9,7 @@ import SwipeRow from "./SwipeToReply.jsx"; // TC-55: swipe right on a message to
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy,
-  query, serverTimestamp, setDoc, startAfter, updateDoc, increment, writeBatch
+  query, serverTimestamp, setDoc, startAfter, updateDoc, increment, writeBatch, arrayUnion
 } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { pushFor } from "../notifications/notifyServer.js"; // out16
@@ -635,8 +635,10 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     for (const m of storeRef.current.values()) {
       if (m.optimistic || m.senderUid === user.uid || m.readBy?.includes(user.uid) || receiptsRef.current.has(m.id)) continue;
       receiptsRef.current.add(m.id);
-      updateDoc(doc(db, "conversations", conversationId, "messages", m.id), { readBy: [...(m.readBy || []), user.uid], readAt: serverTimestamp() })
-        .catch(err => console.warn("Could not update message read receipt:", err));
+      // arrayUnion is atomic on the server: if several members read at the same time, nobody's receipt is lost
+      // (writing a locally-built array made the rules reject the stale write, and it was never retried).
+      updateDoc(doc(db, "conversations", conversationId, "messages", m.id), { readBy: arrayUnion(user.uid), readAt: serverTimestamp() })
+        .catch(err => { receiptsRef.current.delete(m.id); console.warn("Could not update message read receipt:", err); });
     }
   }, [conversationId, user?.uid]);
 
