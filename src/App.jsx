@@ -2462,9 +2462,11 @@ useEffect(() => {
                     </div>
                   ) : exploreTab === "communities" ? (
                     <div className="tt-discovery-grid">
-                      {exploreResults.map((community) => <article className="tt-discovery-card is-clickable" key={community.id} role="button" tabIndex={0} onClick={() => openCommunity(community.id)} onKeyDown={(event) => { if (event.key === "Enter") openCommunity(community.id); }}>
-                        <CommunityIcon community={community} size={46} />
-                        <div className="tt-discovery-copy"><strong>{community.name || community.title || community.slug || "Community"}</strong><span>{community.memberCount ?? community.membersCount ?? 0} members</span>{(community.description || community.bio) && <p>{community.description || community.bio}</p>}</div>
+                      {exploreResults.map((community) => <article className="tt-discovery-card tt-discovery-community is-clickable" key={community.id} role="button" tabIndex={0} onClick={() => openCommunity(community.id)} onKeyDown={(event) => { if (event.key === "Enter") openCommunity(community.id); }} style={{ backgroundImage: community.bannerUrl ? `url(${JSON.stringify(community.bannerUrl)})` : "linear-gradient(125deg, #1d3b26 0%, #2f5a3a 48%, #0f2417 100%)" }}>
+                        {/* TC-97: full-banner community card, like the Featured community hero. */}
+                        <span className="tt-discovery-community-scrim" aria-hidden="true" />
+                        <CommunityIcon community={community} size={54} />
+                        <div className="tt-discovery-copy"><strong>{community.name || community.title || community.slug || "Community"}</strong><span className="tt-discovery-community-meta"><em>{community.memberCount ?? community.membersCount ?? 0} members</em></span>{(community.description || community.bio) && <p>{community.description || community.bio}</p>}</div>
                       </article>)}
                     </div>
                   ) : (

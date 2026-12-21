@@ -39,3 +39,20 @@
   background: var(--tt-accent, var(--accent, #22c55e)); color: var(--tt-on-accent, #06110a);
 }
 .tt-notif-go:hover { filter: brightness(1.08); }
+
+/* TC-97: readable @mentions in light themes — neon lime text on a pale tint was washed out.
+   Light themes get dark green text (emphasis colour); Midnight keeps the bright lime. */
+:root:not([data-tt-theme="midnight"]) .tt-mention-tag:not(.is-me) {
+  color: var(--tt-primary, #254b30);
+  background: color-mix(in srgb, var(--tt-primary, #254b30) 11%, transparent);
+}
+/* Your own DM/group bubble is filled with --tt-primary (light themes) — use the bubble's ink there. */
+:root:not([data-tt-theme="midnight"]) .ttdm-row.mine .ttdm-bubble .tt-mention-tag:not(.is-me) {
+  color: var(--dm-mine-ink, var(--tt-primary-ink, #f3f8ea));
+  background: color-mix(in srgb, var(--dm-mine-ink, #f3f8ea) 18%, transparent);
+}
+/* Midnight: your own bubble is bright lime, so the mention uses the bubble's dark ink. */
+:root[data-tt-theme="midnight"] .ttdm-row.mine .ttdm-bubble .tt-mention-tag:not(.is-me) {
+  color: var(--dm-mine-ink, #0e1a08);
+  background: color-mix(in srgb, var(--dm-mine-ink, #0e1a08) 14%, transparent);
+}

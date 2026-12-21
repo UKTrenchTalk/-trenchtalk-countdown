@@ -331,6 +331,8 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
     setText("");
     onTyping("");
     onSend(value);
+    // TC-97: keep the mobile keyboard open after sending.
+    if (areaRef.current && document.activeElement !== areaRef.current) areaRef.current.focus({ preventScroll: true });
   };
   const keyDown = (event) => {
     if (mention.onKeyDown(event)) return;
@@ -373,7 +375,7 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
       {emojiOpen && <div className="ttdm-emoji-picker" role="dialog" aria-label="Pick an emoji">{PICKER_EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}</div>}
     </div>
     {mention.picker}
-    <button className="ttdm-send" type="submit" aria-label="Send message" disabled={(!text.trim() && !hasPhotos) || sending}><Icon name="send" size={18} stroke={2.1} /></button>
+    <button className="ttdm-send" type="submit" aria-label="Send message" aria-disabled={(!text.trim() && !hasPhotos) || sending} onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}><Icon name="send" size={18} stroke={2.1} /></button>
   </form>;
 }));
 

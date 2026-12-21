@@ -1962,3 +1962,50 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* halo / decorations may rise above the avatar: keep them inside the banner without clipping the top of the ring */
 .tt-mini-drawer .tt-mini-banner { overflow: visible; }
 .tt-mini-drawer .tt-deco-wrap { z-index: 2; }
+
+/* TC-97: send buttons use aria-disabled (never the disabled attribute) so tapping Send never blurs the composer and drops the mobile keyboard. */
+.ttdm-send[aria-disabled="true"] { background: transparent; color: var(--tt-text-faint); cursor: default; }
+.ttdm-send:hover:not([aria-disabled="true"]) { background: var(--tt-primary-hover); }
+.ttdm-send:active:not([aria-disabled="true"]) { transform: scale(.92); }
+
+/* TC-97: light themes — buttons/pills/badges that used neon lime text on a pale lime tint were washed out. Use dark green instead; Midnight keeps lime. */
+:root:not([data-tt-theme="midnight"]) .tt-coins-filter button.is-on {
+  color: var(--tt-primary); border-color: color-mix(in srgb, var(--tt-primary) 45%, transparent); background: color-mix(in srgb, var(--tt-primary) 10%, var(--tt-surface));
+}
+:root:not([data-tt-theme="midnight"]) .tt-tt-launch-badge:not(.is-detail) {
+  color: var(--tt-primary); border-color: color-mix(in srgb, var(--tt-primary) 35%, transparent); background: color-mix(in srgb, var(--tt-primary) 9%, transparent);
+}
+:root:not([data-tt-theme="midnight"]) .ttdm-new-group { color: var(--tt-primary); }
+:root:not([data-tt-theme="midnight"]) .ttp-action.save:hover,
+:root:not([data-tt-theme="midnight"]) .ttp-action.save.is-active { color: var(--tt-primary); background: color-mix(in srgb, var(--tt-primary) 10%, transparent); }
+:root:not([data-tt-theme="midnight"]) .tt-acct-edit { color: var(--tt-primary); }
+
+/* TC-97: Explore tab bar (Trending | People | Communities | Coins) never scrolls sideways on phones. */
+.tt-market-tabs.tt-explore-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; max-width: 100%; overflow-x: hidden; box-sizing: border-box; }
+.tt-market-tabs.tt-explore-tabs button { flex: none; min-width: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 750px) {
+  .tt-market-tabs.tt-explore-tabs { gap: 2px; }
+  .tt-market-tabs.tt-explore-tabs button { padding: 0 4px; font-size: 13.5px; }
+}
+@media (max-width: 360px) {
+  .tt-market-tabs.tt-explore-tabs button { padding: 0 2px; font-size: 12.5px; }
+}
+
+/* TC-97: Explore → Communities cards use the full-banner hero look too. */
+.tt-discovery-card.tt-discovery-community {
+  position: relative; isolation: isolate; align-items: flex-end; min-height: 190px; padding: 16px; overflow: hidden;
+  background-color: #0f2417; background-size: cover; background-position: center; border-color: rgba(255, 255, 255, 0.12);
+}
+.tt-discovery-community-scrim {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(9, 14, 10, 0.28) 0%, rgba(9, 14, 10, 0.6) 50%, rgba(9, 14, 10, 0.92) 100%);
+}
+.tt-discovery-card.tt-discovery-community > :not(.tt-discovery-community-scrim) { position: relative; z-index: 1; }
+.tt-discovery-card.tt-discovery-community .tt-cm-icon, .tt-discovery-card.tt-discovery-community > img { flex: none; border-radius: 18px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.24), 0 10px 24px rgba(0, 0, 0, 0.45); }
+.tt-discovery-card.tt-discovery-community .tt-discovery-copy strong { color: #ffffff; font-size: 18px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
+.tt-discovery-card.tt-discovery-community .tt-discovery-copy span { color: rgba(255, 255, 255, 0.85); }
+.tt-discovery-card.tt-discovery-community .tt-discovery-copy p { color: rgba(255, 255, 255, 0.86); }
+.tt-discovery-community-meta em {
+  display: inline-flex; align-items: center; font-style: normal; padding: 2px 9px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, 0.92);
+}

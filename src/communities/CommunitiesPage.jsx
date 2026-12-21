@@ -158,7 +158,9 @@ function FeaturedHeroBanner({ community, taglineOverride, joined, onOpen, onJoin
   );
 }
 
-/** Elevated hub card with fixed title spacing (zero banner overlap). */
+/** TC-97: every community card is a full-banner hero like the Featured card — banner fills the card behind a dark scrim,
+ *  rounded avatar, white title/handle/description, frosted meta pills and a lime Join/Open button. */
+const CARD_FALLBACK_BANNER = "linear-gradient(125deg, #1d3b26 0%, #2f5a3a 48%, #0f2417 100%)";
 function HubCard({ community, joined, onOpen, onJoin, busy }) {
   const open = (event) => {
     if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
@@ -168,7 +170,7 @@ function HubCard({ community, joined, onOpen, onJoin, busy }) {
   const live = lastMs && Date.now() - lastMs < 60 * 60 * 1000;
   const rooms = community.channels && typeof community.channels === "object" ? Object.keys(community.channels).length : 0;
   const btnText = joined
-    ? "Open ›"
+    ? "Open"
     : community.accessMode === "application"
       ? "Apply"
       : community.accessMode === "paywall"
@@ -176,13 +178,14 @@ function HubCard({ community, joined, onOpen, onJoin, busy }) {
         : community.visibility === "private"
           ? "View"
           : "Join";
+  const bannerStyle = { backgroundImage: community.bannerUrl ? `url(${JSON.stringify(community.bannerUrl)})` : CARD_FALLBACK_BANNER };
 
   return (
-    <article className="tt30-ccard is-mention-host" role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
+    <article className="tt30-ccard is-banner is-mention-host" style={bannerStyle} role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
       <MentionDot match={n => n.surface === "community" && n.communityId === community.id} className="is-corner" label={`You were mentioned in c/${community.id}`} />
-      <div className="tt30-ccard-strip" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined} />
+      <div className="tt30-ccard-scrim" aria-hidden="true" />
       <div className="tt30-ccard-top">
-        <CommunityIcon community={community} size={50} className="tt30-ccard-icon" />
+        <CommunityIcon community={community} size={54} className="tt30-ccard-icon" />
         <div className="tt30-ccard-id">
           <strong>{community.name}</strong>
           <small>c/{community.id} <AccessBadge community={community} /></small>
@@ -191,14 +194,16 @@ function HubCard({ community, joined, onOpen, onJoin, busy }) {
       <p className="tt30-ccard-desc">{community.description || "No description yet."}</p>
       <div className="tt30-ccard-foot">
         <div className="tt30-ccard-meta">
-          <span><Icon name="users" size={13} /> {(community.memberCount || 0).toLocaleString()}</span>
+          <span><Icon name="users" size={13} /> {(community.memberCount || 0).toLocaleString()} members</span>
           {live ? <span className="is-live"><i aria-hidden="true" /> Live</span> : null}
-          {rooms > 0 && <span># {rooms}</span>}
+          {rooms > 0 && <span># {rooms} rooms</span>}
           {community.tokenSymbol && <span className="is-token">{"$" + community.tokenSymbol}</span>}
+          {(community.tags || []).slice(0, 2).map(t => <span key={t}>#{t}</span>)}
         </div>
-        <button type="button" className={`tt30-pill-btn ${joined ? "is-open" : ""}`} disabled={busy && !joined}
+        <button type="button" className={`ttv2-featured-cta tt30-ccard-cta ${joined ? "is-open" : ""}`} disabled={busy && !joined}
           onClick={(event) => { event.stopPropagation(); if (joined) onOpen(community.id); else onJoin(community); }}>
           {btnText}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
         </button>
       </div>
     </article>

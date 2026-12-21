@@ -185,3 +185,7 @@
   .tt-srv-modal-actions { gap: 6px; }
   .tt-srv-field input, .tt-srv-field textarea { font-size: 16px; }
 }
+
+/* TC-97: keep keyboard open on send — visual disabled state via aria-disabled. */
+.tt-chat-send[aria-disabled="true"] { opacity: .35; cursor: default; }
+.tt-chat-send:not([aria-disabled="true"]):active { transform: scale(.94); }

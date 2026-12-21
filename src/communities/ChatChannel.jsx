@@ -391,6 +391,7 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
       finally { setBusy(false); requestAnimationFrame(() => area.current?.focus()); }
       return;
     }
+    if (area.current && document.activeElement !== area.current) area.current.focus({ preventScroll: true }); // TC-97: keep the mobile keyboard open
     const modCheck = checkAutoMod(value, community, recentSentRef.current);
     if (!modCheck.ok) { setError(modCheck.reason); return; }
     recentSentRef.current = [...recentSentRef.current.filter(t => Date.now() - t < 60000), Date.now()];
@@ -406,7 +407,7 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
         localId = post.id;
         setText(""); setImages([]); setBusy(false); onCancelReply?.(); onPosted?.(post);
         if (slow) { setNextAt(Date.now() + channel.slowmode * 1000); setNow(Date.now()); }
-        requestAnimationFrame(() => area.current?.focus());
+        requestAnimationFrame(() => { if (area.current && document.activeElement !== area.current) area.current.focus({ preventScroll: true }); });
       });
       dispatchMentions(value, { uid: user.uid, name: profile?.displayName || profile?.username || "", username: profile?.username || "", avatarUrl: profile?.avatarUrl || "" },
         { surface: "community", messageId: postId || localId, communityId: community.id, communityName: community.name, channelId, channelName: channel.name }).catch(() => {});
@@ -463,7 +464,7 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
         <input ref={fileRef} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => { addImage(e.target.files?.[0]); e.target.value = ""; }} />
         <textarea ref={area} value={text} onChange={e => setText(e.target.value)} onKeyDown={onKeyDown} onSelect={mention.onSelect} maxLength={MAX_POST} rows={1} placeholder={placeholder} aria-label={`Message #${channel.name}`} enterKeyHint="send" />
         {slow && <span className={`tt-cm-slowchip ${waiting ? "is-waiting" : ""}`} title={`Slowmode: one message every ${slowLabel(channel.slowmode)}`}>🐢 {waiting ? formatWait(waiting) : slowLabel(channel.slowmode)}</span>}
-        <button type="submit" className="tt-chat-send" aria-label="Send" disabled={busy || uploading || waiting > 0 || (!text.trim() && !images.length)}>
+        <button type="submit" className="tt-chat-send" aria-label="Send" aria-disabled={busy || uploading || waiting > 0 || (!text.trim() && !images.length)} onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l.1 6.5L15 12l-11.5 1.9z" /></svg>
         </button>
       </div>

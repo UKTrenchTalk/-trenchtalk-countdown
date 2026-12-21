@@ -816,3 +816,79 @@
   .tt-cm-modal.tt-cm-create-modal { max-height: 92dvh; }
   .tt-cm-create-modal .tt-cm-form-actions { margin: auto -16px 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
 }
+
+/* === TC-97: every community card is a full-bleed banner hero, like the Featured community === */
+.tt30-ccard.is-banner {
+  position: relative;
+  isolation: isolate;
+  justify-content: flex-end;
+  min-height: 230px;
+  padding: 18px;
+  gap: 10px;
+  border-radius: 22px;
+  border-color: color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 30%, var(--tt-border));
+  background-color: #0f2417;
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.6);
+}
+.tt30-ccard.is-banner:hover, .tt30-ccard.is-banner:focus-visible {
+  box-shadow: 0 22px 46px -22px rgba(0, 0, 0, 0.7);
+}
+.tt30-ccard-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(9, 14, 10, 0.28) 0%, rgba(9, 14, 10, 0.58) 45%, rgba(9, 14, 10, 0.92) 100%),
+    linear-gradient(90deg, rgba(9, 14, 10, 0.6) 0%, rgba(9, 14, 10, 0.2) 65%, rgba(9, 14, 10, 0.45) 100%);
+}
+.tt30-ccard.is-banner .tt30-ccard-top {
+  position: relative;
+  z-index: 1;
+  align-items: center !important;
+  margin: auto 0 0 !important;
+  padding-top: 28px;
+  gap: 12px;
+}
+.tt30-ccard.is-banner .tt30-ccard-icon {
+  margin-top: 0 !important;
+  border-radius: 18px !important;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.24), 0 10px 24px rgba(0, 0, 0, 0.45) !important;
+}
+.tt30-ccard.is-banner .tt30-ccard-id strong {
+  color: #ffffff;
+  font-size: 19px;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+.tt30-ccard.is-banner .tt30-ccard-id small { color: rgba(255, 255, 255, 0.78); }
+.tt30-ccard.is-banner .tt30-ccard-desc {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  min-height: 0;
+  color: rgba(255, 255, 255, 0.86);
+}
+.tt30-ccard.is-banner .tt30-ccard-foot {
+  position: relative;
+  z-index: 1;
+  margin-top: 2px;
+  padding: 0;
+  align-items: flex-end;
+}
+.tt30-ccard.is-banner .tt30-ccard-meta span {
+  height: 24px;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: rgba(255, 255, 255, 0.92);
+}
+.tt30-ccard.is-banner .tt30-ccard-meta .is-live { color: #7dffb0; background: rgba(34, 197, 94, 0.22); }
+.tt30-ccard.is-banner .tt30-ccard-meta .is-token { color: #ffffff; }
+.tt30-ccard-cta { height: 38px; padding: 0 16px; font-size: 13.5px; }
+.tt30-ccard.is-skeleton { background: linear-gradient(90deg, var(--tt-surface), var(--tt-surface-2), var(--tt-surface)); }
+@media (max-width: 640px) {
+  .tt30-ccard.is-banner { min-height: 210px; padding: 16px; }
+}
