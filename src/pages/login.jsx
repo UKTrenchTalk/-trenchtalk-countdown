@@ -824,6 +824,14 @@ export default function Login() {
         /* TC-83: the app shell locks body/#root to height:100% + overflow:hidden, which clipped the
            taller Create account form with no way to scroll. Let the login page scroll instead. */
         html, body, #root { height: auto !important; max-height: none !important; overflow-x: hidden !important; overflow-y: auto !important; }
+        /* TC-99: on phones (<=750px) mobile20.css sets overscroll-behavior-y:none on html/body. The rule above
+           makes body/#root overflow-y:auto scroll boxes that are as tall as their content, so a finger swipe
+           landed in them, could not scroll, and could not chain up to the page: Create account would not scroll.
+           Let overscroll chain through on the login page so touch scrolling reaches the viewport. */
+        @media (max-width: 899px) {
+          html, body, #root { overscroll-behavior-y: auto !important; }
+          html, body { touch-action: pan-x pan-y pinch-zoom; }
+        }
         @media (min-width: 900px) {
           /* Desktop split: keep the shell locked and make the right auth column its own scroller.
              Percentage heights (not vh) stay correct under the html { zoom } large-screen scaling. */
@@ -930,6 +938,8 @@ export default function Login() {
           .tt-lg.is-kb .tt-lg-hero { padding-bottom: 34px; }
           .tt-lg.is-kb .tt-lg-top { margin-top: 14px; }
           .tt-lg.is-kb .tt-lg-panel { min-height: 0; padding-bottom: 44vh; }
+          /* TC-99: room below the footer so browser bars / safe-area insets never cover the bottom links */
+          .tt-lg-panel { padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
         }
         @media (min-width: 900px) and (max-height: 700px) { .tt-lg-trust { display: none; } .tt-lg-h1 { font-size: clamp(40px, 5vw, 64px); } }
         @media (min-width: 900px) and (max-width: 1100px) { .tt-lg-coin { transform: scale(.85); transform-origin: top right; } }
