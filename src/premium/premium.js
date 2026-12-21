@@ -26,7 +26,13 @@ export const PRICE_USD = PLANS.monthly.usd;
 const DAY = 86_400_000;
 export const millis = (v) => (v?.toMillis ? v.toMillis() : v instanceof Date ? v.getTime() : typeof v === "number" ? v : v?.seconds ? v.seconds * 1000 : 0);
 
-/** Premium is active when it's lifetime or premiumUntil is still in the future. */
+// TC-100: master switch for TrenchTalk Premium. false = Premium is disabled for now: every member gets
+// every Premium feature, and all upgrade / paywall / billing UI is hidden. Stripe checkout, webhook and
+// codes stay in the repo. To bring Premium back, set this to true AND restore the Premium checks in
+// firebase/firestore.rules (see the TC-100 comments there), then publish the rules.
+export const PREMIUM_ENABLED = false;
+
+/** Real paid/granted Premium status (drives the subscriber spark badge and admin views). */
 export function isPremiumActive(p, now = Date.now()) {
   if (!p) return false;
   if (p.premiumLifetime === true) return true;
@@ -37,6 +43,10 @@ export function premiumStatus(p, now = Date.now()) {
   if (p.premiumLifetime === true) return { active: true, lifetime: true, source: p.premiumSource || "", code: p.premiumCodeUsed || "" };
   const until = millis(p.premiumUntil);
   return { active: until > now, lifetime: false, until, expired: until > 0 && until <= now, source: p.premiumSource || "", code: p.premiumCodeUsed || "" };
+}
+/** Can this member use Premium features? Everyone can while Premium is disabled. */
+export function hasPremiumAccess(p, now = Date.now()) {
+  return !PREMIUM_ENABLED || isPremiumActive(p, now);
 }
 export const sourceLabel = (s) => ({ code: "Redeemed with a Premium code", admin: "Granted by the TrenchTalk team", stripe: "Card subscription" }[s] || "Active");
 
@@ -73,7 +83,7 @@ export const isPremiumCosmetic = (kind, id) => Boolean(PREMIUM_COSMETICS[kind]?.
 
 /** Strip Premium-only looks from a profile whose Premium isn't active (expired members fall back to free looks). */
 export function gateCosmetics(p) {
-  if (!p || isPremiumActive(p)) return p;
+  if (!p || hasPremiumAccess(p)) return p;
   let out = p;
   for (const kind of ["decoration", "profileEffect", "nameStyle", "bannerGradient"]) {
     if (p[kind] && PREMIUM_COSMETICS[kind].has(p[kind])) { if (out === p) out = { ...p }; out[kind] = "none"; }
@@ -232,6 +242,7 @@ export async function revokePremium(actorUid, targetUid, current) {
 
 /* ---------------- open the Premium page from anywhere ---------------- */
 export function openPremium(focus = "") {
+  if (!PREMIUM_ENABLED) return; // TC-100: no Premium page while Premium is disabled
   try { window.dispatchEvent(new CustomEvent("tt:open-premium", { detail: { focus } })); } catch { /* ignore */ }
 }
 

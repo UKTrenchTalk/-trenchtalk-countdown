@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { collection, onSnapshot, query, limit } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { watchAuthor } from "../posts/postService.js";
-import { isPremiumActive, millis, openPremium } from "./premium.js";
+import { hasPremiumAccess, millis, openPremium } from "./premium.js";
 import { useLiveProfile } from "../profiles/liveProfiles.jsx";
 import { Spark } from "./PremiumLock.jsx";
 import "./premium.css";
@@ -126,7 +126,7 @@ function ProfileInsights({ uid, onClose }) {
 
 export function ProfileInsightsButton({ uid }) {
   const [open, setOpen] = useState(false);
-  const premium = isPremiumActive(useLiveProfile(uid));
+  const premium = hasPremiumAccess(useLiveProfile(uid));
   if (!uid) return null;
   return (
     <>

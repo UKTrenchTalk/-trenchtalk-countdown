@@ -49,7 +49,10 @@ service cloud.firestore {
       return d.get('premiumLifetime', false) == true
         || (d.get('premiumUntil', null) is timestamp && d.premiumUntil > request.time);
     }
-    function isPremium(uid) { return exists(profPath(uid)) && premiumActiveData(get(profPath(uid)).data); }
+    // TC-100: Premium is disabled for now, so every signed-in member counts as Premium for feature checks.
+    // Keep in sync with PREMIUM_ENABLED in src/premium/premium.js. To bring Premium back, set that to true and
+    // restore: function isPremium(uid) { return exists(profPath(uid)) && premiumActiveData(get(profPath(uid)).data); }
+    function isPremium(uid) { return signedIn(); }
     function validCodeId(c) { return c is string && c.matches('^TT-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$'); }
     // Timed Premium extends from the current expiry if it's still running, else from now.
     function premiumBase(d) {

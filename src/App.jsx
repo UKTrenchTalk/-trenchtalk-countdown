@@ -24,6 +24,7 @@ import { searchCoins, coinKey, lookupTokens } from "./coins/coinData.js"; // out
 import { startMentionFeed, getUnreadMentions, markMentionRead } from "./mentions/mentionService.js"; // TC-54 @mentions
 import { MentionDot } from "./mentions/MentionPicker.jsx";
 import { AlertWatcher, WatchStar, WatchlistStrip, useWatchlist } from "./premium/CoinTools.jsx"; // TC-46
+import { PREMIUM_ENABLED } from "./premium/premium.js"; // TC-100: Premium master switch
 import { fmtMoney, fmtPrice, fmtChange, fmtAge } from "./coins/format.js"; // out32
 import "./coins/coins.css"; // out32
 
@@ -126,7 +127,7 @@ const navigation = [
   { id: "bookmarks", icon: "bookmark", label: "Saved" },
   { id: "wallet", icon: "wallet", label: "Wallet" }, // out28: Wallet moved here from the profile menus
   { id: "premium", icon: "spark", label: "Premium" }, // TC-46
-];
+].filter((item) => PREMIUM_ENABLED || item.id !== "premium"); // TC-100
 
 // Phone bottom tab bar (X / Discord style). Create sits in the middle.
 const mobileTabs = [
@@ -1713,6 +1714,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     const t = setTimeout(() => setModerationTick((n) => n + 1), Math.min(2_147_000_000, Math.max(1000, restriction.until - Date.now() + 500)));
     return () => clearTimeout(t);
   }, [restriction?.kind, restriction?.until, moderationTick]);
+  useEffect(() => { if (activePage === "premium" && !PREMIUM_ENABLED) setActivePage("home"); }, [activePage]); // TC-100: old ?page=premium links land on Home
   useEffect(() => { if (activePage === "admin" && !isStaff && myLiveProfile.uid && getCachedProfile(user?.uid)) setActivePage("home"); }, [activePage, isStaff]); // eslint-disable-line react-hooks/exhaustive-deps
   function openAdminFor(uid) { setAdminFocusUid(uid); navigate("admin"); }
   // TC-46: TrenchTalk Premium. Any locked perk fires "tt:open-premium" to open the Premium page.
@@ -1721,7 +1723,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   useEffect(() => { try { localStorage.setItem("tt-split-view", splitView ? "1" : "0"); } catch { /* ignore */ } }, [splitView]);
   const [premiumFocus, setPremiumFocus] = useState("");
   useEffect(() => {
-    const open = (e) => { setPremiumFocus(e?.detail?.focus || ""); setMobileSidebarOpen(false); navigate("premium"); };
+    const open = (e) => { if (!PREMIUM_ENABLED) return; setPremiumFocus(e?.detail?.focus || ""); setMobileSidebarOpen(false); navigate("premium"); }; // TC-100
     window.addEventListener("tt:open-premium", open);
     // TC-47: call cards (feed, profiles) open the coin sheet from anywhere.
     const coin = (e) => {
@@ -2203,7 +2205,7 @@ useEffect(() => {
             ["profile-customisation", "sparkle", "Customise Profile"],
             ["profile-settings", "settings", "Settings"],
             ["wallet", "wallet", "Wallet"],
-            ["premium", "spark", "Premium"], // TC-46
+            ...(PREMIUM_ENABLED ? [["premium", "spark", "Premium"]] : []), // TC-46 / TC-100
             ...(isStaff ? [["admin", "shield", "Admin"]] : []), // out29: admins only
           ].map(([id, icon, label]) => (
             <button key={id} type="button" className={activePage === id ? "active" : ""} data-tour={id === "profile-settings" ? "settings" : id} tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); navigate(id); }}>
@@ -2651,7 +2653,7 @@ useEffect(() => {
             </Suspense>
           )}
 
-          {activePage === "premium" && (
+          {activePage === "premium" && PREMIUM_ENABLED && (
             <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading Premium…</div>}>
               <PremiumPage user={user} profile={profile} onClose={() => navigate(premiumBackRef.current && premiumBackRef.current !== "premium" ? premiumBackRef.current : "home")} focus={premiumFocus} onFocusDone={() => setPremiumFocus("")} onNavigate={navigate} onOpenCoins={() => { try { setSplitView(localStorage.getItem("tt-split-view") === "1"); } catch { /* ignore */ } setExploreTab("coins"); navigate("explore"); }} />
             </Suspense>

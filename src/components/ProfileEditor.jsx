@@ -7,7 +7,7 @@ import { uploadProfileImage } from "../Services/cloudinaryService";
 import { cleanLine, cleanText, safeUrl } from "../security/guard.js";
 import Icon from "./Icon.jsx";
 import { useLiveProfile } from "../profiles/liveProfiles.jsx";
-import { isPremiumActive, isPremiumCosmetic, PREMIUM_NEW, openPremium } from "../premium/premium.js"; // TC-46
+import { PREMIUM_ENABLED, hasPremiumAccess, isPremiumCosmetic, PREMIUM_NEW, openPremium } from "../premium/premium.js"; // TC-46
 import PremiumLock from "../premium/PremiumLock.jsx";
 import {
   AVATAR_DECORATIONS, PROFILE_EFFECTS, NAME_STYLES, CARD_STYLES, THEME_PRESETS,
@@ -68,7 +68,7 @@ export default function ProfileEditor({
   const [uploading, setUploading] = useState("");
   const [message, setMessage] = useState("");
   const [cosmeticTab, setCosmeticTab] = useState("decoration");
-  const premium = isPremiumActive(useLiveProfile(user?.uid)); // TC-46
+  const premium = hasPremiumAccess(useLiveProfile(user?.uid)); // TC-46
   const lockedPicks = premium ? [] : [
     ["decoration", form.decoration], ["profileEffect", form.profileEffect], ["nameStyle", form.nameStyle], ["bannerGradient", form.bannerGradient],
   ].filter(([kind, id]) => isPremiumCosmetic(kind, id));
@@ -613,7 +613,7 @@ export default function ProfileEditor({
                       style={{ background: css || "repeating-linear-gradient(45deg, var(--tt-surface-2) 0 6px, var(--tt-surface) 6px 12px)" }}
                       onClick={() => updateField("bannerGradient", id)}
                     >
-                      {locked && (
+                      {locked && PREMIUM_ENABLED && (
                         <span className={"ttpe-grad-badge" + (premium ? " is-unlocked" : "")}>
                           {isNew ? "NEW" : "PRO"}
                         </span>

@@ -4,9 +4,9 @@ import { prepareImage } from "../components/imageTools.js";
 import { uploadPostImage } from "../communities/communityService.js";
 import { getCachedProfile } from "../profiles/liveProfiles.jsx";
 import { auth } from "../firebase.js";
-import { isPremiumActive } from "./premium.js";
+import { hasPremiumAccess } from "./premium.js";
 
-export const myPremium = () => isPremiumActive(getCachedProfile(auth?.currentUser?.uid || ""));
+export const myPremium = () => hasPremiumAccess(getCachedProfile(auth?.currentUser?.uid || ""));
 
 export async function uploadTieredImage(file, premium = myPremium()) {
   if (!file?.type?.startsWith("image/")) throw new Error("Images only (JPG, PNG, WEBP or GIF).");

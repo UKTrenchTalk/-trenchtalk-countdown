@@ -3,10 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { uploadProfileImage } from "../Services/cloudinaryService.js";
 import { BASE58, MAX_TAGS, RESERVED_SLUGS, SLUG_RE, cleanTags, slugAvailable, slugify } from "./communityService.js";
 import { tokenInfo } from "./tokenGate.js";
-import { isPremiumActive } from "../premium/premium.js";
+import { hasPremiumAccess } from "../premium/premium.js";
 
 export default function CommunityForm({ initial = null, profile = null, submitLabel = "Create community", busyLabel = "Creating…", onSubmit, onCancel, isOwner = true }) {
-  const hasPremium = isPremiumActive(profile);
+  const hasPremium = hasPremiumAccess(profile);
   const editing = Boolean(initial);
   const [form, setForm] = useState(() => ({
     name: initial?.name || "", slug: initial?.slug || initial?.id || "", description: initial?.description || "",

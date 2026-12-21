@@ -8,7 +8,7 @@ import { coinKey, refreshCoin } from "../coins/coinData.js";
 import { useUnreadMentions } from "../mentions/mentionService.js"; // TC-54
 import { fmtMoney, fmtPrice, fmtChange } from "../coins/format.js";
 import { useLiveProfile } from "../profiles/liveProfiles.jsx";
-import { isPremiumActive, LIMITS, openPremium } from "./premium.js";
+import { hasPremiumAccess, LIMITS, openPremium } from "./premium.js";
 import { addToWatchlist, alertHit, clearAlert, coinFromItem, markTriggered, removeFromWatchlist, setAlert, watchItemId, watchWatchlist } from "./watchlist.js";
 import { setFeaturedCoin } from "./FeaturedCoinCard.jsx";
 import PremiumLock, { Spark } from "./PremiumLock.jsx";
@@ -23,7 +23,7 @@ export function useWatchlist() {
   const uid = useUid();
   const [items, setItems] = useState([]);
   useEffect(() => watchWatchlist(uid, setItems), [uid]);
-  const premium = isPremiumActive(useLiveProfile(uid));
+  const premium = hasPremiumAccess(useLiveProfile(uid));
   return { uid, items, premium, ids: useMemo(() => new Set(items.map((i) => i.id)), [items]) };
 }
 

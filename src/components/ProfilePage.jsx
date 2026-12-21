@@ -4,7 +4,7 @@ import { gateCosmetics } from "../premium/premium.js"; // TC-46
 import FeaturedCoinCard from "../premium/FeaturedCoinCard.jsx"; // TC-46
 import { ProfileInsightsButton } from "../premium/Insights.jsx"; // TC-46
 import { CallRecord } from "../premium/CallCard.jsx"; // TC-47
-import { isPremiumActive } from "../premium/premium.js"; // TC-47
+import { hasPremiumAccess } from "../premium/premium.js"; // TC-47
 import Icon from "./Icon.jsx";
 import { DecoratedAvatar, ProfileEffect, nameStyleId } from "./profileCosmetics.jsx";
 import { safeUrl, EXTERNAL_LINK } from "../security/guard.js";
@@ -86,7 +86,7 @@ function FriendGrid({ friends, onOpen }) {
 const TABS = ["Posts", "Calls", "Reposts", "Communities", "Friends"]; // TC-47: Calls = Premium call record
 function CallsTab({ uid, own }) {
   const live = useLiveProfile(uid);
-  return <CallRecord uid={uid} own={own} premium={isPremiumActive(live)} />;
+  return <CallRecord uid={uid} own={own} premium={hasPremiumAccess(live)} />;
 }
 // out20: a live tab (posts / reposts) that falls back to the original empty card.
 const withEmpty = (slot, empty) => (isValidElement(slot) ? cloneElement(slot, { empty }) : empty);

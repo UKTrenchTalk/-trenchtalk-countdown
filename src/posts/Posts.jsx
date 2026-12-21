@@ -2,7 +2,7 @@
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icon.jsx";
 import { UserAvatar, UserName, useLiveProfile } from "../profiles/liveProfiles.jsx";
-import { isPremiumActive, limitsFor, openPremium } from "../premium/premium.js"; // TC-46
+import { hasPremiumAccess, limitsFor, openPremium } from "../premium/premium.js"; // TC-46
 import { uploadTieredImage } from "../premium/uploads.js"; // TC-46
 import PremiumLock from "../premium/PremiumLock.jsx"; // TC-46
 import { PostInsights } from "../premium/Insights.jsx"; // TC-46
@@ -111,7 +111,7 @@ export function PostComposer({ user, profile, autoFocus = false, placeholder = "
   const [error, setError] = useState("");
   const fileRef = useRef(null);
   const areaRef = useRef(null);
-  const premium = isPremiumActive(useLiveProfile(user?.uid)); // TC-46
+  const premium = hasPremiumAccess(useLiveProfile(user?.uid)); // TC-46
   const lim = limitsFor(premium);
   const MAX_POST = lim.postChars, MAX_MEDIA = lim.postMedia;
   // TC-47: call tracking. A pasted contract address is picked up automatically; or tag one from search.
@@ -223,7 +223,7 @@ export const PostCard = memo(function PostCard({ post, detail = false, repostedB
   const mine = user?.uid && post.authorUid === user.uid;
   const meLive = useLiveProfile(user?.uid);
   const staff = isStaffProfile(user?.uid, meLive.verified); // out29
-  const premium = isPremiumActive(meLive); // TC-46
+  const premium = hasPremiumAccess(meLive); // TC-46
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [insights, setInsights] = useState(false);
@@ -446,7 +446,7 @@ export function SavedPosts({ empty }) {
 }
 export function ProfilePosts({ uid, empty, onCount, pinnedId: rawPin = "" }) {
   // TC-46: pinned posts are a Premium perk; a lapsed member's pin just stops showing.
-  const pinnedId = isPremiumActive(useLiveProfile(uid)) ? rawPin : "";
+  const pinnedId = hasPremiumAccess(useLiveProfile(uid)) ? rawPin : "";
   const [s, setS] = useState({ posts: [], loading: true, error: null });
   useEffect(() => watchAuthor(uid, (posts, error) => setS({ posts: posts.sort(byNewest), loading: false, error })), [uid]);
   useEffect(() => { if (!s.loading) onCount?.(s.posts.length); }, [s.loading, s.posts.length]); // eslint-disable-line react-hooks/exhaustive-deps
