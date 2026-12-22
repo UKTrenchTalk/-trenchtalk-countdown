@@ -1204,9 +1204,23 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     setContextMenu(null);
   }
 
+  // TC-106: pass the contact copy (name/handle/avatar we already show in the chat) along with the uid, so the
+  // public profile can fall back to it instead of "member" if publicProfiles/{uid} is missing or incomplete.
+  const openProfile = onOpenProfile ? (uid) => {
+    if (!uid) return;
+    const contact = contacts.find(c => c.uid === uid && !c.isGroup) || null;
+    const live = getCachedProfile(uid) || {};
+    onOpenProfile({
+      uid,
+      displayName: live.displayName || contact?.displayName || "",
+      username: live.username || contact?.username || "",
+      avatarUrl: live.avatarUrl || contact?.avatarUrl || ""
+    });
+  } : undefined;
+
   // Stable callbacks for the memoised rows / composer (they read the latest state through this ref).
   const live = useRef({});
-  live.current = { sendAll, sendFile, addPhotos, openMessageMenu, startMessagePress, cancelMessagePress, react, chooseReply, removeMessage, saveEdit, replyTo, onOpenProfile };
+  live.current = { sendAll, sendFile, addPhotos, openMessageMenu, startMessagePress, cancelMessagePress, react, chooseReply, removeMessage, saveEdit, replyTo, onOpenProfile, openProfile };
   const onComposerSend = useCallback((text) => live.current.sendAll(text), []);
   const onComposerAttach = useCallback((file) => live.current.sendFile(file), []);
   const onComposerPhotos = useCallback((files) => live.current.addPhotos(files), []);
@@ -1222,13 +1236,12 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     saveEdit: (m, v) => live.current.saveEdit(m, v),
     remove: (m) => live.current.removeMessage(m),
     openImage: (id, rect) => setViewer({ id, rect }),
-    openProfile: onOpenProfile ? (uid) => live.current.onOpenProfile?.(uid) : undefined,
+    openProfile: onOpenProfile ? (uid) => live.current.openProfile?.(uid) : undefined, // TC-106
     toast: showPayToast, openGroup: (gid) => { pendingActiveRef.current = gid; setActiveUid(gid); setMobileChatOpen(true); setError(""); }
   }), [Boolean(onOpenProfile)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Live (current) name, falling back to the copy saved on the inbox doc.
   const liveActive = useLiveProfile(activeContact?.uid, activeContact);
-  const openProfile = onOpenProfile ? (uid) => onOpenProfile(uid) : undefined;
   const contactPressRef = useRef(null);
   const startContactPress = (contact) => {
     if (!openProfile || contact.isGroup) return;

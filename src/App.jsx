@@ -583,6 +583,9 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState("terms");
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [profileRetryDone, setProfileRetryDone] = useState(false);
+  // TC-106: signed in but users/{uid} confirmed missing (e.g. Google sign-up abandoned before "Choose a username").
+  const [profileMissingUid, setProfileMissingUid] = useState("");
+  const [profileReloadKey, setProfileReloadKey] = useState(0);
   const [termsAcceptedLocal, setTermsAcceptedLocal] = useState("");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const drawerTouchRef = useRef(null);
@@ -1054,6 +1057,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
         try {
 
+
           // TC-105: never let a wedged connection hold the splash/loading screen forever. If the server read
           // doesn't answer in 10s, fall back to the offline cache and let the profile retry effect catch up.
           const userRef = doc(db, "users", currentUser.uid);
@@ -1068,6 +1072,8 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
           const loadedProfile = snapshot?.exists() ? snapshot.data() : null;
+          // TC-106: only a real answer (not a failed/offline read) counts as "no profile".
+          setProfileMissingUid(snapshot && !snapshot.exists() ? currentUser.uid : "");
 
           // Backfill public directory entries for accounts created before this fix.
           // The document contains presentation fields only, never email or role.
@@ -1670,7 +1676,8 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
       try {
         const snapshot = await withTimeout(getDoc(doc(db, "users", user.uid)), 10_000, "Profile retry timed out"); // TC-105
         if (cancelled) return;
-        if (snapshot.exists()) { setProfile(snapshot.data()); return; }
+        if (snapshot.exists()) { setProfile(snapshot.data()); setProfileMissingUid(""); return; }
+        if (!cancelled) setProfileMissingUid(user.uid); // TC-106
       } catch (error) { console.warn("Profile retry failed:", error); }
       if (cancelled) return;
       if (attempt < 3) timer = setTimeout(tryLoad, 1500 * attempt);
@@ -1678,7 +1685,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     };
     timer = setTimeout(tryLoad, 1200);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [user?.uid, authLoading, Boolean(profile)]);
+  }, [user?.uid, authLoading, Boolean(profile), profileReloadKey]);
 
   useEffect(() => { setTermsAcceptedLocal(user?.uid ? readLocal(termsStorageKey(user.uid)) || "" : ""); }, [user?.uid]);
 
@@ -1795,12 +1802,21 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     if (uid === user?.uid) { navigate("profile"); return; }
     if (activePage !== "public-profile") publicReturnRef.current = activePage;
     const seed = typeof target === "object" && target ? target : getCachedProfile(uid);
-    setViewingPublicProfile({ ...(seed || {}), id: uid, uid });
+    // TC-106: keep the name/handle we already know (DM contact copy, live cache) as a fallback.
+    const known = { ...(getCachedProfile(uid) || {}), ...(seed || {}) };
+    setViewingPublicProfile({ ...known, id: uid, uid });
     setActivePage("public-profile");
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
     try {
       const latest = await getDoc(doc(db, "publicProfiles", uid));
-      if (latest.exists()) setViewingPublicProfile({ id: uid, uid, ...latest.data() });
+      if (latest.exists()) {
+        const data = latest.data() || {};
+        // TC-106: a public doc missing its name/handle must not blank out a name we already know.
+        const merged = { ...known, ...data };
+        if (!data.displayName && known.displayName) merged.displayName = known.displayName;
+        if (!data.username && known.username) merged.username = known.username;
+        setViewingPublicProfile({ ...merged, id: uid, uid });
+      }
     } catch (error) {
       console.warn("Could not refresh public profile:", error);
     }
@@ -2072,6 +2088,27 @@ useEffect(() => {
   }
 
   if (restriction) return <LockScreen restriction={restriction} username={profile?.username} onLogout={handleLogout} />;
+
+  // TC-106: a signed-in account with no users/{uid} doc never finished sign-up (Google sign-in creates the
+  // auth account first; the username step used to live inside <Login/>, which unmounts once signed in).
+  // Such accounts could use the app with no name/handle, so others saw "member" / "@member" on their profile.
+  // Send them to the "Choose a username" step, which creates users/{uid}, usernames/{name} and publicProfiles/{uid}.
+  if (!profile && profileMissingUid === user.uid) {
+    if (!profileRetryDone) return <div className="tt-loading" aria-hidden="true" />;
+    return (
+      <Login
+        key={"finish-" + user.uid}
+        finishProfileFor={auth.currentUser?.uid === user.uid ? auth.currentUser : user}
+        onProfileFinished={async () => {
+          try {
+            const snap = await getDoc(doc(db, "users", user.uid));
+            if (snap.exists()) { setProfile(snap.data()); setProfileMissingUid(""); }
+          } catch (error) { console.warn("Profile reload after username step failed:", error); }
+          setProfileReloadKey((k) => k + 1);
+        }}
+      />
+    );
+  }
 
 
 

@@ -168,13 +168,14 @@ function launchLockedNow() {
   return Date.now() < LAUNCH_AT_MS && !readLaunchUnlock();
 }
 
-export default function Login() {
+export default function Login({ finishProfileFor = null, onProfileFinished = null } = {}) {
   const liveFeatured = useLiveFeaturedCommunity();
   const [mode, setMode] = useState("login");
   const [showPassword, setShowPassword] = useState(false);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
-  const [googleUser, setGoogleUser] = useState(null);
+  // TC-106: App passes a signed-in account that never finished choosing a username.
+  const [googleUser, setGoogleUser] = useState(finishProfileFor || null);
   const [launchNow, setLaunchNow] = useState(() => Date.now());
   const [betaUnlocked, setBetaUnlocked] = useState(readLaunchUnlock);
   const [betaOpen, setBetaOpen] = useState(false);
@@ -599,6 +600,7 @@ export default function Login() {
 
       setNotice("Your TrenchTalk account has been created successfully.");
       setGoogleUser(null);
+      if (onProfileFinished) await onProfileFinished(); // TC-106
     } catch (error) {
       setNotice(messageFor(error));
     } finally {
