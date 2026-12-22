@@ -1,0 +1,24 @@
+/* TC-102: Incognito Mode */
+.tt-incog-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; border-radius: 999px; border: 1px solid rgba(140, 120, 255, .45); background: rgba(120, 100, 255, .14); color: #b9adff; font: 700 10.5px/1.4 inherit; letter-spacing: .02em; cursor: pointer; vertical-align: middle; white-space: nowrap; }
+.tt-incog-pill:hover { background: rgba(120, 100, 255, .24); }
+html[data-tt-theme="light"] .tt-incog-pill, :root:not([data-tt-theme="dark"]) .tt-incog-pill { color: #5a45d6; }
+.tt-incog-pill.is-sidecard { margin-top: 3px; }
+
+.tt-incog-card { display: flex; gap: 14px; align-items: flex-start; padding: 16px; border-radius: 16px; border: 1px solid var(--tt-border, rgba(128,128,128,.22)); background: linear-gradient(135deg, rgba(120,100,255,.10), rgba(120,100,255,.02)); margin-bottom: 14px; transition: border-color .2s, background .2s; }
+.tt-incog-card.is-on { border-color: rgba(140, 120, 255, .6); background: linear-gradient(135deg, rgba(120,100,255,.22), rgba(120,100,255,.06)); }
+.tt-incog-card-icon { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: rgba(120,100,255,.18); color: #a99bff; }
+.tt-incog-card-copy { flex: 1; min-width: 0; }
+.tt-incog-card-copy strong { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.tt-incog-card-copy p { margin: 4px 0 0; font-size: 13px; opacity: .8; line-height: 1.45; }
+.tt-incog-card-copy ul { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; opacity: .75; line-height: 1.55; }
+.tt-incog-on-tag { font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 2px 7px; border-radius: 999px; background: #7c66ff; color: #fff; }
+.tt-incog-card .tt-setting-toggle { flex: 0 0 auto; margin-top: 4px; }
+.tt-incog-error { margin: 8px 0 0; color: #e0556b; font-size: 12.5px; }
+
+.tt-incog-private { text-align: center; padding: 34px 20px; margin: 14px 0; border-radius: 18px; border: 1px dashed rgba(140,120,255,.45); background: rgba(120,100,255,.06); }
+.tt-incog-private-icon { width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 50%; display: grid; place-items: center; background: rgba(120,100,255,.16); color: #a99bff; }
+.tt-incog-private h2 { margin: 0 0 6px; font-size: 18px; }
+.tt-incog-private p { margin: 0 auto; max-width: 360px; font-size: 13.5px; opacity: .75; line-height: 1.5; }
+.tt-incog-own-note { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 9px 12px; border-radius: 12px; background: rgba(120,100,255,.10); font-size: 12.5px; opacity: .9; }
+
+.tt-incog-compose-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0 56px; font-size: 12px; opacity: .7; }

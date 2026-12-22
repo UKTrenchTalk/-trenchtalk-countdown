@@ -4,6 +4,7 @@ import { uploadTieredImage } from "../premium/uploads.js"; // TC-46: HD uploads 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icon.jsx";
 import { UserAvatar, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { isIncognito } from "../privacy/incognito.js"; // TC-102
 import { openReport } from "../admin/ReportDialog.jsx"; // out29
 import { adminDeletePost, isStaffProfile } from "../admin/adminService.js"; // out29
 import { CommunityIcon } from "./CommunityIcon.jsx";
@@ -438,6 +439,9 @@ function Feed({ channelId, onOpenProfile, onBack }) {
 function MemberLine({ row, onOpenProfile, onUpdated }) {
   const live = useLiveProfile(row.uid || row.id);
   const uid = row.uid || row.id;
+  // TC-102: incognito members are hidden from member directories (they still see themselves).
+  const { user: viewer } = useCommunity();
+  if (isIncognito(live) && viewer?.uid !== uid) return null;
   return (
     <div className="tt-cm-memberline">
       <button type="button" className="tt-cm-member is-list" onClick={() => onOpenProfile?.(uid)}>

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
+import { isIncognito, setIncognitoMode } from "../privacy/incognito.js"; // TC-102
+import "../privacy/incognito.css"; // TC-102
 import { db } from "../firebase.js";
 import "./ProfileSettings.css";
 import Icon from "./Icon.jsx";
@@ -21,7 +23,7 @@ const GROUPS = [
     ["account-status", "Account Status", "◉", "status standing age"]
   ]},
   { title: "Privacy & Safety", items: [
-    ["privacy", "Data & Privacy", "⬡", "privacy data discoverable activity read receipts"],
+    ["privacy", "Data & Privacy", "⬡", "privacy data discoverable activity read receipts incognito hidden private"],
     ["messaging", "Messaging Permissions", "✉", "messages dm friend requests"],
     ["notifications", "Notifications", "bell", "notifications push email alerts bell turn on test"]
   ]},
@@ -99,6 +101,29 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
   const [mobileDetail, setMobileDetail] = useState(false);
   const closeSettings = () => (onClose ? onClose() : onNavigate("profile"));
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  // TC-102: Incognito Mode lives on publicProfiles/{uid} (so other members' apps can respect it).
+  const [incognito, setIncognito] = useState(false);
+  const [incognitoBusy, setIncognitoBusy] = useState(false);
+  const [incognitoError, setIncognitoError] = useState("");
+  useEffect(() => {
+    // The "Incognito" pill asks Settings to open straight on Data & Privacy.
+    const openPrivacy = () => { setActiveSection("privacy"); setMobileDetail(true); try { sessionStorage.removeItem("tt-settings-section"); } catch {} };
+    try { if (sessionStorage.getItem("tt-settings-section") === "privacy") openPrivacy(); } catch {}
+    window.addEventListener("tt:open-privacy-settings", openPrivacy);
+    return () => window.removeEventListener("tt:open-privacy-settings", openPrivacy);
+  }, []);
+  useEffect(() => {
+    if (!user?.uid) { setIncognito(false); return undefined; }
+    return onSnapshot(doc(db, "publicProfiles", user.uid), (snap) => setIncognito(isIncognito(snap.exists() ? snap.data() : null)), () => {});
+  }, [user?.uid]);
+  async function toggleIncognito(next) {
+    if (!user?.uid || incognitoBusy) return;
+    setIncognitoBusy(true); setIncognitoError("");
+    setIncognito(next);
+    try { await setIncognitoMode(user.uid, next); setNotice(next ? "Incognito Mode is on. Your profile is hidden." : "Incognito Mode is off. Your profile is public again."); }
+    catch (error) { console.error("Could not update Incognito Mode:", error); setIncognito(!next); setIncognitoError("Couldn't save Incognito Mode. Please try again."); }
+    finally { setIncognitoBusy(false); }
+  }
   const [showPasswordPanel, setShowPasswordPanel] = useState(false);
   const [showMfaPanel, setShowMfaPanel] = useState(false);
   const [showDevices, setShowDevices] = useState(false);
@@ -205,6 +230,20 @@ export default function ProfileSettings({ page = "profile-settings", user, profi
       </>;
       case "privacy": return <>
         <SectionHeading title="Data & Privacy" description="Choose what information you share and how TrenchTalk uses your data." />
+        <div className={"tt-incog-card " + (incognito ? "is-on" : "")}>
+          <div className="tt-incog-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11h18" /><path d="M5 11c0-3.5 3-6 7-6s7 2.5 7 6" /><circle cx="8" cy="16" r="2.6" /><circle cx="16" cy="16" r="2.6" /><path d="M10.6 16h2.8" /></svg></div>
+          <div className="tt-incog-card-copy">
+            <strong>Incognito Mode {incognito && <span className="tt-incog-on-tag">ON</span>}</strong>
+            <p>Browse TrenchTalk privately without using your public account. You can still browse, message and post as normal.</p>
+            <ul>
+              <li>Hidden from People search, Explore and member lists</li>
+              <li>Your profile shows as private to other members</li>
+              <li>No online status, typing indicators or read receipts</li>
+            </ul>
+            {incognitoError && <p className="tt-incog-error" role="alert">{incognitoError}</p>}
+          </div>
+          <Toggle checked={incognito} onChange={toggleIncognito} label="Incognito Mode" />
+        </div>
         <Panel title="Privacy controls">{toggle("discoverable", "Profile discoverability", "Allow other members to find your profile in search and Explore.")}{toggle("activeStatus", "Show activity status", "Let friends see when you're active on TrenchTalk.")}{toggle("readReceipts", "Read receipts", "Let people know when you've read their direct messages.")}{toggle("activitySharing", "Share activity", "Show selected activity on your profile.")}</Panel>
         <Panel title="Your data">{toggle("personalisedRecommendations", "Personalised recommendations", "Use your activity to tailor recommendations and discovery.")}{toggle("marketingOptIn", "Product research and updates", "Receive occasional requests to help improve TrenchTalk.") }<SettingRow title="Download your data" description="Get a portable copy of your account information."><button className="tt-settings-action" onClick={() => actionMessage("Data export will be connected to the backend later.")}>Request data</button></SettingRow><SettingRow title="Close your account" description="Permanently delete your account and associated data. This requires additional confirmation and backend processing."><button className="tt-settings-action is-danger" onClick={() => actionMessage("Account deletion is not available from this prototype.")}>Learn more</button></SettingRow></Panel>
       </>;

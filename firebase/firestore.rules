@@ -190,7 +190,8 @@ service cloud.firestore {
                                              && (m.pinnedPostId == '' || isPremium(request.auth.uid))))
         && (!k.hasAny(['featuredCoin']) || (validFeaturedCoin(m.featuredCoin) && (m.featuredCoin == null || isPremium(request.auth.uid))))
         && (!k.hasAny(['bannerHeight']) || (m.bannerHeight is number && m.bannerHeight >= 0 && m.bannerHeight <= 1000))
-        && (!k.hasAny(['updatedAt']) || m.updatedAt is timestamp);
+        && (!k.hasAny(['updatedAt']) || m.updatedAt is timestamp)
+        && (!k.hasAny(['incognitoMode']) || m.incognitoMode is bool);
     }
 
     function profileKeys() {
@@ -198,7 +199,8 @@ service cloud.firestore {
               'borderColor', 'nameColor', 'nameSize', 'fontFamily', 'avatarShape', 'avatarSize',
               'avatarBorderColor', 'bannerHeight', 'bannerPosition', 'profileTheme',
               'profileLayout', 'decoration', 'badgeText', 'website', 'twitter', 'telegram',
-              'updatedAt', 'profileEffect', 'nameStyle', 'bannerGradient', 'pinnedPostId', 'featuredCoin'];
+              'updatedAt', 'profileEffect', 'nameStyle', 'bannerGradient', 'pinnedPostId', 'featuredCoin',
+              'incognitoMode'];
     }
 
     // Small "person card" stored in follow / friend docs.
@@ -563,6 +565,11 @@ service cloud.firestore {
         && incoming().uid == uid
         && validProfileFields(incoming(), changedKeys())
         && (!changedKeys().hasAny(['username']) || incoming().username == get(userDoc(uid)).data.username);
+      // TC-102: Incognito Mode. The owner may only flip their own boolean flag.
+      allow update: if isUser(uid)
+        && changedKeys().hasOnly(['incognitoMode', 'updatedAt'])
+        && incoming().incognitoMode is bool
+        && (!changedKeys().hasAny(['updatedAt']) || incoming().updatedAt == request.time);
       // out25: presence heartbeat. The owner may stamp ONLY lastActive, with the server time.
       allow update: if isUser(uid)
         && changedKeys().hasOnly(['lastActive'])

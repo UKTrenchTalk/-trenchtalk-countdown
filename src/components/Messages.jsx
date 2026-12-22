@@ -14,6 +14,7 @@ import {
 import { db } from "../firebase.js";
 import { pushFor } from "../notifications/notifyServer.js"; // out16
 import Icon from "./Icon.jsx";
+import { isIncognito } from "../privacy/incognito.js"; // TC-102
 import ImageViewer from "./ImageViewer.jsx";
 import MessageMenu from "./MessageMenu.jsx";
 import { cloudinaryVariant, imageDims, prepareImage, withDims } from "./imageTools.js";
@@ -96,6 +97,7 @@ function usePresenceClock() {
 
 function PresenceDot({ uid }) {
   const live = useLiveProfile(uid);
+  if (isIncognito(live)) return null; // TC-102
   if (!isOnline(live?.lastActive, presenceNowShared())) return null;
   return <i className="tt25-online-dot" title="Online" aria-label="Online" />;
 }
@@ -632,6 +634,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const markRead = useCallback(() => {
     if (!viewingRef.current || !conversationId || !user?.uid) return;
     if (preferencesRef.current?.readReceipts === false) return;
+    if (isIncognito(getCachedProfile(user.uid))) return; // TC-102: no read receipts while incognito
     for (const m of storeRef.current.values()) {
       if (m.optimistic || m.senderUid === user.uid || m.readBy?.includes(user.uid) || receiptsRef.current.has(m.id)) continue;
       receiptsRef.current.add(m.id);
@@ -909,6 +912,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const handleTyping = useCallback((value) => {
     const live = typingLive.current;
     if (!live.conversationId || !live.uid || !live.ready) return;
+    if (isIncognito(getCachedProfile(live.uid))) return; // TC-102: no typing indicator while incognito
     const typingRef = doc(db, "conversations", live.conversationId, "typing", live.uid);
     clearTimeout(typingTimer.current);
     if (!value.trim()) { if (typingWroteAt.current) deleteDoc(typingRef).catch(() => {}); typingWroteAt.current = 0; return; }
@@ -1328,7 +1332,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             {isGroup
               ? <strong className="ttdm-group-title-btn" onClick={() => setGroupInfoOpen(true)}>{groupMeta.name || activeContact.displayName || "Group"}</strong>
               : <strong><UserName uid={activeContact.uid} fallback={activeContact} badge onClick={openProfile ? () => openProfile(activeContact.uid) : undefined} /></strong>}
-            <small className={typingUsers.length ? "is-typing" : ""}>{typingUsers.length ? "typing…" : isGroup ? memberCount + " members · tap for settings" : liveActive.username ? `@${liveActive.username}` : "Friend"}{!typingUsers.length && !isGroup && presenceLabel(liveActive.lastActive, presenceNow) && <span className={`tt25-presence ${isOnline(liveActive.lastActive, presenceNow) ? "is-online" : ""}`}> · {presenceLabel(liveActive.lastActive, presenceNow)}</span>}</small>
+            <small className={typingUsers.length ? "is-typing" : ""}>{typingUsers.length ? "typing…" : isGroup ? memberCount + " members · tap for settings" : liveActive.username ? `@${liveActive.username}` : "Friend"}{!typingUsers.length && !isGroup && !isIncognito(liveActive) && presenceLabel(liveActive.lastActive, presenceNow) && <span className={`tt25-presence ${isOnline(liveActive.lastActive, presenceNow) ? "is-online" : ""}`}> · {presenceLabel(liveActive.lastActive, presenceNow)}</span>}</small>
           </div>
           <div className="ttdm-head-right">
             {isGroup ? (

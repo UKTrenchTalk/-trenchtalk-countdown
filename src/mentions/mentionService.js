@@ -114,7 +114,8 @@ export async function searchMembers(prefix) {
   let rows = [];
   try {
     const snap = await getDocs((q ? query(collection(db, "publicProfiles"), orderBy("username"), startAt(q), endAt(`${q}\uf8ff`), limit(8)) : query(collection(db, "publicProfiles"), orderBy("username"), limit(8))));
-    rows = snap.docs.map((d) => ({ uid: d.id, username: d.data()?.username || "", displayName: d.data()?.displayName || "", avatarUrl: d.data()?.avatarUrl || "" })).filter((r) => r.username);
+    // TC-102: hide incognito accounts from the @ picker.
+    rows = snap.docs.filter((d) => d.data()?.incognitoMode !== true).map((d) => ({ uid: d.id, username: d.data()?.username || "", displayName: d.data()?.displayName || "", avatarUrl: d.data()?.avatarUrl || "" })).filter((r) => r.username);
   } catch { /* ignore */ }
   searchCache.set(q, rows);
   return rows;

@@ -18,6 +18,8 @@ import {
   editPost, recordView, setProfilePin, toggleBookmark, toggleLike, toggleRepost, watchAuthor, watchByAuthors, watchFollowing, watchLatest, watchMine, watchPost, watchReplies, watchUserReposts,
 } from "./postService.js";
 import "./posts.css";
+import { isIncognito } from "../privacy/incognito.js"; // TC-102
+import "../privacy/incognito.css"; // TC-102
 import { filterCryptoFeeds, noteMirrorAuthors, useHiddenCryptoFeeds } from "../feeds/cryptoFeeds.js"; // TC-50
 import { OPEN_CRYPTO_FEEDS } from "../feeds/CryptoFeeds.jsx"; // TC-50
 
@@ -181,6 +183,7 @@ export function PostComposer({ user, profile, autoFocus = false, placeholder = "
       {picker && <CallPicker onClose={() => setPicker(false)} onPick={(coin) => { setPicker(false); setCall({ coin, address: coin.mint, auto: false }); }} />}
       {(call || (callBusy && detected)) && !picker && <CallChip coin={call?.coin} loading={!call} onRemove={call ? () => { dismissedRef.current = detected; setCall(null); } : undefined} />}
       {error && <p className="ttp-error" role="alert">{error}</p>}
+      {isIncognito(useLiveProfile(user?.uid)) && (text.length > 0 || media.length > 0) && <p className="tt-incog-compose-note">Incognito Mode is on. Your profile is hidden, but posts still show your name.</p>}
       <div className="tt-composer-footer">
         <div className="tt-composer-tools">
           <button type="button" className="tt-composer-tool" title="Add images" aria-label="Add images" disabled={media.length + uploading >= MAX_MEDIA} onClick={() => fileRef.current?.click()}><Icon name="image" size={19} /></button>

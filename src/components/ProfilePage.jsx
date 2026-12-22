@@ -8,6 +8,9 @@ import { hasPremiumAccess } from "../premium/premium.js"; // TC-47
 import Icon from "./Icon.jsx";
 import { DecoratedAvatar, ProfileEffect, nameStyleId } from "./profileCosmetics.jsx";
 import { safeUrl, EXTERNAL_LINK } from "../security/guard.js";
+import { isIncognito } from "../privacy/incognito.js"; // TC-102
+import IncognitoPill from "../privacy/IncognitoPill.jsx"; // TC-102
+import "../privacy/incognito.css"; // TC-102
 import { bannerGradientCss, isLiveBanner } from "../profiles/bannerGradients.js";
 
 const PREMIUM_FIELDS = ["premiumUntil", "premiumLifetime", "premiumSource", "featuredCoin", "pinnedPostId"];
@@ -109,6 +112,10 @@ export default function ProfilePage({
   const displayName = profile?.displayName || username;
   const uid = user?.uid;
   const isOwnProfile = !viewOnly || (currentUid && uid === currentUid);
+  // TC-102: Incognito Mode. Other members see a private profile; the owner still sees everything.
+  const liveForIncognito = useLiveProfile(uid);
+  const targetIncognito = isIncognito(liveForIncognito) || isIncognito(profile);
+  const incognitoHidden = Boolean(viewOnly && targetIncognito && !isOwnProfile);
 
   if (viewOnly) {
     return (
@@ -117,7 +124,24 @@ export default function ProfilePage({
           <button type="button" className="tt-public-back" onClick={() => onNavigate("explore")}><Icon name="back" size={16} /> {backLabel}</button>
           <span className="tt-eyebrow">PUBLIC PROFILE</span>
         </div>
-        <ProfileCard uid={uid} profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={postsCount} />
+        {incognitoHidden ? (
+          <div className="tt-public-profile-card tt-incog-private-card">
+            <div className="tt-public-profile-content">
+              <div className="tt-public-profile-avatar shape-circle avatar-large"><span>{displayName[0]?.toUpperCase() || "T"}</span></div>
+              <div className="tt-public-profile-identity"><div className="tt-profile-namestack"><h2>{displayName}</h2><span className="tt-profile-handle">@{username}</span></div></div>
+            </div>
+          </div>
+        ) : (
+          <ProfileCard uid={uid} profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={incognitoHidden ? 0 : postsCount} />
+        )}
+        {viewOnly && isOwnProfile && targetIncognito && <p className="tt-incog-own-note">Incognito Mode is on. Other members see this profile as private.</p>}
+        {incognitoHidden ? (
+          <div className="tt-incog-private" role="status">
+            <div className="tt-incog-private-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11h18" /><path d="M5 11c0-3.5 3-6 7-6s7 2.5 7 6" /><circle cx="8" cy="16" r="2.6" /><circle cx="16" cy="16" r="2.6" /><path d="M10.6 16h2.8" /></svg></div>
+            <h2>This account is in Incognito Mode</h2>
+            <p>Their posts, bio, links and activity are hidden while they're browsing privately.</p>
+          </div>
+        ) : (<>
         {!isOwnProfile && (
           <div className="tt-social-actions">
             <div className="tt-social-action-buttons">
@@ -142,6 +166,7 @@ export default function ProfilePage({
           {TABS.map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}
         </div>
         {activeTab === "Calls" && uid ? <CallsTab uid={uid} own={Boolean(currentUid && uid === currentUid)} /> : activeTab === "Friends" ? (friends.length ? <FriendGrid friends={friends} onOpen={onOpenProfile} /> : <div className="tt-profile-empty"><span>♧</span><h2>No friends yet</h2><p>Accepted friendships will appear here.</p></div>) : activeTab === "Communities" && communitiesSlot ? communitiesSlot : withEmpty(activeTab === "Posts" ? postsSlot : activeTab === "Reposts" ? repostsSlot : null, <div className="tt-profile-empty"><span>{activeTab === "Communities" ? "◈" : "▤"}</span><h2>No {activeTab.toLowerCase()} yet</h2><p>{activeTab === "Communities" ? "Communities this member joins will appear here." : activeTab === "Reposts" ? "Posts this member reposts will appear here." : "Posts shared by this member will appear here."}</p></div>)}
+        </>)}
       </main>
     );
   }
@@ -175,6 +200,7 @@ export default function ProfilePage({
         <section className="tt-profile-page">
           <div className="tt-profile-page-heading"><div><span className="tt-eyebrow">YOUR ACCOUNT</span><h1>My Profile</h1><p>Your activity and identity across TrenchTalk.</p></div><button type="button" className="ttpe-save-button" onClick={() => onNavigate("profile-customisation")}>Edit profile</button></div>
           <ProfileCard uid={uid} profile={profile} displayName={displayName} username={username} relationshipStats={relationshipStats} postsCount={postsCount} own />
+          {targetIncognito && <p className="tt-incog-own-note"><IncognitoPill uid={uid} /> Incognito Mode is on. Other members can't find you in search and see your profile as private. <button type="button" className="tt-settings-action is-subtle" onClick={() => onNavigate("profile-settings")}>Manage</button></p>}
           <section className="tt-friend-requests">
             <div className="tt-friend-requests-heading"><div><span className="tt-eyebrow">CONNECTIONS</span><h2>Friend requests</h2></div><span>{friendRequests.length} pending</span></div>
             {friendRequests.length === 0 ? <p className="tt-friend-empty">No pending friend requests.</p> : friendRequests.map(request => (

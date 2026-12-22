@@ -32,6 +32,8 @@ import "./App.css";
 import "./messages25.css";
 import "./desktop25.css";
 import { usePresenceHeartbeat } from "./presence25.js";
+import { isIncognito } from "./privacy/incognito.js"; // TC-102
+import IncognitoPill from "./privacy/IncognitoPill.jsx"; // TC-102
 
 import ProfileEditor from "./components/ProfileEditor.jsx";
 import ProfilePage from "./components/ProfilePage.jsx";
@@ -536,7 +538,16 @@ function EmptyState({ icon, title, description, children }) {
 function App() {
 
   const [user, setUser] = useState(null);
-  usePresenceHeartbeat(user?.uid);
+  // TC-102: Incognito Mode stops the presence heartbeat, so nobody sees you online / last online.
+  const ownLiveProfile = useLiveProfile(user?.uid);
+  const ownIncognito = isIncognito(ownLiveProfile);
+  usePresenceHeartbeat(ownIncognito ? null : user?.uid);
+  // TC-102: the "Incognito" pill (sidebar / drawer / own profile) jumps to Settings → Data & Privacy.
+  useEffect(() => {
+    const open = () => navigate("profile-settings");
+    window.addEventListener("tt:open-privacy-settings", open);
+    return () => window.removeEventListener("tt:open-privacy-settings", open);
+  });
 
   const [profile, setProfile] = useState(null);
   const [appPreferences, setAppPreferences] = useState(null);
@@ -1510,7 +1521,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
         }
 
         if (exploreTab === "people") {
-          rows = rows.filter((item) => item.id !== user?.uid && !isBotProfile(item));
+          rows = rows.filter((item) => item.id !== user?.uid && !isBotProfile(item) && !isIncognito(item)); // TC-102: incognito accounts are hidden from People
         }
 
         if (!cancelled) {

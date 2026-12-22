@@ -5,6 +5,7 @@
 import { DecoratedAvatar, decorationId, nameStyleId } from "./profileCosmetics.jsx";
 import { LiveBotTag, LivePremiumBadge, LiveVerifiedBadge, VerifiedBadge, useLiveProfile } from "../profiles/liveProfiles.jsx";
 import { gateCosmetics } from "../premium/premium.js"; // TC-47
+import IncognitoPill from "../privacy/IncognitoPill.jsx"; // TC-102
 
 // TC-47: Premium-only looks only show while the member's Premium is active (status read live).
 const PREMIUM_LIVE = ["premiumUntil", "premiumLifetime"];
@@ -127,6 +128,7 @@ export function RailProfile({ uid, profile: rawProfile, name, username, active, 
               {uid && <LivePremiumBadge uid={uid} size={14} />}
             </span>
             <small className="tt-sidecard-handle">@{username}</small>
+            {uid && <IncognitoPill uid={uid} className="is-sidecard" />}
           </span>
         </button>
         {onSettings && (
@@ -160,6 +162,7 @@ export function DrawerProfile({ uid, profile: rawProfile, name, username, stats,
             <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2>{uid && <LiveVerifiedBadge uid={uid} size={16} />}{uid && <LivePremiumBadge uid={uid} size={15} />}</span>
             <span className="tt-mini-sub">
               <span className="tt-mini-handle">@{username}</span>
+              {uid && <IncognitoPill uid={uid} />}
             </span>
           </div>
         </div>
