@@ -1,6 +1,6 @@
 // Global "Create" menu: Create a post / Create a community / Create a memecoin.
 // Desktop = popover under the Create button; phones = bottom sheet. Theme tokens only.
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./Create.css";
 
@@ -15,10 +15,49 @@ const ROWS = [
   { id: "memecoin", icon: COIN, title: "Create a memecoin", sub: "Set up your token and launch it on Pump.fun" }
 ];
 
+// TC-108: the desktop sidebar clips overflow (overflow: hidden), which sliced the right side off this
+// popover. Render it in a <body> portal with fixed positioning anchored to the Create button instead,
+// so it can float over the page at any window size and never gets clipped.
+const MENU_W = 300;
+function useAnchor(open, ref, phone) {
+  const [style, setStyle] = useState(null);
+  useLayoutEffect(() => {
+    if (!open || phone) return undefined;
+    const place = () => {
+      const wrap = ref.current?.closest?.(".tt-create-wrap") || document.querySelector(".tt-create-wrap");
+      if (!wrap) return;
+      const r = (wrap.querySelector(".tt-post-button") || wrap).getBoundingClientRect();
+      const sidebar = wrap.closest(".tt-sidebar");
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const width = Math.min(MENU_W, vw - 16);
+      const rail = sidebar && r.width < 90; // collapsed / icon-only sidebar
+      let left;
+      if (rail) left = sidebar.getBoundingClientRect().right + 10;
+      else left = r.left;
+      left = Math.max(8, Math.min(left, vw - width - 8));
+      const h = ref.current?.offsetHeight || 0;
+      let top;
+      if (rail) top = r.bottom - h;
+      else if (r.top - 8 - h < 8) top = r.bottom + 8; // not enough room above: open below
+      else top = r.top - 8 - h;
+      top = Math.max(8, Math.min(top, vh - h - 8));
+      setStyle({ position: "fixed", left, top, width, right: "auto", bottom: "auto", minWidth: 0, zIndex: 240 });
+    };
+    place();
+    const raf = requestAnimationFrame(place); // re-measure once the menu has a height
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open, phone, ref]);
+  return style;
+}
+
 const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 750px)").matches;
 
 export default function CreateMenu({ open, onClose, onPick }) {
   const [phone, setPhone] = useState(isPhone);
+  const menuRef = useRef(null);
+  const anchorStyle = useAnchor(open, menuRef, phone);
   useEffect(() => {
     if (!open) return undefined;
     setPhone(isPhone());
@@ -35,7 +74,7 @@ export default function CreateMenu({ open, onClose, onPick }) {
     </button>
   ));
 
-  if (!phone) return <div className="tt-create-menu tt-create-menu-v2" role="menu" aria-label="Create">{rows}</div>;
+  if (!phone) return createPortal(<div ref={menuRef} className="tt-create-menu tt-create-menu-v2 tt-create-menu-portal" style={anchorStyle || { position: "fixed", visibility: "hidden" }} role="menu" aria-label="Create">{rows}</div>, document.body);
   return createPortal(
     <div className="tt-cm-sheet-layer" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="tt-cm-sheet" role="menu" aria-label="Create">

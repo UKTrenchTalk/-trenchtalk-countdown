@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase.js";
 import CoinChart from "./CoinChart.jsx";
+import CoinLogo from "./CoinLogo.jsx"; // TC-108
 import CoinChat from "./CoinChat.jsx";
 import { markMentionsRead, useUnreadMentions } from "../mentions/mentionService.js"; // TC-54
 import { MentionDot } from "../mentions/MentionPicker.jsx";
@@ -157,7 +158,7 @@ export default function CoinDetail({ coin: initial, onClose }) {
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
           <div className="tt-coin-id">
-            {image ? <img src={image} alt="" className="tt-coin-logo" /> : <span className="tt-coin-logo is-fallback">{(coin.symbol || "?").slice(0, 3)}</span>}
+            <CoinLogo src={image} symbol={coin.symbol} alt="" className="tt-coin-logo" fallbackClassName="tt-coin-logo is-fallback" />
             <div>
               <h2>{coin.name}{ttLaunch && <span className="tt-tt-launch-badge is-detail" title="Launched on TrenchTalk">Launched on TrenchTalk</span>}</h2>
               <span>${coin.symbol}{coin.chainId ? ` · ${chainLabel(coin.chainId)}` : ""}{coin.protocol && !listed ? ` · ${coin.protocol}` : ""}</span>

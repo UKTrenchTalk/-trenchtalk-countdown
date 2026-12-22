@@ -6,6 +6,7 @@ import { watchAuthor } from "../posts/postService.js";
 import { callKey, callMultiple, callStats, coinFromCall, fmtMultiple, openCoin, useLiveCall, useLiveCalls } from "./calls.js";
 import { Spark } from "./PremiumLock.jsx";
 import { openPremium } from "./premium.js";
+import CoinLogo from "../coins/CoinLogo.jsx"; // TC-108
 import "./premium.css";
 
 const tone = (x) => (x == null ? "" : x >= 1 ? "is-up" : "is-down");
@@ -14,7 +15,7 @@ const when = (v) => { const t = v?.toMillis ? v.toMillis() : null; return t ? ne
 function Logo({ src, symbol, size = 30 }) {
   const [bad, setBad] = useState(false);
   return src && !bad
-    ? <img className="ttpm-call-logo" src={src} alt="" width={size} height={size} loading="lazy" onError={() => setBad(true)} />
+    ? <CoinLogo className="ttpm-call-logo" src={src} symbol={symbol} alt="" width={size} height={size} loading="lazy" onFail={() => setBad(true)} />
     : <span className="ttpm-call-logo is-fallback" style={{ width: size, height: size }}>{String(symbol || "?").slice(0, 3)}</span>;
 }
 

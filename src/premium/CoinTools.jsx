@@ -12,6 +12,7 @@ import { hasPremiumAccess, LIMITS, openPremium } from "./premium.js";
 import { addToWatchlist, alertHit, clearAlert, coinFromItem, markTriggered, removeFromWatchlist, setAlert, watchItemId, watchWatchlist } from "./watchlist.js";
 import { setFeaturedCoin } from "./FeaturedCoinCard.jsx";
 import PremiumLock, { Spark } from "./PremiumLock.jsx";
+import CoinLogo from "../coins/CoinLogo.jsx"; // TC-108
 import "./premium.css";
 
 function useUid() {
@@ -230,7 +231,7 @@ export function WatchlistStrip({ onOpen }) {
             const ch = Number(m.priceChange24h);
             return (
               <button key={it.id} type="button" className="ttpm-watch-item is-mention-host" onClick={() => onOpen?.(c || coinFromItem(it))}>
-                {it.imageUrl || c?.imageUrl ? <img src={it.imageUrl || c?.imageUrl} alt="" /> : <span className="ttpm-featured-fallback">{String(it.symbol || "?").slice(0, 3)}</span>}
+                <CoinLogo src={it.imageUrl || c?.imageUrl} symbol={it.symbol} alt="" fallbackClassName="ttpm-featured-fallback" />
                 <span className="ttpm-watch-copy"><b>${it.symbol}</b><small>{fmtMoney(m.marketCapOrFdv) || "…"}</small></span>
                 <span className={Number.isFinite(ch) ? (ch >= 0 ? "is-up" : "is-down") : ""}>{fmtChange(m.priceChange24h) || ""}</span>
                 {it.alertActive && <span className="ttpm-watch-bell" title="Alert set"><BellIcon /></span>}

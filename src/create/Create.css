@@ -100,3 +100,9 @@
 .tt-mc-phantom-title { display: block; text-align: center; font-size: 14px; }
 .tt-mc-phantom-open { display: grid; place-items: center; text-decoration: none; margin: 8px 0; }
 .tt-mc-wallet .tt-wallet-qr { width: 100%; }
+
+/* TC-108: desktop Create popover is portalled to <body> so the sidebar's overflow: hidden can't clip it. */
+.tt-create-menu.tt-create-menu-portal { box-sizing: border-box; max-width: calc(100vw - 16px); }
+.tt-create-menu-portal .tt-cm-row { box-sizing: border-box; }
+.tt-create-menu-portal .tt-cm-row-text { min-width: 0; }
+.tt-create-menu-portal .tt-cm-row-text strong, .tt-create-menu-portal .tt-cm-row-text small { white-space: normal; overflow-wrap: anywhere; }

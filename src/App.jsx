@@ -108,6 +108,7 @@ import { DecoratedAvatar, decorationId } from "./components/profileCosmetics.jsx
 import { isNativeApp } from "./native/nativeBridge.js"; // out14
 import GetAppCard from "./native/GetAppCard.jsx"; // out14
 import CreateMenu from "./create/CreateMenu.jsx";
+import CoinLogo from "./coins/CoinLogo.jsx"; // TC-108
 import { useTrenchTalkLaunches, findLaunch, launchToCoin } from "./create/trenchtalkLaunches.js"; // TC-59
 const CreateMemecoinModal = lazy(() => import("./create/CreateMemecoinModal.jsx"));
 
@@ -379,7 +380,7 @@ function TokenCard({ token, index, onImageError, onOpen, wl }) {
 
           {image ? (
 
-            <img
+            <CoinLogo
 
               className="tt-token-image"
 
@@ -703,6 +704,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     if (!createMenuOpen) return undefined;
     const handlePointerDown = (event) => {
       if (event.target.closest?.(".tt-cm-sheet-layer")) return;
+      if (event.target.closest?.(".tt-create-menu")) return; // TC-108: the desktop menu is portalled to <body>
       if (createMenuRef.current && !createMenuRef.current.contains(event.target)) setCreateMenuOpen(false);
     };
     const handleKeyDown = (event) => { if (event.key === "Escape") setCreateMenuOpen(false); };

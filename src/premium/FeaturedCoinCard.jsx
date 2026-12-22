@@ -5,6 +5,7 @@ import { db } from "../firebase.js";
 import { refreshCoin } from "../coins/coinData.js";
 import { fmtMoney, fmtPrice, fmtChange } from "../coins/format.js";
 import { Spark } from "./PremiumLock.jsx";
+import CoinLogo from "../coins/CoinLogo.jsx"; // TC-108
 import "./premium.css";
 
 const clip = (v, k) => String(v || "").slice(0, k);
@@ -49,7 +50,7 @@ export default function FeaturedCoinCard({ coin, own = false, uid = "" }) {
     <div className="ttpm-featured">
       <span className="ttpm-featured-tag"><Spark size={11} /> Featured coin</span>
       <a className="ttpm-featured-main" href={href} target="_blank" rel="noopener noreferrer">
-        {img ? <img src={img} alt="" /> : <span className="ttpm-featured-fallback">{clip(coin.symbol, 3)}</span>}
+        <CoinLogo src={img} symbol={coin.symbol} alt="" fallbackClassName="ttpm-featured-fallback" />
         <span className="ttpm-featured-id"><strong>${coin.symbol}</strong><small>{coin.name}</small></span>
         <span className="ttpm-featured-stats">
           <span><small>MC</small><b>{fmtMoney(m.marketCapOrFdv) || "—"}</b></span>

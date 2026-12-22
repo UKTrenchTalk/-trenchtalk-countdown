@@ -4,6 +4,7 @@ import { createChart, AreaSeries } from "lightweight-charts";
 import { loadCandles, refreshCoin, searchCoins } from "../coins/coinData.js";
 import { fmtAxis, fmtChange, fmtMoney, fmtPrice } from "../coins/format.js";
 import { coinFromItem } from "./watchlist.js";
+import CoinLogo from "../coins/CoinLogo.jsx"; // TC-108
 import "./premium.css";
 
 export const SPLIT_KEY = "tt-split-view";
@@ -78,7 +79,7 @@ function Pane({ coin: base, frame, onOpen, onRemove }) {
     <article className="ttpm-split-pane">
       <header>
         <button type="button" className="ttpm-split-id" onClick={() => onOpen?.(coin)} aria-label={`Open $${coin.symbol}`}>
-          {img ? <img src={img} alt="" width="24" height="24" /> : <span className="ttpm-call-logo is-fallback" style={{ width: 24, height: 24 }}>{String(coin.symbol || "?").slice(0, 3)}</span>}
+          <CoinLogo src={img} symbol={coin.symbol} alt="" width="24" height="24" fallback={<span className="ttpm-call-logo is-fallback" style={{ width: 24, height: 24 }}>{String(coin.symbol || "?").slice(0, 3)}</span>} />
           <b>${coin.symbol}</b><small>{coin.name}</small>
         </button>
         <button type="button" className="ttpm-split-x" aria-label={`Remove $${coin.symbol}`} onClick={onRemove}>×</button>
