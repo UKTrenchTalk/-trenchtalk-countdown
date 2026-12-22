@@ -16,8 +16,10 @@ export async function webSupported() {
 export const webPermission = () => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
 
 async function registration() {
-  const existing = await navigator.serviceWorker.getRegistration("/");
-  const reg = existing && existing.active?.scriptURL?.endsWith(SW_URL) ? existing : await navigator.serviceWorker.register(SW_URL, { scope: "/" });
+  // TC-103: look up our own worker by script URL (getRegistration("/") can return a different root-scope worker).
+  const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
+  const existing = regs.find((r) => [r.active, r.waiting, r.installing].some((w) => w?.scriptURL?.endsWith(SW_URL)));
+  const reg = existing || await navigator.serviceWorker.register(SW_URL, { scope: "/" });
   if (!reg.active) await navigator.serviceWorker.ready;
   return reg;
 }
@@ -31,7 +33,11 @@ export async function enableWeb(uid, { ask = false } = {}) {
   const reg = await registration();
   const token = await getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
   if (!token) throw new Error("Firebase did not return a device token.");
-  if (storedToken("web") !== token || ask) await saveToken(uid, token, "web");
+  // TC-103: always (re)write the token doc. Skipping when localStorage matched meant a token the server had pruned,
+  // or a browser previously used by another account, was never registered again for this user.
+  void ask;
+  await saveToken(uid, token, "web");
+  try { await reg.update(); } catch { /* ignore */ }
   return { state: "granted", token };
 }
 

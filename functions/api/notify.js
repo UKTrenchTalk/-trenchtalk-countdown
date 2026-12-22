@@ -23,10 +23,10 @@ const SITE = "https://www.trenchtalk.live";
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const FRESH_MS = 3 * 60 * 1000;          // the source doc must be this new
 const MAX_TOKENS = 20;                    // devices per user we deliver to
-const KINDS = ["follow", "friend_request", "friend_accept", "message", "community", "post", "test"];
+const KINDS = ["follow", "friend_request", "friend_accept", "message", "community", "post", "mention", "test"];
 // pref key in users/{uid}/preferences/notifications for each push type
 const PREF_KEY = { follow: "follows", friend_request: "friendRequests", friend_accept: "friendRequests", message: "messages",
-  community_reply: "replies", community_like: "community", community_mention: "mentions", post_reply: "replies", post_like: "community", test: null };
+  community_reply: "replies", community_like: "community", community_mention: "mentions", mention: "mentions", post_reply: "replies", post_like: "community", test: null };
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -136,17 +136,41 @@ function firestore(projectId, token, fetchImpl = fetch) {
       const doc = await res.json();
       return { ...fromFields(doc.fields), _path: doc.name, _createTime: Date.parse(doc.createTime) };
     },
-    async list(path, pageSize = MAX_TOKENS) {
-      const res = await fetchImpl(`${base}/${path.map(seg).join("/")}?pageSize=${pageSize}`, { headers: auth });
+    async list(path, pageSize = MAX_TOKENS, pageToken = "") {
+      const res = await fetchImpl(`${base}/${path.map(seg).join("/")}?pageSize=${pageSize}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`, { headers: auth });
       if (!res.ok) throw new Error(`Firestore ${res.status}`);
       const data = await res.json();
-      return (data.documents || []).map((d) => ({ ...fromFields(d.fields), _path: d.name }));
+      const docs = (data.documents || []).map((d) => ({ ...fromFields(d.fields), _path: d.name, _id: String(d.name).split("/").pop() }));
+      docs.nextPageToken = data.nextPageToken || "";
+      return docs;
+    },
+    // TC-103: server-only writes (pushQueue / pushSweep are closed to clients in the rules).
+    async set(path, obj) {
+      const res = await fetchImpl(`${base}/${path.map(seg).join("/")}`, { method: "PATCH",
+        headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ fields: toFields(obj) }) });
+      if (!res.ok) throw new Error(`Firestore write ${res.status}`);
+    },
+    async create(path, obj) {
+      const res = await fetchImpl(`${base}/${path.map(seg).join("/")}?currentDocument.exists=false`, { method: "PATCH",
+        headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ fields: toFields(obj) }) });
+      return res.ok;
     },
     async remove(name) {
       await fetchImpl(`https://firestore.googleapis.com/v1/${name}`, { method: "DELETE", headers: auth }).catch(() => {});
     },
   };
 }
+
+export function toValue(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === "string") return { stringValue: v };
+  if (typeof v === "boolean") return { booleanValue: v };
+  if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toValue) } };
+  if (typeof v === "object") return { mapValue: { fields: toFields(v) } };
+  return { nullValue: null };
+}
+export const toFields = (obj) => Object.fromEntries(Object.entries(obj || {}).filter(([, v]) => v !== undefined).map(([k, v]) => [k, toValue(v)]));
 
 // ---------------------------------------------------------------- rate limiting / de-duplication
 // Per-isolate memory plus the colo-local Cache API, so a flood is cut off even across isolates.
@@ -227,6 +251,24 @@ export async function buildPush(fs, sender, kind, targetUid, ref = {}) {
     return { type: n.type, title: communityName || `c/${cid}`, body: `${who} ${verb}${n.text ? `: ${clip(n.text, 90)}` : ""}`,
       url: `/?page=communities&c=${encodeURIComponent(cid)}${n.postId ? `&p=${encodeURIComponent(String(n.postId).slice(0, 64))}` : ""}`, tag: `tt-c-${cid}-${n.postId || nid}` };
   }
+  if (kind === "mention") {
+    // TC-103: @mentions (coin Global Chat, community rooms, DMs / group chats). Previously these only wrote an
+    // in-app notification and never sent a push. Same checks: the caller wrote it and it is fresh.
+    const nid = String(ref.notificationId || "");
+    if (!ID.test(nid)) return { skip: "bad-ref" };
+    const n = await fs.get(["users", targetUid, "notifications", nid]);
+    if (!n || n.fromUid !== sender || n.type !== "mention" || !fresh(n)) return { skip: "no-notification" };
+    const title = `${clip(n.fromName || (n.fromUsername ? `@${n.fromUsername}` : "") || await displayName(fs, sender), 50)} mentioned you`;
+    let where = "in your DMs";
+    if (n.surface === "coin") where = `in $${clip(n.coinSymbol || "coin", 24)} chat`;
+    else if (n.surface === "community") where = `in c/${clip(n.communityId || "", 32)}${n.channelName ? ` · #${clip(n.channelName, 40)}` : ""}`;
+    if (n.surface === "community" && n.communityId) {
+      const membership = await fs.get(["users", targetUid, "communityMemberships", String(n.communityId)]).catch(() => null);
+      if (membership?.notify === "none") return { skip: "community-muted" };
+    }
+    return { type: "mention", title, body: `${where}${n.text ? `: “${clip(n.text, 90)}”` : ""}`,
+      url: `/?page=mention&id=${encodeURIComponent(nid)}`, tag: `tt-mention-${nid}` };
+  }
   if (kind === "post") {
     // out20: likes / replies on a home-feed post. Same checks as community: the caller wrote it, it is fresh,
     // and the post really belongs to the person we push to.
@@ -267,12 +309,201 @@ export function fcmMessage(device, push) {
   return { token: device.token, data, webpush: { headers: { Urgency: "high", TTL: "86400" }, fcm_options: { link } } };
 }
 
+// ---------------------------------------------------------------- TC-103: delivery + unacknowledged resend queue
+//
+// Every push that /api/notify sends (except tests) is recorded in pushQueue/{id} (server-only). The recipient's app
+// acknowledges it by reading the source (notification read:true, DM read receipt, opening Alerts) or by tapping the
+// push (pushAcks/{id}). sweep() runs at most once a minute, driven by any signed-in client that is using the app:
+//   - first send failed on every device  -> retry after ~2 minutes
+//   - still unacknowledged after 5 min    -> resend #1
+//   - still unacknowledged after 30 min   -> resend #2, then stop (max 2 resends, never more)
+// Queue entries are removed once acknowledged, finished, or older than 24h.
+const MIN = 60 * 1000;
+const RETRY_FAILED_MS = 2 * MIN;
+const RESEND_AFTER_MS = [5 * MIN, 30 * MIN];   // measured from createdAt
+const MAX_RESENDS = 2;
+const QUEUE_TTL_MS = 24 * 60 * MIN;
+const SWEEP_EVERY_MS = MIN;
+const SWEEP_MAX_DOCS = 300;
+const SWEEP_MAX_SENDS = 60;
+
+async function devicesOf(fs, uid) {
+  return (await fs.list(["users", uid, "pushTokens"], 100)).filter((d) => typeof d.token === "string" && d.token.length > 20)
+    .map((d) => ({ ...d, platform: ["android", "web", "windows", "ios"].includes(d.platform) ? d.platform : "web" }));
+}
+
+async function sha256hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", enc.encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Sends one push to every device. Transient FCM failures (429 / 5xx / network) are retried up to twice. */
+export async function deliver(fs, devices, push, projectId, sa, fetchImpl = fetch) {
+  const access = await googleAccessToken(sa, fetchImpl);
+  return Promise.all(devices.map(async (device) => {
+    let last = { ok: false, dead: false };
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (attempt) await new Promise((r) => setTimeout(r, 400 * attempt));
+      try {
+        const res = await fetchImpl(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, { method: "POST",
+          headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ message: fcmMessage(device, push) }) });
+        if (res.ok) return { ok: true };
+        const err = await res.json().catch(() => ({}));
+        const code = JSON.stringify(err?.error?.details || []) + " " + (err?.error?.status || "") + " " + (err?.error?.message || "");
+        const dead = res.status === 404 || (DEAD.test(code) && (res.status === 400 || res.status === 404));
+        if (dead) { await fs.remove(device._path); return { ok: false, dead: true }; }
+        last = { ok: false, dead: false, status: res.status };
+        if (!(res.status === 429 || res.status >= 500)) return last;   // permanent error: don't retry
+      } catch { last = { ok: false, dead: false, status: 0 }; }
+    }
+    return last;
+  }));
+}
+
+const refKey = (ref) => JSON.stringify(Object.keys(ref || {}).sort().map((k) => [k, String(ref[k])]));
+
+async function enqueue(fs, { kind, sender, targetUid, ref, push, results }) {
+  if (kind === "test") return;
+  const now = Date.now();
+  const id = await sha256hex(`${kind}|${sender}|${targetUid}|${refKey(ref)}`);
+  const sent = results.filter((r) => r.ok).length;
+  const allFailed = results.length > 0 && sent === 0 && results.some((r) => !r.dead);
+  const cleanRef = Object.fromEntries(Object.entries(ref || {}).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v.slice(0, 300)]));
+  await fs.create(["pushQueue", id], {
+    kind, senderUid: sender, targetUid, ref: cleanRef,
+    title: String(push.title).slice(0, 80), body: String(push.body).slice(0, 200), url: String(push.url || "/").slice(0, 300),
+    type: String(push.type), tag: String(push.tag || "trenchtalk").slice(0, 120),
+    createdAt: now, lastSentAt: sent ? now : 0, firstSent: sent > 0, devices: results.length, sent,
+    resendCount: 0, attempts: 1,
+    nextCheckAt: allFailed || !results.length ? now + RETRY_FAILED_MS : now + RESEND_AFTER_MS[0],
+  });
+}
+
+/** Has the recipient acknowledged what this push was about? */
+export async function acknowledged(fs, q) {
+  const t = q.targetUid, ref = q.ref || {};
+  if (q.acked === true) return true;
+  // tapped the system notification
+  const ack = await fs.get(["users", t, "pushAcks", q._id]).catch(() => null);
+  if (ack) return true;
+  const presence = await fs.get(["users", t, "notificationAcks", "seen"]).catch(() => null);
+  const tapped = await fs.get(["users", t, "notificationAcks", "opened"]).catch(() => null);
+  if (tapped && Number(tapped.at) >= (Number(q.createdAt) || 0) && tapped.tag && tapped.tag === q.tag) return true;
+  const created = Number(q.createdAt) || 0;
+  if (q.kind === "message") {
+    const cid = String(ref.conversationId || ""), mid = String(ref.messageId || "");
+    if (!cid) return false;
+    if (mid) {
+      const m = await fs.get(["conversations", cid, "messages", mid]).catch(() => null);
+      if (!m) return true;                                   // deleted: nothing left to acknowledge
+      if (Array.isArray(m.readBy) && m.readBy.includes(t)) return true;
+    }
+    // opened that conversation (its unread counter was cleared) after the push
+    const inboxId = cid.includes("_") && cid.split("_").length === 2 && cid.split("_").includes(t) ? cid.split("_").find((x) => x !== t) || t : cid;
+    const inbox = await fs.get(["users", t, "conversations", inboxId]).catch(() => null);
+    if (inbox && !(Number(inbox.unreadCount) > 0)) return true;
+    return false;
+  }
+  if (["community", "post", "mention"].includes(q.kind)) {
+    const nid = String(ref.notificationId || "");
+    if (!nid) return false;
+    const n = await fs.get(["users", t, "notifications", nid]).catch(() => null);
+    if (!n || n.read === true) return true;
+    return false;
+  }
+  if (q.kind === "friend_request") {
+    const d = await fs.get(["users", t, "friendRequestsReceived", q.senderUid]).catch(() => null);
+    if (!d) return true;                                     // accepted / declined
+  }
+  // follows, friend requests, friend accepts: acknowledged by opening the Alerts page after the push
+  return !!(presence && Number(presence.alertsAt) >= created);
+}
+
+async function sweep(fs, projectId, sa) {
+  const now = Date.now();
+  const lock = await fs.get(["pushSweep", "state"]).catch(() => null);
+  if (lock && now - (Number(lock.lastRunAt) || 0) < SWEEP_EVERY_MS) return { skipped: "recent" };
+  await fs.set(["pushSweep", "state"], { lastRunAt: now }).catch(() => {});
+  const stats = { checked: 0, acked: 0, resent: 0, retried: 0, expired: 0 };
+  let token = ""; let sends = 0;
+  do {
+    const docs = await fs.list(["pushQueue"], 300, token);
+    token = docs.nextPageToken;
+    for (const q of docs) {
+      if (stats.checked >= SWEEP_MAX_DOCS || sends >= SWEEP_MAX_SENDS) { token = ""; break; }
+      stats.checked += 1;
+      const path = q._path;
+      const created = Number(q.createdAt) || 0;
+      try {
+        if (!created || now - created > QUEUE_TTL_MS) { await fs.remove(path); stats.expired += 1; continue; }
+        if (now < (Number(q.nextCheckAt) || 0)) continue;
+        if (await acknowledged(fs, q)) { await fs.remove(path); stats.acked += 1; continue; }
+        const resends = Number(q.resendCount) || 0;
+        const firstSent = q.firstSent === true;
+        // Decide whether this check is a "failed first send" retry (doesn't use up a resend) or a resend.
+        const retryOnly = !firstSent && (Number(q.attempts) || 1) < 3;
+        if (!retryOnly && resends >= MAX_RESENDS) { await fs.remove(path); stats.expired += 1; continue; }
+        const prefs = await fs.get(["users", q.targetUid, "preferences", "notifications"]).catch(() => null);
+        if (!allowedByPrefs(prefs, q.type)) { await fs.remove(path); continue; }
+        const devices = await devicesOf(fs, q.targetUid);
+        let sent = 0;
+        if (devices.length) {
+          sends += 1;
+          const results = await deliver(fs, devices, { title: q.title, body: q.body, url: q.url, type: q.type, tag: q.tag }, projectId, sa);
+          sent = results.filter((r) => r.ok).length;
+        }
+        const next = { ...q, attempts: (Number(q.attempts) || 1) + 1 };
+        delete next._path; delete next._id;
+        if (sent > 0) next.lastSentAt = now;
+        if (retryOnly && sent > 0) {
+          next.firstSent = true;
+          next.nextCheckAt = created + RESEND_AFTER_MS[0] > now ? created + RESEND_AFTER_MS[0] : now + RESEND_AFTER_MS[0];
+          stats.retried += 1;
+        } else if (retryOnly) {
+          next.nextCheckAt = now + RETRY_FAILED_MS * 2;
+        } else {
+          next.resendCount = resends + 1;
+          if (sent > 0) next.firstSent = true;
+          stats.resent += 1;
+          if (resends + 1 >= MAX_RESENDS) { await fs.remove(path); continue; }
+          next.nextCheckAt = Math.max(created + RESEND_AFTER_MS[resends + 1], now + 5 * MIN);
+        }
+        await fs.set(["pushQueue", q._id], next);
+      } catch (e) { console.warn("sweep item failed:", e?.message || e); }
+    }
+  } while (token);
+  return stats;
+}
+
 const DEAD = /UNREGISTERED|registration-token-not-registered|NOT_FOUND|Requested entity was not found|not a valid FCM registration token/i;
 
 // ---------------------------------------------------------------- handlers
 export async function onRequestGet() { return json({ ok: true, service: "trenchtalk-notify" }); }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost(ctx) {
+  const res = await handleNotify(ctx);
+  // TC-103: every notify call (and every client "sweep" ping) also runs the unacknowledged check, at most once a minute.
+  // It runs after the response is sent when waitUntil is available, and never changes the caller's response.
+  try {
+    if (res.status === 200) {
+      const job = runSweep(ctx.env).catch((e) => console.warn("sweep failed:", e?.message || e));
+      if (typeof ctx.waitUntil === "function") ctx.waitUntil(job); else await job;
+    }
+  } catch { /* ignore */ }
+  return res;
+}
+
+async function runSweep(env) {
+  const raw = env?.FCM_SERVICE_ACCOUNT || env?.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) return;
+  const sa = JSON.parse(raw);
+  const projectId = sa.project_id || PROJECT_FALLBACK;
+  const fs = firestore(projectId, await googleAccessToken(sa));
+  await sweep(fs, projectId, sa);
+}
+
+async function handleNotify({ request, env }) {
   const raw = env?.FCM_SERVICE_ACCOUNT || env?.FIREBASE_SERVICE_ACCOUNT_JSON;
   if (!raw) return json({ error: "Push is not configured (service account secret missing)." }, 503);
   let sa;
@@ -290,6 +521,8 @@ export async function onRequestPost({ request, env }) {
 
   let body;
   try { body = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
+  // TC-103: clients ping { action: "sweep" } every few minutes while the app is open.
+  if (body?.action === "sweep") return json({ ok: true, sweep: true });
   const kind = String(body?.kind || "");
   const targetUid = kind === "test" ? sender : String(body?.targetUid || "");
   if (!KINDS.includes(kind) || !ID.test(targetUid)) return json({ error: "Invalid request." }, 400);
@@ -310,24 +543,18 @@ export async function onRequestPost({ request, env }) {
     const prefs = await fs.get(["users", targetUid, "preferences", "notifications"]).catch(() => null);
     if (!allowedByPrefs(prefs, push.type)) return json({ ok: true, sent: 0, skipped: "prefs" });
 
-    const devices = (await fs.list(["users", targetUid, "pushTokens"])).filter((d) => typeof d.token === "string" && d.token.length > 20)
-      .map((d) => ({ ...d, platform: ["android", "web", "windows", "ios"].includes(d.platform) ? d.platform : "web" }));
-    if (!devices.length) return json({ ok: true, sent: 0, skipped: "no-devices" });
+    const devices = await devicesOf(fs, targetUid);
+    // TC-103: no registered device right now (e.g. token lost / not re-registered yet) -> still queue it, so the
+    // acknowledgement sweep can deliver it once a device shows up.
+    if (!devices.length) {
+      await enqueue(fs, { kind, sender, targetUid, ref: body?.ref || {}, push, results: [] }).catch((e) => console.warn("enqueue failed:", e?.message || e));
+      return json({ ok: true, sent: 0, skipped: "no-devices", queued: true });
+    }
 
-    const access = await googleAccessToken(sa);
-    const results = await Promise.all(devices.map(async (device) => {
-      try {
-        const res = await fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, { method: "POST",
-          headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ message: fcmMessage(device, push) }) });
-        if (res.ok) return { ok: true };
-        const err = await res.json().catch(() => ({}));
-        const code = JSON.stringify(err?.error?.details || []) + " " + (err?.error?.status || "") + " " + (err?.error?.message || "");
-        const dead = res.status === 404 || (DEAD.test(code) && (res.status === 400 || res.status === 404));
-        if (dead) await fs.remove(device._path);
-        return { ok: false, dead };
-      } catch { return { ok: false, dead: false }; }
-    }));
+    const results = await deliver(fs, devices, push, projectId, sa);
+    // TC-103: remember this push so it can be re-sent later if the recipient never acknowledges it
+    // (or if every device send failed).
+    await enqueue(fs, { kind, sender, targetUid, ref: body?.ref || {}, push, results }).catch((e) => console.warn("enqueue failed:", e?.message || e));
     return json({ ok: true, sent: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, pruned: results.filter((r) => r.dead).length });
   } catch (error) {
     console.error("notify failed:", error?.message || error);

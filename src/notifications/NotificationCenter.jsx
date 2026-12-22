@@ -8,6 +8,9 @@ import { watchActivity } from "./activityFeed.js";
 import { watchPrefs, allowed } from "./prefs.js";
 import { getDeviceState, subscribeDevice, refreshDevice, enableDevice, setTapHandler } from "./deviceState.js";
 import { showWindowsToast } from "./windowsNotify.js";
+import { refreshDevice as reRegister, getDeviceState as deviceNow } from "./deviceState.js";
+import { pingSweep } from "./notifyServer.js";
+import { markAlertsSeen, markPushOpened, consumeOpenedParam } from "./acks.js";
 import "./notifications.css";
 
 const PROMPT_KEY = "tt-notif-prompt";             // { until, count }
@@ -54,10 +57,45 @@ export default function NotificationCenter({ user, ready = true, drawerOpen = fa
   // Service worker click -> route inside the already-open tab instead of reloading it.
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return undefined;
-    const onMsg = (e) => { if (e.data?.type === "tt-open") open(e.data.url); };
+    const onMsg = (e) => {
+      if (e.data?.type === "tt-open") { if (e.data.tag) markPushOpened(e.data.tag); open(e.data.url); }
+      else if (e.data?.type === "tt-push-refresh" && uid) reRegister(uid); // TC-103: subscription rotated
+    };
+    consumeOpenedParam();
     navigator.serviceWorker.addEventListener("message", onMsg);
     return () => navigator.serviceWorker.removeEventListener("message", onMsg);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // TC-103: keep this device registered (token refresh / re-save) and drive the server's unacknowledged-push check
+  // every 5 minutes while the app is open, plus whenever it comes back to the foreground.
+  useEffect(() => {
+    if (!uid) return undefined;
+    let last = 0;
+    const tick = (force = false) => {
+      if (document.hidden && !force) return;
+      if (Date.now() - last < 60000) return;
+      last = Date.now();
+      pingSweep();
+    };
+    const refresh = () => { if (!document.hidden && deviceNow().status !== "off") reRegister(uid); };
+    const t0 = setTimeout(() => tick(true), 8000);
+    const sweepTimer = setInterval(() => tick(), 5 * 60000);
+    const refreshTimer = setInterval(refresh, 30 * 60000);
+    const onVis = () => { if (!document.hidden) { tick(); } };
+    const onOnline = () => { refresh(); tick(true); };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("online", onOnline);
+    return () => {
+      clearTimeout(t0); clearInterval(sweepTimer); clearInterval(refreshTimer);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [uid]);
+
+  // TC-103: opening the Alerts page acknowledges follow / friend-request pushes.
+  useEffect(() => {
+    if (uid && activePage === "notifications") markAlertsSeen(uid);
+  }, [uid, activePage]);
 
   // Live activity -> toasts.
   useEffect(() => {

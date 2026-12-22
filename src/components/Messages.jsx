@@ -1008,7 +1008,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
         text: "", type: "image", attachment, createdAt: serverTimestamp(), readBy: [user.uid], ...(reply ? { replyTo: reply } : {})
       });
       await batch.commit();
-      return true;
+      return messageRef.id; // TC-103: the push needs the message id
     } catch (err) {
       dropLocal(messageRef.id);
       throw err;
@@ -1035,12 +1035,12 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     setReplyTo(null);
     setPhotos([]);
     const failed = [];
-    let sentPhotos = 0, sentText = "";
+    let sentPhotos = 0, sentText = "", lastPhotoId = "";
     try {
       const id = await ensureConversation();
       if (queued.length) setUploading(true);
       for (let i = 0; i < queued.length; i += 1) {
-        try { await sendPhoto(queued[i], id, i === 0 ? reply : null); sentPhotos += 1; }
+        try { lastPhotoId = (await sendPhoto(queued[i], id, i === 0 ? reply : null)) || lastPhotoId; sentPhotos += 1; }
         catch (err) { console.error("Photo upload failed:", err); failed.push(queued[i]); setError(err?.code === "permission-denied" ? cooldownMessage("sending") : (err.message || "A photo could not be sent.")); }
       }
       setUploading(false);
@@ -1055,7 +1055,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       if (sentText || sentPhotos) {
         const preview = sentText || (sentPhotos > 1 ? `📷 ${sentPhotos} photos` : "📷 Photo");
         await updateInboxes(id, preview);
-        if (!sentText) notifyMembers({ conversationId: id });
+        if (!sentText && lastPhotoId) notifyMembers({ conversationId: id, messageId: lastPhotoId }); // TC-103: photo-only sends were never pushed (no messageId)
       }
       deleteDoc(doc(db, "conversations", id, "typing", user.uid)).catch(() => {});
     } catch (err) {

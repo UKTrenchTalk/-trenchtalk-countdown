@@ -456,6 +456,14 @@ service cloud.firestore {
           && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
       }
 
+      // ----- TC-103: acknowledgement signals for the push resend check (read by /api/notify only) -----
+      match /notificationAcks/{ackId} {
+        allow read, delete: if isUser(userId);
+        allow create, update: if isUser(userId)
+          && ((ackId == 'seen' && incoming().keys().hasOnly(['alertsAt']) && incoming().alertsAt is int)
+            || (ackId == 'opened' && incoming().keys().hasOnly(['tag', 'at']) && isStr(incoming().tag, 120) && incoming().at is int));
+      }
+
       // ----- "My communities" index (out11). Only written alongside a real membership. -----
       match /communityMemberships/{communityId} {
         allow read: if signedIn();
@@ -547,7 +555,12 @@ service cloud.firestore {
                 && exists(memberPath(incoming().communityId, request.auth.uid))
                 && get(/databases/$(database)/documents/communities/$(incoming().communityId)/posts/$(incoming().messageId)).data.authorUid == request.auth.uid)
             || (incoming().surface == 'dm'
-                && incoming().chatId in [request.auth.uid + '_' + userId, userId + '_' + request.auth.uid]
+                && (incoming().chatId in [request.auth.uid + '_' + userId, userId + '_' + request.auth.uid]
+                    // TC-103: group chats (auto-id conversations) - both must be members of the group.
+                    || (exists(/databases/$(database)/documents/conversations/$(incoming().chatId))
+                        && get(/databases/$(database)/documents/conversations/$(incoming().chatId)).data.get('isGroup', false) == true
+                        && request.auth.uid in get(/databases/$(database)/documents/conversations/$(incoming().chatId)).data.participants
+                        && userId in get(/databases/$(database)/documents/conversations/$(incoming().chatId)).data.participants))
                 && get(/databases/$(database)/documents/conversations/$(incoming().chatId)/messages/$(incoming().messageId)).data.senderUid == request.auth.uid));
       }
     }
@@ -1676,6 +1689,14 @@ service cloud.firestore {
     match /solanaTokens/{mint} {
       allow read: if true;
       allow write: if signedIn() && request.resource.data.mint == mint;
+    }
+
+    // TC-103: push resend queue + sweep lock. Server (service account) only; clients have no access.
+    match /pushQueue/{queueId} {
+      allow read, write: if false;
+    }
+    match /pushSweep/{docId} {
+      allow read, write: if false;
     }
   }
 }

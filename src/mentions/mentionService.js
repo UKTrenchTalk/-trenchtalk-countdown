@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { collection, doc, endAt, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, startAt, where, writeBatch } from "firebase/firestore";
 import { db } from "../firebase.js";
+import { pushFor } from "../notifications/notifyServer.js"; // TC-103: push for @mentions
 
 export const MENTION_RE = /(?:^|[\s(])@([a-z0-9_]{2,24})/gi;
 const MAX_TARGETS = 8;
@@ -48,10 +49,12 @@ export async function dispatchMentions(text, from, ctx, { known, only } = {}) {
   if (ctx.surface === "community") Object.assign(base, { communityId: str(ctx.communityId, 32), communityName: str(ctx.communityName, 60), channelId: str(ctx.channelId, 64), channelName: str(ctx.channelName, 60) });
   if (ctx.surface === "dm") Object.assign(base, { chatId: str(ctx.chatId, 140) });
   // One write per person so one blocked recipient can't sink the rest.
-  const results = await Promise.allSettled(targets.map((uid) => {
+  const results = await Promise.allSettled(targets.map(async (uid) => {
     const batch = writeBatch(db);
-    batch.set(doc(collection(db, "users", uid, "notifications")), base);
-    return batch.commit();
+    const ref = doc(collection(db, "users", uid, "notifications"));
+    batch.set(ref, base);
+    await batch.commit();
+    pushFor("mention", uid, { notificationId: ref.id }); // TC-103: @mentions now send a push too
   }));
   results.forEach((r) => { if (r.status === "rejected") console.warn("Mention notify failed:", r.reason?.code || r.reason); });
   return results.filter((r) => r.status === "fulfilled").length;
