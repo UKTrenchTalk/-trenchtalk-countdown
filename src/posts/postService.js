@@ -1,7 +1,7 @@
 // out20: the home feed backend. Everything lives in Firestore under the schema firestore.rules already had:
 //   posts/{postId}                     { authorUid, authorName, authorUsername, authorAvatarUrl, text, media[], coinTags[], createdAt,
 //                                        likeCount, replyCount, repostCount (counters move by exactly 1, checked by the rules) }
-//   posts/{postId}/replies/{replyId}   { authorUid, text, createdAt }
+//   posts/{postId}/replies/{replyId}   { authorUid, text, createdAt, parentId?, replyToId?, replyToUid?, replyToHandle? }  (TC-104)
 //   users/{uid}/likedPosts/{postId}    your likes (owner-only)        -> likeCount
 //   users/{uid}/reposts/{postId}       your reposts (public)          -> repostCount, profile Reposts tab
 //   users/{uid}/bookmarks/{postId}     your saved posts (owner-only)
@@ -10,6 +10,7 @@ import { collection, deleteDoc, doc, getDoc, increment, limit, onSnapshot, order
 import { db } from "../firebase.js";
 import { addRateStamp } from "../security/rateStamp.js";
 import { pushFor } from "../notifications/notifyServer.js";
+import { dispatchMentions, parseMentions, resolveHandle } from "../mentions/mentionService.js"; // TC-104: @mentions in comments
 
 export const MAX_POST = 1000;
 export const MAX_REPLY = 500;
@@ -144,17 +145,66 @@ export function watchReplies(postId, cb) {
   return onSnapshot(query(collection(db, "posts", postId, "replies"), orderBy("createdAt", "asc"), limit(200)),
     (snap) => cb(rows(snap)), () => cb([]));
 }
-export async function addReply(user, post, text) {
+// TC-104: a comment is a reply on the post. Replies to comments / replies live in the same subcollection:
+//   top-level comment: no extra fields (existing comments stay exactly as they were)
+//   nested reply:      { parentId: <root comment id>, replyToId, replyToUid, replyToHandle }
+export async function addReply(user, post, text, target = null, from = {}) {
   const clean = String(text || "").trim().slice(0, MAX_REPLY);
   if (!clean) return null;
   const batch = writeBatch(db);
   const ref = doc(collection(db, "posts", post.id, "replies"));
-  batch.set(ref, { authorUid: user.uid, text: clean, createdAt: serverTimestamp() });
+  const data = { authorUid: user.uid, text: clean, createdAt: serverTimestamp() };
+  const nested = Boolean(target?.replyToId);
+  if (nested) {
+    data.parentId = String(target.parentId || target.replyToId).slice(0, 64);
+    data.replyToId = String(target.replyToId).slice(0, 64);
+    if (target.replyToUid) data.replyToUid = String(target.replyToUid).slice(0, 128);
+    if (target.replyToHandle) data.replyToHandle = String(target.replyToHandle).replace(/^@/, "").slice(0, 32);
+  }
+  batch.set(ref, data);
   batch.update(postRef(post.id), { replyCount: increment(1), lastReplyId: ref.id, lastReplyAt: serverTimestamp() });
   addRateStamp(batch, db, user.uid, "preply");
   await batch.commit();
-  notifyAuthor(user, post, "post_reply", clean);
+  notifyComment(user, post, clean, ref.id, nested ? data : null, from).catch(() => {});
   return ref.id;
+}
+
+/** post_reply notification (+ push) to one person. replyToId set = "replied to your comment". */
+async function notifyReply(user, post, toUid, text, replyId, replyToId = "") {
+  if (!toUid || toUid === user.uid) return false;
+  try {
+    const ref = doc(collection(db, "users", toUid, "notifications"));
+    const data = { type: "post_reply", fromUid: user.uid, postId: post.id, text: String(text || "").slice(0, 140), read: false, createdAt: serverTimestamp() };
+    if (replyToId) { data.replyId = replyId; data.replyToId = replyToId; }
+    await setDoc(ref, data);
+    pushFor("post", toUid, { notificationId: ref.id });
+    return true;
+  } catch (error) { void error; return false; }
+}
+
+/**
+ * TC-104 notifications for a new comment / reply, never double-notifying anyone:
+ *  - nested reply: the author of the comment/reply being answered ("replied to your comment"), plus the post author
+ *  - top-level comment: the post author ("replied to your post")
+ *  - everyone @mentioned in the text who wasn't already told above (and never yourself)
+ */
+async function notifyComment(user, post, text, replyId, nested, from) {
+  const told = new Set([user.uid]);
+  if (nested?.replyToUid && nested.replyToUid !== user.uid) {
+    told.add(nested.replyToUid);
+    await notifyReply(user, post, nested.replyToUid, text, replyId, nested.replyToId);
+  }
+  if (post?.authorUid && !told.has(post.authorUid)) {
+    told.add(post.authorUid);
+    await notifyReply(user, post, post.authorUid, text, replyId);
+  }
+  const handles = parseMentions(text);
+  if (!handles.length) return;
+  const uids = [...new Set((await Promise.all(handles.map((h) => resolveHandle(h))).catch(() => [])).filter(Boolean))];
+  const only = uids.filter((u) => !told.has(u));
+  if (!only.length) return;
+  await dispatchMentions(text, { uid: user.uid, name: from?.displayName || user.displayName || "", username: from?.username || "", avatarUrl: from?.avatarUrl || "" },
+    { surface: "post", postId: post.id, messageId: replyId }, { only });
 }
 export async function deleteReply(postId, replyId) {
   const batch = writeBatch(db);

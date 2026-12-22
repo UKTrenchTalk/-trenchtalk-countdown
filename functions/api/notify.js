@@ -260,7 +260,8 @@ export async function buildPush(fs, sender, kind, targetUid, ref = {}) {
     if (!n || n.fromUid !== sender || n.type !== "mention" || !fresh(n)) return { skip: "no-notification" };
     const title = `${clip(n.fromName || (n.fromUsername ? `@${n.fromUsername}` : "") || await displayName(fs, sender), 50)} mentioned you`;
     let where = "in your DMs";
-    if (n.surface === "coin") where = `in $${clip(n.coinSymbol || "coin", 24)} chat`;
+    if (n.surface === "post") where = "in a comment"; // TC-104
+    else if (n.surface === "coin") where = `in $${clip(n.coinSymbol || "coin", 24)} chat`;
     else if (n.surface === "community") where = `in c/${clip(n.communityId || "", 32)}${n.channelName ? ` · #${clip(n.channelName, 40)}` : ""}`;
     if (n.surface === "community" && n.communityId) {
       const membership = await fs.get(["users", targetUid, "communityMemberships", String(n.communityId)]).catch(() => null);
@@ -277,12 +278,19 @@ export async function buildPush(fs, sender, kind, targetUid, ref = {}) {
     const n = await fs.get(["users", targetUid, "notifications", nid]);
     if (!n || n.fromUid !== sender || !fresh(n)) return { skip: "no-notification" };
     if (!["post_like", "post_reply"].includes(n.type)) return { skip: "bad-type" };
+    // TC-104: a reply to a comment notifies that comment's author (replyToId set), not necessarily the post author.
     const pid = String(n.postId || "");
     if (!/^[A-Za-z0-9]{1,64}$/.test(pid)) return { skip: "bad-ref" };
     const post = await fs.get(["posts", pid]).catch(() => null);
-    if (!post || post.authorUid !== targetUid) return { skip: "no-post" };
+    if (!post) return { skip: "no-post" };
+    const rid = String(n.replyToId || "");
+    const toComment = n.type === "post_reply" && /^[A-Za-z0-9]{1,64}$/.test(rid);
+    if (toComment) {
+      const c = await fs.get(["posts", pid, "replies", rid]).catch(() => null);
+      if (!c || c.authorUid !== targetUid) return { skip: "no-comment" };
+    } else if (post.authorUid !== targetUid) return { skip: "no-post" };
     const who = await displayName(fs, sender);
-    const verb = n.type === "post_reply" ? "replied to your post" : "liked your post";
+    const verb = n.type === "post_reply" ? (toComment ? "replied to your comment" : "replied to your post") : "liked your post";
     return { type: n.type, title: n.type === "post_reply" ? "New reply" : "New like", body: `${who} ${verb}${n.text ? `: ${clip(n.text, 90)}` : ""}`,
       url: `/?page=post&id=${encodeURIComponent(pid)}`, tag: `tt-p-${pid}-${n.type}` };
   }

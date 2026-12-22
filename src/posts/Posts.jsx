@@ -22,6 +22,9 @@ import { isIncognito } from "../privacy/incognito.js"; // TC-102
 import "../privacy/incognito.css"; // TC-102
 import { filterCryptoFeeds, noteMirrorAuthors, useHiddenCryptoFeeds } from "../feeds/cryptoFeeds.js"; // TC-50
 import { OPEN_CRYPTO_FEEDS } from "../feeds/CryptoFeeds.jsx"; // TC-50
+import { useMentionPicker } from "../mentions/MentionPicker.jsx"; // TC-104: @mentions in comments
+import { resolveHandle } from "../mentions/mentionService.js"; // TC-104
+import "../mentions/mentions.css"; // TC-104
 
 const denied = (e) => /permission|denied/i.test(String(e?.code || e?.message || ""));
 function ago(value) {
@@ -61,19 +64,37 @@ export function PostsProvider({ user, profile, onOpenPost, onOpenProfile, onProf
 const usePosts = () => useContext(PostsCtx) || { liked: new Set(), reposted: new Set(), saved: new Set(), savedRows: [], say: () => {} };
 
 /* ---------- text with $cashtags and links ---------- */
-function RichText({ text }) {
+// TC-104: @handles in comments are highlighted mention chips (existing .tt-mention-tag styling, readable in
+// every theme) and open that member's profile when tapped.
+function MentionChip({ handle, me }) {
+  const { onOpenProfile } = usePosts();
+  const mine = Boolean(me) && handle.toLowerCase() === me;
+  return (
+    <button type="button" className={"tt-mention-tag ttp-mention-link" + (mine ? " is-me" : "")} aria-label={"Open @" + handle + "'s profile"}
+      onClick={async (e) => {
+        e.stopPropagation();
+        if (!onOpenProfile) return;
+        const uid = await resolveHandle(handle);
+        if (uid) onOpenProfile(uid);
+      }}>@{handle}</button>
+  );
+}
+function RichText({ text, mentions = false }) {
+  const { profile } = usePosts();
+  const me = String(profile?.username || "").toLowerCase();
   const parts = useMemo(() => {
     const out = []; const re = /(https?:\/\/[^\s<>"]+)|(\$[A-Za-z][A-Za-z0-9]{1,9}\b)|(@[A-Za-z0-9_]{2,20})/g;
     let last = 0; let m; const s = String(text || "");
     while ((m = re.exec(s))) {
       if (m.index > last) out.push(s.slice(last, m.index));
       if (m[1]) { const url = safeUrl(m[1].replace(/[.,!?)]+$/, "")); out.push(url ? <a key={m.index} href={url} {...EXTERNAL_LINK} onClick={(e) => e.stopPropagation()}>{url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40)}{url.length > 48 ? "…" : ""}</a> : m[1]); }
+      else if (m[3] && mentions && (m.index === 0 || /[\s(]/.test(s[m.index - 1]))) out.push(<MentionChip key={m.index} handle={m[3].slice(1)} me={me} />);
       else out.push(<span key={m.index} className={m[2] ? "ttp-cashtag" : "ttp-mention"}>{m[0]}</span>);
       last = m.index + m[0].length;
     }
     if (last < s.length) out.push(s.slice(last));
     return out;
-  }, [text]);
+  }, [text, mentions, me]);
   return <>{parts}</>;
 }
 
@@ -362,52 +383,136 @@ export function HomeFeed({ user, tab, emptyForYou, emptyFollowing }) {
   return <PostList posts={posts} loading={s.loading} error={s.error} empty={empty} onRetry={() => setReload((n) => n + 1)} />;
 }
 
-/* ---------- one post + replies ---------- */
-function ReplyRow({ reply, post }) {
+/* ---------- one post + replies (TC-104: @mentions + replies to replies) ---------- */
+const msOf = (v) => (v?.toMillis ? v.toMillis() : typeof v === "number" ? v : 0);
+/** Group flat replies into threads: roots (no parent, or parent gone) + every descendant under its root comment. */
+function buildThreads(replies) {
+  const byId = new Map(replies.map((r) => [r.id, r]));
+  const rootOf = (r) => {
+    let cur = r; const seen = new Set([r.id]);
+    while (cur?.parentId && byId.has(cur.parentId) && !seen.has(cur.parentId)) { seen.add(cur.parentId); cur = byId.get(cur.parentId); }
+    return cur?.id || r.id;
+  };
+  const roots = []; const kids = new Map();
+  for (const r of replies) {
+    const root = r.parentId ? rootOf(r) : r.id;
+    if (root === r.id) roots.push(r);
+    else { if (!kids.has(root)) kids.set(root, []); kids.get(root).push(r); }
+  }
+  for (const list of kids.values()) list.sort((a, b) => msOf(a.createdAt) - msOf(b.createdAt));
+  return { roots, kids, byId };
+}
+
+function ReplyRow({ reply, post, byId, nested = false, onReply }) {
   const { user, onOpenProfile, say } = usePosts();
   const canDelete = user?.uid && (reply.authorUid === user.uid || post.authorUid === user.uid);
   const [confirm, setConfirm] = useState(false);
+  const author = useLiveProfile(reply.authorUid);
+  // A reply to another reply (not directly to the root comment) says who it answers.
+  const toReply = nested && reply.replyToId && reply.replyToId !== reply.parentId;
+  const target = toReply ? byId.get(reply.replyToId) : null;
+  const targetLive = useLiveProfile(toReply ? (reply.replyToUid || target?.authorUid || "") : "");
+  const targetHandle = toReply ? (targetLive?.username || reply.replyToHandle || "") : "";
   return (
-    <div className="ttp-reply">
-      <UserAvatar uid={reply.authorUid} size={36} onClick={onOpenProfile ? () => onOpenProfile(reply.authorUid) : undefined} />
+    <div className={`ttp-reply ${nested ? "is-nested" : ""}`}>
+      <UserAvatar uid={reply.authorUid} size={nested ? 30 : 36} onClick={onOpenProfile ? () => onOpenProfile(reply.authorUid) : undefined} />
       <div className="ttp-reply-main">
         <div className="ttp-head"><UserName uid={reply.authorUid} badge handle onClick={onOpenProfile ? () => onOpenProfile(reply.authorUid) : undefined} /><span className="ttp-dot">·</span><time className="ttp-time">{ago(reply.createdAt)}</time>
           {canDelete && <button type="button" className={`ttp-reply-del ${confirm ? "is-confirm" : ""}`} aria-label={confirm ? "Confirm delete reply" : "Delete reply"} onClick={() => { if (!confirm) { setConfirm(true); setTimeout(() => setConfirm(false), 3000); return; } deleteReply(post.id, reply.id).catch(() => say("Couldn't delete that reply.")); }}>{confirm ? "Delete?" : <Icon name="trash" size={15} />}</button>}
         </div>
-        <div className="ttp-body"><RichText text={reply.text} /></div>
+        {toReply && (
+          <div className="ttp-reply-to">↳ Replying to {targetHandle
+            ? <button type="button" className="tt-mention-tag ttp-mention-link" onClick={() => (reply.replyToUid || target?.authorUid) && onOpenProfile?.(reply.replyToUid || target?.authorUid)}>@{targetHandle}</button>
+            : <span>a reply</span>}</div>
+        )}
+        <div className="ttp-body"><RichText text={reply.text} mentions /></div>
+        {user && onReply && <button type="button" className="ttp-reply-btn" onClick={() => onReply(reply, author?.username || "")}><ReplyBubbleIcon /> Reply</button>}
       </div>
     </div>
   );
 }
-function ReplyBox({ post, autoFocus }) {
+
+function Thread({ root, kids, byId, post, expanded, onReply }) {
+  const [open, setOpen] = useState(false);
+  const show = open || expanded || kids.length <= 1;
+  return (
+    <div className="ttp-thread">
+      <ReplyRow reply={root} post={post} byId={byId} onReply={onReply} />
+      {kids.length > 0 && (
+        <div className="ttp-thread-kids">
+          {show ? kids.map((k) => <ReplyRow key={k.id} reply={k} post={post} byId={byId} nested onReply={onReply} />) : (
+            <button type="button" className="ttp-thread-toggle" aria-expanded="false" onClick={() => setOpen(true)}><span className="ttp-thread-line" aria-hidden="true" />View {kids.length} replies</button>
+          )}
+          {show && kids.length > 1 && open && !expanded && (
+            <button type="button" className="ttp-thread-toggle is-hide" aria-expanded="true" onClick={() => setOpen(false)}><span className="ttp-thread-line" aria-hidden="true" />Hide replies</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReplyBox({ post, autoFocus, target, onCancelTarget, onSent, registerFocus }) {
   const { user, profile, say } = usePosts();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+  const mention = useMentionPicker({ value: text, onChange: setText, inputRef, selfUid: user?.uid || "" });
+  useEffect(() => { registerFocus?.(() => { const el = inputRef.current; if (!el) return; el.focus(); try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch { /* ignore */ } }); }, [registerFocus]);
+  useEffect(() => { const el = inputRef.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 140)}px`; }, [text]);
   async function send(e) {
-    e.preventDefault();
+    e?.preventDefault?.();
     if (!text.trim() || busy || !user) return;
     const gate = limits.message.hit(user.uid);
     if (!gate.ok) { say(retryMessage(gate.retryIn, "replying")); return; }
     setBusy(true);
-    try { await addReply(user, post, text); setText(""); }
+    try { await addReply(user, post, text, target, profile); setText(""); onSent?.(target); }
     catch (err) { say(denied(err) ? cooldownMessage("replying") : "Couldn't send your reply."); }
     finally { setBusy(false); }
   }
   return (
-    <form className="ttp-reply-box" onSubmit={send}>
-      <UserAvatar uid={user?.uid} fallback={profile} size={36} />
-      <textarea rows={1} placeholder="Post your reply" value={text} maxLength={MAX_REPLY} autoFocus={autoFocus} onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(hover: hover)").matches) send(e); }} />
-      <button type="submit" disabled={!text.trim() || busy} aria-label="Send reply"><Icon name="send" size={17} /><span>Reply</span></button>
-    </form>
+    <div className="ttp-reply-wrap">
+      {target && (
+        <div className="ttp-replying" role="status">
+          <span>Replying to <b>@{target.replyToHandle || "member"}</b></span>
+          <button type="button" className="ttp-replying-x" aria-label="Cancel replying" onClick={onCancelTarget}><Icon name="close" size={13} stroke={2.6} /></button>
+        </div>
+      )}
+      <form className="ttp-reply-box" onSubmit={send}>
+        <UserAvatar uid={user?.uid} fallback={profile} size={36} />
+        <textarea ref={inputRef} rows={1} placeholder={target ? `Reply to @${target.replyToHandle || "member"}` : "Post your reply"} value={text} maxLength={MAX_REPLY} autoFocus={autoFocus}
+          onChange={(e) => setText(e.target.value)} onSelect={mention.onSelect} onClick={mention.onSelect} onKeyUp={mention.onSelect}
+          onKeyDown={(e) => { if (mention.onKeyDown(e)) return; if (e.key === "Escape" && target) { onCancelTarget?.(); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(hover: hover)").matches) send(e); }} />
+        <button type="submit" disabled={!text.trim() || busy} aria-label="Send reply"><Icon name="send" size={17} /><span>Reply</span></button>
+      </form>
+      {mention.picker}
+    </div>
   );
 }
 export function PostDetail({ postId, focusReply = false, onBack }) {
+  const { user, say } = usePosts();
   const [post, setPost] = useState(undefined);
   const [replies, setReplies] = useState([]);
-  useEffect(() => { setPost(undefined); return watchPost(postId, (p) => setPost(p)); }, [postId]);
+  const [target, setTarget] = useState(null); // { parentId, replyToId, replyToUid, replyToHandle }
+  const [expanded, setExpanded] = useState(() => new Set());
+  const focusRef = useRef(null);
+  useEffect(() => { setPost(undefined); setTarget(null); setExpanded(new Set()); return watchPost(postId, (p) => setPost(p)); }, [postId]);
   useEffect(() => { try { window.scrollTo({ top: 0 }); } catch { /* ignore */ } }, [postId]);
   useEffect(() => watchReplies(postId, setReplies), [postId]);
+  const { roots, kids, byId } = useMemo(() => buildThreads(replies), [replies]);
+  const registerFocus = useMemo(() => (fn) => { focusRef.current = fn; }, []);
+  function startReply(reply, handle) {
+    if (!user) { say("Log in to reply."); return; }
+    // Keep every nested reply under the root comment of its thread.
+    let root = reply; const seen = new Set([reply.id]);
+    while (root.parentId && byId.has(root.parentId) && !seen.has(root.parentId)) { seen.add(root.parentId); root = byId.get(root.parentId); }
+    setTarget({ parentId: root.id, replyToId: reply.id, replyToUid: reply.authorUid || "", replyToHandle: handle || "" });
+    setTimeout(() => focusRef.current?.(), 0);
+  }
+  function sent(t) {
+    if (t?.parentId) setExpanded((s) => new Set(s).add(t.parentId));
+    setTarget(null);
+  }
   return (
     <section className="ttp-detail">
       <header className="ttp-detail-bar">
@@ -419,9 +524,9 @@ export function PostDetail({ postId, focusReply = false, onBack }) {
       ) : (
         <>
           <PostCard post={post} detail />
-          <ReplyBox post={post} autoFocus={focusReply} />
+          <ReplyBox post={post} autoFocus={focusReply} target={target} onCancelTarget={() => setTarget(null)} onSent={sent} registerFocus={registerFocus} />
           <div className="ttp-replies" aria-label="Replies">
-            {replies.length ? replies.map((r) => <ReplyRow key={r.id} reply={r} post={post} />) : <p className="ttp-noreplies">No replies yet. Start the conversation.</p>}
+            {roots.length ? roots.map((r) => <Thread key={r.id} root={r} kids={kids.get(r.id) || []} byId={byId} post={post} expanded={expanded.has(r.id)} onReply={startReply} />) : <p className="ttp-noreplies">No replies yet. Start the conversation.</p>}
           </div>
         </>
       )}

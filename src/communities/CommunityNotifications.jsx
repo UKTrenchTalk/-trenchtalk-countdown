@@ -27,7 +27,7 @@ export default function CommunityNotifications({ items, onOpenCommunity, onOpenP
             {item.text && <em>“{item.text}”</em>}
             <small>{ago(item.createdAt)}</small>
           </div>
-          <button type="button" className="tt-notif-go" onClick={e => { e.stopPropagation(); go(); }}>Go to chat</button>
+          <button type="button" className="tt-notif-go" onClick={e => { e.stopPropagation(); go(); }}>{item.surface === "post" ? "View post" : "Go to chat"}</button>
           <button type="button" className="tt-notif-dismiss" aria-label="Dismiss notification" onClick={e => { e.stopPropagation(); onDismiss(item.id); }}>×</button>
         </article>
       );
@@ -41,7 +41,7 @@ export default function CommunityNotifications({ items, onOpenCommunity, onOpenP
         onClick={go} onKeyDown={e => { if (e.key === "Enter") go(); }}>
         <UserAvatar uid={item.fromUid} size={44} onClick={() => onOpenProfile(item.fromUid)} />
         <div className="tt-notif-copy">
-          <span><UserName uid={item.fromUid} onClick={() => onOpenProfile(item.fromUid)} /> {reply ? "replied to your post" : "liked your post"}{!isPost && <> in <b>c/{item.communityId}</b></>}</span>
+          <span><UserName uid={item.fromUid} onClick={() => onOpenProfile(item.fromUid)} /> {reply ? (item.type === "post_reply" && item.replyToId ? "replied to your comment" : "replied to your post") : "liked your post"}{!isPost && <> in <b>c/{item.communityId}</b></>}</span>
           {item.text && <em>{reply ? `“${item.text}”` : item.text}</em>}
           <small>{ago(item.createdAt)}</small>
         </div>

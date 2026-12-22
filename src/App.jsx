@@ -1770,6 +1770,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
         setOpenCoin({ ...(cg ? { source: "coingecko", coinId: n.coinAddress } : { chainId: n.coinChain }), mint: n.coinAddress, symbol: n.coinSymbol || "", name: n.coinSymbol || "", openTab: "chat" });
       } else if (n.surface === "community" && n.communityId) openCommunity(n.communityId, n.messageId || "");
       else if (n.surface === "dm" && n.fromUid) { setDmFocus({ uid: n.fromUid, key: Date.now() }); navigate("messages"); }
+      else if (n.surface === "post" && n.postId) openPostDetail(n.postId); // TC-104: @mention in a comment -> that post
     };
     window.addEventListener("tt:open-mention", mention);
     return () => { window.removeEventListener("tt:open-premium", open); window.removeEventListener("tt:open-coin", coin); window.removeEventListener("tt:open-mention", mention); };

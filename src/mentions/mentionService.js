@@ -48,6 +48,7 @@ export async function dispatchMentions(text, from, ctx, { known, only } = {}) {
   if (ctx.surface === "coin") Object.assign(base, { coinKey: str(ctx.coinKey, 120), coinSymbol: str(ctx.coinSymbol, 24), coinAddress: str(ctx.coinAddress, 120), coinChain: str(ctx.coinChain, 40) });
   if (ctx.surface === "community") Object.assign(base, { communityId: str(ctx.communityId, 32), communityName: str(ctx.communityName, 60), channelId: str(ctx.channelId, 64), channelName: str(ctx.channelName, 60) });
   if (ctx.surface === "dm") Object.assign(base, { chatId: str(ctx.chatId, 140) });
+  if (ctx.surface === "post") Object.assign(base, { postId: str(ctx.postId, 64) }); // TC-104: comments on home-feed posts
   // One write per person so one blocked recipient can't sink the rest.
   const results = await Promise.allSettled(targets.map(async (uid) => {
     const batch = writeBatch(db);
@@ -64,6 +65,7 @@ export async function dispatchMentions(text, from, ctx, { known, only } = {}) {
 export function mentionTitle(n) { return `${n.fromName || (n.fromUsername ? `@${n.fromUsername}` : "Someone")} mentioned you`; }
 export function mentionWhere(n) {
   if (n.surface === "coin") return `in $${n.coinSymbol || "coin"} chat`;
+  if (n.surface === "post") return "in a comment"; // TC-104
   if (n.surface === "community") return `in c/${n.communityId}${n.channelName ? ` · #${n.channelName}` : ""}`;
   return "in your DMs";
 }
