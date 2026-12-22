@@ -559,7 +559,8 @@ function App() {
 
 const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
-  const [memecoinOpen, setMemecoinOpen] = useState(false);
+  // TC-107: ?launchCoin=1 (Phantom Mobile QR from the launch modal) opens Create a memecoin straight away.
+  const [memecoinOpen, setMemecoinOpen] = useState(() => { try { const q = new URLSearchParams(window.location.search); return q.get("launchCoin") === "1" || q.get("launch") === "1"; } catch { return false; } });
   const [openCreateCommunity, setOpenCreateCommunity] = useState(false);
   const createMenuRef = useRef(null);
 

@@ -110,7 +110,15 @@ export async function launchOnPump({ connection, wallet, details, devBuySol, sli
   let signature;
   if (wallet.signTransaction) {
     const signed = await wallet.signTransaction(tx);
-    if (!hasSig(signed, owner) || !hasSig(signed, mintKeypair.publicKey)) throw new LaunchError("Your wallet didn't fully sign the launch. Nothing was launched.", "sign");
+    // Some wallets (incl. a few mobile ones) return the transaction without the mint's partial signature.
+    // The mint keypair was made in this tab, so re-apply its signature if the message is unchanged.
+    if (signed && !hasSig(signed, mintKeypair.publicKey) && hasSig(signed, owner)) {
+      try {
+        const same = (() => { const a = signed.message.serialize(), b = tx.message.serialize(); return a.length === b.length && a.every((v, i) => v === b[i]); })();
+        if (same) signed.sign([mintKeypair]);
+      } catch { /* checked below */ }
+    }
+    if (!signed || !hasSig(signed, owner) || !hasSig(signed, mintKeypair.publicKey)) throw new LaunchError("Your wallet didn't fully sign the launch. Nothing was launched.", "sign");
     onStage?.("send");
     signature = await connection.sendRawTransaction(signed.serialize(), { skipPreflight: false, maxRetries: 3 });
   } else {

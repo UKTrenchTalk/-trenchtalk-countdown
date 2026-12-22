@@ -77,7 +77,7 @@ export class WalletConnectAdapter extends BaseMessageSignerWalletAdapter {
   get connecting() { return false; }
   get readyState() { return wcConfigured() ? WalletReadyState.Loadable : WalletReadyState.Unsupported; }
 
-  async autoConnect() { const s = await wcRestore(); if (s && sessionAddresses(s).solana) await this.connect(); }
+  async autoConnect() { if (this.connected) { this.emit("connect", this._publicKey); return; } const s = await wcRestore(); if (s && sessionAddresses(s).solana) await this.connect(); }
 
   async connect() {
     if (this.connected) return;
