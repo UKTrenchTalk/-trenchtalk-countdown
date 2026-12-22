@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { initializeFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -17,6 +17,8 @@ const app = initializeApp(firebaseConfig);
 
 export { app };
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+// TC-105: let the SDK fall back to long-polling when the streaming WebChannel connection is blocked or wedged
+// (mobile networks, proxies, phones waking from sleep). Without this, reads/listeners could hang until a restart.
+export const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();

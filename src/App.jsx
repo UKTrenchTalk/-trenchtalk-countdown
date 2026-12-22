@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 
 import { onAuthStateChanged, signOut } from "firebase/auth";
 
-import { collection, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch, onSnapshot } from "firebase/firestore";
+import { collection, doc, getDoc, getDocFromCache, getDocs, limit, query, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch, onSnapshot } from "firebase/firestore";
+import { withTimeout } from "./loadRecovery.js"; // TC-105
 import Messages from "./components/Messages.jsx";
 import EmailVerifyGate, { needsEmailVerification } from "./components/EmailVerifyGate.jsx";
 
@@ -1053,15 +1054,20 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
         try {
 
-          const snapshot = await getDoc(
+          // TC-105: never let a wedged connection hold the splash/loading screen forever. If the server read
+          // doesn't answer in 10s, fall back to the offline cache and let the profile retry effect catch up.
+          const userRef = doc(db, "users", currentUser.uid);
+          let snapshot;
+          try {
+            snapshot = await withTimeout(getDoc(userRef), 10_000, "Profile read timed out");
+          } catch (readError) {
+            console.warn("Profile read from server failed, trying cache:", readError?.message || readError);
+            snapshot = await getDocFromCache(userRef).catch(() => null);
+          }
 
-            doc(db, "users", currentUser.uid)
-
-          );
 
 
-
-          const loadedProfile = snapshot.exists() ? snapshot.data() : null;
+          const loadedProfile = snapshot?.exists() ? snapshot.data() : null;
 
           // Backfill public directory entries for accounts created before this fix.
           // The document contains presentation fields only, never email or role.
@@ -1079,7 +1085,9 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
                   .filter((field) => loadedProfile[field] !== undefined)
                   .map((field) => [field, loadedProfile[field]])
               );
-            await setDoc(publicRef, {
+            // TC-105: fire-and-forget. This write waits for the server to acknowledge it, so on a stalled
+            // connection awaiting it kept the whole app stuck on the loading screen until a restart.
+            setDoc(publicRef, {
               uid: currentUser.uid,
               username: loadedProfile.username || loadedProfile.usernameLower || "",
               displayName: loadedProfile.displayName || currentUser.displayName || loadedProfile.username || "TrenchTalk member",
@@ -1087,7 +1095,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
               avatarUrl: loadedProfile.avatarUrl || currentUser.photoURL || "",
               ...publicProfile,
               updatedAt: serverTimestamp()
-            }, { merge: true });
+            }, { merge: true }).catch((error) => console.warn("Public profile sync failed:", error));
           }
 
           setProfile(loadedProfile);
@@ -1508,7 +1516,8 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
             limit(250)
           );
 
-          const snapshot = await getDocs(collectionQuery);
+          // TC-105: a wedged read used to leave Explore on "Loading..." until the app was restarted.
+          const snapshot = await withTimeout(getDocs(collectionQuery), 15_000, "Explore load timed out");
           rows = snapshot.docs.map((entry) => ({
             id: entry.id,
             ...entry.data()
@@ -1659,7 +1668,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     const tryLoad = async () => {
       attempt += 1;
       try {
-        const snapshot = await getDoc(doc(db, "users", user.uid));
+        const snapshot = await withTimeout(getDoc(doc(db, "users", user.uid)), 10_000, "Profile retry timed out"); // TC-105
         if (cancelled) return;
         if (snapshot.exists()) { setProfile(snapshot.data()); return; }
       } catch (error) { console.warn("Profile retry failed:", error); }
