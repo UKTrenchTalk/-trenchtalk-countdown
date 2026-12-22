@@ -428,10 +428,10 @@ export async function acknowledged(fs, q) {
   return !!(presence && Number(presence.alertsAt) >= created);
 }
 
-async function sweep(fs, projectId, sa) {
+async function sweep(fs, projectId, sa, force = false) {
   const now = Date.now();
   const lock = await fs.get(["pushSweep", "state"]).catch(() => null);
-  if (lock && now - (Number(lock.lastRunAt) || 0) < SWEEP_EVERY_MS) return { skipped: "recent" };
+  if (lock && now - (Number(lock.lastRunAt) || 0) < SWEEP_EVERY_MS && !force) return { skipped: "recent" };
   await fs.set(["pushSweep", "state"], { lastRunAt: now }).catch(() => {});
   const stats = { checked: 0, acked: 0, resent: 0, retried: 0, expired: 0 };
   let token = ""; let sends = 0;
@@ -490,6 +490,11 @@ const DEAD = /UNREGISTERED|registration-token-not-registered|NOT_FOUND|Requested
 export async function onRequestGet() { return json({ ok: true, service: "trenchtalk-notify" }); }
 
 export async function onRequestPost(ctx) {
+  // TC-103b: cron worker calls send X-Sweep-Secret (no Firebase user token).
+  if (ctx.request.headers.get("X-Sweep-Secret")
+    || await secretMatches((ctx.request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""), ctx.env?.PUSH_SWEEP_SECRET)) {
+    return handleCronSweep(ctx.request, ctx.env);
+  }
   const res = await handleNotify(ctx);
   // TC-103: every notify call (and every client "sweep" ping) also runs the unacknowledged check, at most once a minute.
   // It runs after the response is sent when waitUntil is available, and never changes the caller's response.
@@ -502,13 +507,38 @@ export async function onRequestPost(ctx) {
   return res;
 }
 
-async function runSweep(env) {
+async function runSweep(env, force = false) {
   const raw = env?.FCM_SERVICE_ACCOUNT || env?.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw) return;
+  if (!raw) return { skipped: "not-configured" };
   const sa = JSON.parse(raw);
   const projectId = sa.project_id || PROJECT_FALLBACK;
   const fs = firestore(projectId, await googleAccessToken(sa));
-  await sweep(fs, projectId, sa);
+  return sweep(fs, projectId, sa, force);
+}
+
+// TC-103b: server-to-server sweep trigger for the trenchtalk-push-sweep Worker cron (every 5 minutes, even when
+// nobody has TrenchTalk open). Authenticated with env.PUSH_SWEEP_SECRET via X-Sweep-Secret or Authorization: Bearer.
+async function secretMatches(given, expected) {
+  if (!given || !expected) return false;
+  const [a, b] = await Promise.all([given, expected].map((v) => crypto.subtle.digest("SHA-256", enc.encode(String(v)))));
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  let diff = 0;
+  for (let i = 0; i < x.length; i += 1) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
+async function handleCronSweep(request, env) {
+  const expected = env?.PUSH_SWEEP_SECRET;
+  if (!expected) return json({ error: "Sweep secret not configured." }, 503);
+  const header = request.headers.get("X-Sweep-Secret") || (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!(await secretMatches(header, expected))) return json({ error: "Unauthorized." }, 401);
+  try {
+    const stats = await runSweep(env, true);
+    return json({ ok: true, sweep: stats || null, at: new Date().toISOString() });
+  } catch (e) {
+    console.error("cron sweep failed:", e?.message || e);
+    return json({ error: "Sweep failed." }, 502);
+  }
 }
 
 async function handleNotify({ request, env }) {
