@@ -86,10 +86,32 @@ function coinFromPairs(pairs) {
   const sane = (v) => (v && v < 5e12 && !(v > 1e10 && liq < 50_000) && !(liq && v / liq > 20_000) && !(liq && v < liq * 0.5) ? v : null);
   const marketCap = sane(num(best.marketCap));
   const fdv = sane(num(best.fdv));
-  const volume24h = pairs.reduce((sum, p) => sum + (num(p.volume?.h24) || 0), 0);
+  const sumVol = (k) => pairs.reduce((sum, p) => sum + (num(p.volume?.[k]) || 0), 0) || null;
+  const sumTx = (k, side) => pairs.reduce((sum, p) => sum + (Number(p.txns?.[k]?.[side]) || 0), 0);
+  const volume24h = sumVol("h24") || 0;
   const liquidity = pairs.reduce((sum, p) => sum + (num(p.liquidity?.usd) || 0), 0);
   const created = pairs.map(p => Number(p.pairCreatedAt) || 0).filter(Boolean);
   const image = best.info?.imageUrl || pairs.find(p => p.info?.imageUrl)?.info.imageUrl || null;
+  const sortedPools = [...pairs]
+    .sort((a, b) => (num(b.liquidity?.usd) || 0) - (num(a.liquidity?.usd) || 0))
+    .slice(0, 8)
+    .map(p => ({
+      pairAddress: p.pairAddress || "",
+      dexId: p.dexId || "",
+      dexLabel: dexLabel(p.dexId) || chainLabel(p.chainId),
+      quoteSymbol: p.quoteToken?.symbol || "",
+      liquidity: num(p.liquidity?.usd) || 0,
+      volume24h: num(p.volume?.h24) || 0,
+      labels: Array.isArray(p.labels) ? p.labels : [],
+      txns24h: p.txns?.h24 ? (p.txns.h24.buys || 0) + (p.txns.h24.sells || 0) : 0,
+      pairCreatedAt: Number(p.pairCreatedAt) || null,
+    }));
+  const tfStats = (k) => {
+    const buys = sumTx(k, "buys");
+    const sells = sumTx(k, "sells");
+    return { buys, sells, txns: buys + sells, volume: sumVol(k) };
+  };
+  const h24 = tfStats("h24");
   return {
     mint: base.address,
     chainId: best.chainId,
@@ -102,21 +124,26 @@ function coinFromPairs(pairs) {
     pool: best.pairAddress,
     source: "dexscreener",
     links: { websites: best.info?.websites || [], socials: best.info?.socials || [] },
+    poolCount: pairs.length,
+    pools: sortedPools,
     market: {
       priceUsd: num(best.priceUsd),
+      primaryLiquidity: liq || null,
       marketCap: marketCap || fdv,
       fdv,
       valuationType: marketCap ? "MC" : fdv ? "FDV" : null,
       marketCapOrFdv: marketCap || fdv,
       liquidity: liquidity || null,
       volume24h: volume24h || null,
+      volume: { m5: sumVol("m5"), h1: sumVol("h1"), h6: sumVol("h6"), h24: volume24h || null },
+      txns: { m5: tfStats("m5"), h1: tfStats("h1"), h6: tfStats("h6"), h24 },
       priceChange5m: chg(best.priceChange?.m5),
       priceChange1h: chg(best.priceChange?.h1),
       priceChange6h: chg(best.priceChange?.h6),
       priceChange24h: chg(best.priceChange?.h24),
-      txns24h: pairs.reduce((sum, p) => sum + (p.txns?.h24 ? (p.txns.h24.buys || 0) + (p.txns.h24.sells || 0) : 0), 0) || null,
-      buys24h: pairs.reduce((sum, p) => sum + (p.txns?.h24?.buys || 0), 0) || null, // TC-49: buys / sells bar
-      sells24h: pairs.reduce((sum, p) => sum + (p.txns?.h24?.sells || 0), 0) || null,
+      txns24h: h24.txns || null,
+      buys24h: h24.buys || null,
+      sells24h: h24.sells || null,
       pairCreatedAt: created.length ? Math.min(...created) : null,
       pairUrl: best.url || null,
       dexId: best.dexId || null,
@@ -168,6 +195,10 @@ function coinFromCoinGecko(row) {
       liquidity: null,
       volume24h: num(row.total_volume),
       priceChange24h: chg(row.price_change_percentage_24h),
+      ath: num(row.ath),
+      athDate: row.ath_date || null,
+      atl: num(row.atl),
+      atlDate: row.atl_date || null,
       pairCreatedAt: null,
       pairUrl: `https://www.coingecko.com/en/coins/${row.id}`,
       imageUrl: row.image || null,
@@ -405,6 +436,132 @@ export async function loadHolders(coin, { signal } = {}) {
     if (!Number.isFinite(count) || count <= 0) return null;
     const top10 = Number(holders?.distribution_percentage?.top_10);
     return { count, top10: Number.isFinite(top10) ? top10 : null };
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------ TC-111: ATH/ATL, live trades & SOL price ------------------------------ */
+/**
+ * Computes ATH & ATL from the broadest real OHLCV history available for this coin.
+ * Returns { athPrice, athTime, atlPrice, atlTime, candleCount, rangeLabel, isListedExact } or null.
+ * Timestamps are Unix seconds (or null if unavailable).
+ */
+export async function loadAthAtl(coin, { signal } = {}) {
+  if (!coin) return null;
+  if (coin.source === "coingecko") {
+    const m = coin.market || {};
+    if (m.ath && m.atl) {
+      return {
+        athPrice: m.ath,
+        athTime: m.athDate ? Math.floor(Date.parse(m.athDate) / 1000) : null,
+        atlPrice: m.atl,
+        atlTime: m.atlDate ? Math.floor(Date.parse(m.atlDate) / 1000) : null,
+        candleCount: null,
+        rangeLabel: "All-time (CoinGecko)",
+        isListedExact: true,
+      };
+    }
+    try {
+      const rows = await getJson(`${CG}/coins/${coin.coinId}/ohlc?vs_currency=usd&days=365`, { signal, ttl: 10 * 60_000 });
+      if (!Array.isArray(rows) || !rows.length) return null;
+      let athPrice = -Infinity, athTime = null, atlPrice = Infinity, atlTime = null;
+      for (const [t, , h, l] of rows) {
+        if (Number.isFinite(+h) && +h > 0 && +h > athPrice) { athPrice = +h; athTime = Math.floor(Number(t) / 1000); }
+        if (Number.isFinite(+l) && +l > 0 && +l < atlPrice) { atlPrice = +l; atlTime = Math.floor(Number(t) / 1000); }
+      }
+      if (!Number.isFinite(athPrice) || !Number.isFinite(atlPrice) || athPrice <= 0 || atlPrice === Infinity) return null;
+      return { athPrice, athTime, atlPrice, atlTime, candleCount: rows.length, rangeLabel: "1Y OHLC range", isListedExact: false };
+    } catch {
+      return null;
+    }
+  }
+  const network = coin.market?.network || GT_NETWORK[coin.chainId];
+  if (!network || !coin.pool) return null;
+  try {
+    let json = await getJson(`${GT}/networks/${network}/pools/${coin.pool}/ohlcv/day?aggregate=1&limit=1000&currency=usd&token=${encodeURIComponent(coin.mint)}`, { signal, ttl: 5 * 60_000 });
+    let list = json?.data?.attributes?.ohlcv_list || [];
+    let rangeLabel = list.length >= 2 ? `${list.length}d pool history` : "";
+    if (list.length < 3) {
+      try {
+        const hJson = await getJson(`${GT}/networks/${network}/pools/${coin.pool}/ohlcv/hour?aggregate=1&limit=1000&currency=usd&token=${encodeURIComponent(coin.mint)}`, { signal, ttl: 3 * 60_000 });
+        const hList = hJson?.data?.attributes?.ohlcv_list || [];
+        if (hList.length >= list.length) {
+          list = hList;
+          rangeLabel = hList.length >= 48 ? `${Math.round(hList.length / 24)}d hourly history` : `${hList.length}h pool history`;
+        }
+      } catch { /* keep daily if hourly fails */ }
+    }
+    if (list.length < 2) {
+      try {
+        const mJson = await getJson(`${GT}/networks/${network}/pools/${coin.pool}/ohlcv/minute?aggregate=15&limit=300&currency=usd&token=${encodeURIComponent(coin.mint)}`, { signal, ttl: 2 * 60_000 });
+        const mList = mJson?.data?.attributes?.ohlcv_list || [];
+        if (mList.length > list.length) {
+          list = mList;
+          rangeLabel = `${Math.max(1, Math.round((mList.length * 15) / 60))}h 15m history`;
+        }
+      } catch { /* ignore */ }
+    }
+    if (!list.length) return null;
+    let athPrice = -Infinity, athTime = null, atlPrice = Infinity, atlTime = null;
+    for (const [t, o, h, l, c] of list) {
+      const hi = Math.max(+o || 0, +h || 0, +c || 0);
+      const loCand = [+o, +l, +c].map(Number).filter(v => Number.isFinite(v) && v > 0);
+      const lo = loCand.length ? Math.min(...loCand) : Infinity;
+      if (hi > 0 && hi > athPrice) { athPrice = hi; athTime = Number(t); }
+      if (lo > 0 && lo < atlPrice) { atlPrice = lo; atlTime = Number(t); }
+    }
+    if (!Number.isFinite(athPrice) || athPrice <= 0 || !Number.isFinite(atlPrice) || atlPrice === Infinity) return null;
+    return { athPrice, athTime, atlPrice, atlTime, candleCount: list.length, rangeLabel: rangeLabel || "Pool history", isListedExact: false };
+  } catch {
+    return null;
+  }
+}
+
+/** Recent on-chain swaps from GeckoTerminal (CORS-open, cached 20s). Throws on rate-limit/network errors. */
+export async function loadTrades(coin, { signal, force = false } = {}) {
+  if (!coin || coin.source === "coingecko" || !coin.pool || !coin.mint) return [];
+  const network = coin.market?.network || GT_NETWORK[coin.chainId];
+  if (!network) return [];
+  const ttl = force ? 0 : 20_000;
+  const json = await getJson(`${GT}/networks/${network}/pools/${coin.pool}/trades?token=${encodeURIComponent(coin.mint)}`, { signal, ttl });
+  const rows = Array.isArray(json?.data) ? json.data : [];
+  const mintLower = String(coin.mint).toLowerCase();
+  return rows.map((item, idx) => {
+    const a = item?.attributes || {};
+    const fromAddr = String(a.from_token_address || "").toLowerCase();
+    const toAddr = String(a.to_token_address || "").toLowerCase();
+    let kind = String(a.kind || "").toLowerCase();
+    if (toAddr && toAddr === mintLower) kind = "buy";
+    else if (fromAddr && fromAddr === mintLower) kind = "sell";
+    else if (kind !== "buy" && kind !== "sell") kind = "buy";
+    const usd = Number(a.volume_in_usd);
+    const tokenAmount = kind === "buy" ? Number(a.to_token_amount) : Number(a.from_token_amount);
+    const priceUsd = kind === "buy" ? Number(a.price_to_in_usd) : Number(a.price_from_in_usd);
+    const timeMs = a.block_timestamp ? Date.parse(a.block_timestamp) : 0;
+    return {
+      id: item?.id || `${a.tx_hash || idx}-${idx}`,
+      txHash: a.tx_hash || "",
+      wallet: a.tx_from_address || "",
+      kind,
+      usd: Number.isFinite(usd) && usd > 0 ? usd : 0,
+      tokenAmount: Number.isFinite(tokenAmount) && tokenAmount > 0 ? tokenAmount : 0,
+      priceUsd: Number.isFinite(priceUsd) && priceUsd > 0 ? priceUsd : null,
+      timeMs: Number.isFinite(timeMs) ? timeMs : 0,
+    };
+  }).filter(t => t.usd > 0).sort((a, b) => b.timeMs - a.timeMs);
+}
+
+const WSOL_MINT = "So11111111111111111111111111111111111111112";
+/** Live SOL/USD price via DexScreener (fast, high limit, cached 2 min). Returns null if unavailable. */
+export async function loadSolPrice({ signal } = {}) {
+  try {
+    const pairs = await getJson(`${DS}/tokens/v1/solana/${WSOL_MINT}`, { signal, ttl: 2 * 60_000 });
+    const list = Array.isArray(pairs) ? pairs : [];
+    const best = list
+      .filter(p => p.baseToken?.address === WSOL_MINT && num(p.priceUsd) > 5 && num(p.priceUsd) < 5000)
+      .sort((a, b) => (num(b.liquidity?.usd) || 0) - (num(a.liquidity?.usd) || 0))[0];
+    return best ? num(best.priceUsd) : null;
   } catch {
     return null;
   }

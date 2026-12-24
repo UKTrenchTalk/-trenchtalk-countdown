@@ -1,7 +1,5 @@
-// out32 / TC-49: native in-app price chart (TradingView lightweight-charts, Apache-2.0) fed by GeckoTerminal OHLCV
-// (CoinGecko OHLC for big listed coins). TC-49 overhaul: one chart + persistent series (no tear-down flashes),
-// theme-aware crisp styling, gradient area / candles, volume pane, rAF-throttled crosshair that drives the header
-// price, shimmer skeleton while a timeframe loads, and the live price ticking into the last candle.
+// out32 / TC-49 / TC-111: native in-app price chart (TradingView lightweight-charts, Apache-2.0).
+// Adds controlled timeframe switching (for keyboard shortcuts 1-6) and ATH / ATL / My Bag Entry reference overlays.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createChart, CandlestickSeries, AreaSeries, HistogramSeries, CrosshairMode, LineStyle } from "lightweight-charts";
 import { loadCandles, timeframesFor } from "./coinData.js";
@@ -21,9 +19,11 @@ function toRgb(value) {
   return null;
 }
 const alpha = (colour, a) => { const rgb = toRgb(colour); return rgb ? `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a})` : colour; };
-// TC-51: the chart is always a dark trading terminal, whatever the app theme: near-black canvas, soft white grid,
-// light-grey axis text, bright up/down colours.
-const TERMINAL = { bg: "#090a0d", text: "#9aa3b2", strong: "#f4f6fa", grid: "rgba(255, 255, 255, 0.06)", cross: "rgba(255, 255, 255, 0.32)", up: "#22e07a", down: "#ff4d5e", font: "Inter, system-ui, -apple-system, Segoe UI, sans-serif" };
+const TERMINAL = {
+  bg: "#090a0d", text: "#9aa3b2", strong: "#f4f6fa", grid: "rgba(255, 255, 255, 0.06)",
+  cross: "rgba(255, 255, 255, 0.32)", up: "#22e07a", down: "#ff4d5e",
+  font: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
+};
 
 function chartOptions(c) {
   return {
@@ -37,19 +37,33 @@ function chartOptions(c) {
   };
 }
 
-
-export default function CoinChart({ coin, onHover }) {
+export default function CoinChart({
+  coin,
+  onHover,
+  frame: controlledFrame,
+  onFrameChange,
+  athPrice = null,
+  atlPrice = null,
+  entryPrice = null,
+}) {
   const frames = timeframesFor(coin);
   const prefs = useMemo(readPrefs, []);
   const listed = coin.source === "coingecko";
-  const [frame, setFrame] = useState(() => (frames.some(f => f.id === prefs.frame) ? prefs.frame : (listed ? frames[0] : frames.find(f => f.id === "15m") || frames[0]).id));
-  const [style, setStyle] = useState(prefs.style === "candles" ? "candles" : prefs.style === "line" ? "line" : "candles");
+  const [innerFrame, setInnerFrame] = useState(() => (frames.some(f => f.id === prefs.frame) ? prefs.frame : (listed ? frames[0] : frames.find(f => f.id === "15m") || frames[0]).id));
+  const frame = controlledFrame && frames.some(f => f.id === controlledFrame) ? controlledFrame : innerFrame;
+  const setFrame = (id) => { setInnerFrame(id); onFrameChange?.(id); };
+
+  const [style, setStyle] = useState(prefs.style === "line" ? "line" : "candles");
   const [mode, setMode] = useState(prefs.mode === "mc" ? "mc" : "price"); // price | mc
+  const [ovAth, setOvAth] = useState(!!prefs.ovAth);
+  const [ovAtl, setOvAtl] = useState(!!prefs.ovAtl);
+  const [ovEntry, setOvEntry] = useState(prefs.ovEntry !== false); // default ON when user has logged a bag
   const [candles, setCandles] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const boxRef = useRef(null);
   const chartRef = useRef(null);
+  const linesRef = useRef([]);
   const hoverRef = useRef(onHover);
   useEffect(() => { hoverRef.current = onHover; }, [onHover]);
 
@@ -58,9 +72,11 @@ export default function CoinChart({ coin, onHover }) {
   const mcLabel = market.valuationType === "FDV" ? "FDV" : "MC";
   const showMc = mode === "mc" && !!mcFactor;
 
-  useEffect(() => { try { localStorage.setItem(STORE, JSON.stringify({ frame, style, mode })); } catch { /* ignore */ } }, [frame, style, mode]);
+  useEffect(() => {
+    try { localStorage.setItem(STORE, JSON.stringify({ frame, style, mode, ovAth, ovAtl, ovEntry })); } catch { /* ignore */ }
+  }, [frame, style, mode, ovAth, ovAtl, ovEntry]);
 
-  // Load candles (cached + de-duplicated in coinData). The previous frame stays drawn under a shimmer meanwhile.
+  // Load candles (cached + de-duplicated in coinData).
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError("");
@@ -74,7 +90,7 @@ export default function CoinChart({ coin, onHover }) {
     return () => controller.abort();
   }, [coin.mint, coin.pool, coin.source, frame]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Create the chart + its three series once.
+  // Create the chart + persistent series once.
   useEffect(() => {
     const box = boxRef.current;
     if (!box) return undefined;
@@ -92,7 +108,6 @@ export default function CoinChart({ coin, onHover }) {
     const priceFormat = { type: "custom", formatter: fmtAxis, minMove: 1e-12 };
     const area = chart.addSeries(AreaSeries, { lineWidth: 2, priceFormat, visible: false, lastValueVisible: true, priceLineVisible: true, priceLineStyle: LineStyle.Dotted, crosshairMarkerRadius: 4, crosshairMarkerBorderWidth: 2 });
     const candleSeries = chart.addSeries(CandlestickSeries, { borderVisible: false, priceFormat, visible: false, priceLineStyle: LineStyle.Dotted });
-    // Volume histogram docked along the bottom 18% on its own hidden scale (TradingView-style overlay).
     const volume = chart.addSeries(HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
     volume.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, borderVisible: false, visible: false });
 
@@ -109,7 +124,6 @@ export default function CoinChart({ coin, onHover }) {
     };
     ref.paint = paint;
 
-    // Crosshair → header price. rAF-throttled so scrubbing never janks; null on release snaps back to live.
     let frameId = 0; let pending;
     const flush = () => { frameId = 0; hoverRef.current?.(pending); };
     chart.subscribeCrosshairMove((param) => {
@@ -123,10 +137,10 @@ export default function CoinChart({ coin, onHover }) {
       if (!frameId) frameId = requestAnimationFrame(flush);
     });
 
-    return () => { if (frameId) cancelAnimationFrame(frameId); chart.remove(); chartRef.current = null; };
+    return () => { if (frameId) cancelAnimationFrame(frameId); chart.remove(); chartRef.current = null; linesRef.current = []; };
   }, []);
 
-  // Push data into the persistent series whenever data / style / mode change (no series re-creation).
+  // Push data into persistent series.
   useEffect(() => {
     const ref = chartRef.current;
     if (!ref || !candles) return;
@@ -155,7 +169,36 @@ export default function CoinChart({ coin, onHover }) {
     }
   }, [candles, style, showMc, mcFactor]);
 
-  // Live price ticks into the last candle (DexScreener refresh every 30s in CoinDetail).
+  // ATH / ATL / My Bag Entry reference line overlays.
+  useEffect(() => {
+    const ref = chartRef.current;
+    if (!ref) return;
+    for (const { series, line } of linesRef.current) {
+      try { series.removePriceLine(line); } catch { /* ignore */ }
+    }
+    linesRef.current = [];
+    const target = style === "line" ? ref.area : ref.candleSeries;
+    const k = showMc ? mcFactor : 1;
+    const add = (price, title, color, lineStyle) => {
+      if (!price || !Number.isFinite(price) || price <= 0) return;
+      try {
+        const line = target.createPriceLine({
+          price: price * k,
+          color,
+          lineWidth: 1,
+          lineStyle,
+          axisLabelVisible: true,
+          title,
+        });
+        linesRef.current.push({ series: target, line });
+      } catch { /* ignore */ }
+    };
+    if (ovAth && athPrice) add(athPrice, "ATH", "#f5b83d", LineStyle.Dashed);
+    if (ovAtl && atlPrice) add(atlPrice, "ATL", "#94a3b8", LineStyle.Dashed);
+    if (ovEntry && entryPrice) add(entryPrice, "ENTRY", "#c5ff4a", LineStyle.Solid);
+  }, [style, showMc, mcFactor, ovAth, ovAtl, ovEntry, athPrice, atlPrice, entryPrice, candles]);
+
+  // Live price ticks into the last candle.
   const livePrice = market.priceUsd;
   useEffect(() => {
     const ref = chartRef.current;
@@ -174,13 +217,32 @@ export default function CoinChart({ coin, onHover }) {
 
   const empty = candles && !candles.length && !loading;
   const firstLoad = loading && !candles;
+  const hasAnyOverlay = !!(athPrice || atlPrice || entryPrice);
+
   return (
     <div className="tt-coin-chart">
       <div className="tt-coin-chart-bar">
         <div className="tt-coin-seg is-frames" role="group" aria-label="Timeframe">
-          {frames.map(f => <button key={f.id} type="button" className={frame === f.id ? "is-on" : ""} aria-pressed={frame === f.id} onClick={() => setFrame(f.id)}>{f.label}</button>)}
+          {frames.map((f, idx) => (
+            <button key={f.id} type="button" className={frame === f.id ? "is-on" : ""} aria-pressed={frame === f.id} title={`${f.label} (shortcut ${idx + 1})`} onClick={() => setFrame(f.id)}>
+              {f.label}
+            </button>
+          ))}
         </div>
         <div className="tt-coin-chart-tools">
+          {hasAnyOverlay && (
+            <div className="tt-coin-seg is-overlays" role="group" aria-label="Reference line overlays">
+              {athPrice && (
+                <button type="button" className={`is-ov-ath ${ovAth ? "is-on" : ""}`} aria-pressed={ovAth} onClick={() => setOvAth(v => !v)} title="Toggle ATH line">ATH</button>
+              )}
+              {atlPrice && (
+                <button type="button" className={`is-ov-atl ${ovAtl ? "is-on" : ""}`} aria-pressed={ovAtl} onClick={() => setOvAtl(v => !v)} title="Toggle ATL line">ATL</button>
+              )}
+              {entryPrice && (
+                <button type="button" className={`is-ov-entry ${ovEntry ? "is-on" : ""}`} aria-pressed={ovEntry} onClick={() => setOvEntry(v => !v)} title="Toggle My Bag entry line">Entry</button>
+              )}
+            </div>
+          )}
           {mcFactor && (
             <div className="tt-coin-seg" role="group" aria-label="Show price or market cap">
               <button type="button" className={!showMc ? "is-on" : ""} aria-pressed={!showMc} onClick={() => setMode("price")}>Price</button>
