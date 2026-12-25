@@ -1,262 +1,712 @@
 /* =====================================================================
-   out27 FULL PC REDESIGN (>=751px). Loaded after every other app stylesheet.
-   Mobile (<=750px) is never touched: every rule lives inside the min-width query.
-   Only theme variables are used, so built-in and custom themes carry through.
-   Idea: a floating glass nav panel + one big rounded "stage" for the content,
-   sitting on a tinted canvas (same glass / rounded / accent language as the
-   phone glow-up dock and bars).
+   TC-114 NATIVE PC / DESKTOP SHELL (>=751px). Loaded last in main.jsx.
+   Mobile (<=750px) is never touched: every rule lives inside min-width.
+   Only active theme CSS variables are used so every built-in theme
+   (sage, forest, midnight, light, lime, ocean, plum, sand, rose, mono)
+   and custom colours stay 100% cohesive with zero hardcoded clashes.
+   Design: flush full-height pinned sidebar + continuous hairline-divided
+   centre timeline (same flat native DNA as TrenchTalk mobile) + lightweight
+   hairline right rail. Zero nested boxes, zero heavy blurs, zero shadows.
    ===================================================================== */
 @media (min-width: 751px) {
-  /* ---------- canvas + floating frame ---------- */
-  .tt-dashboard, .tt-dashboard.tt-sidebar-collapsed {
-    --tt27-gap: 12px;
-    --tt27-r: 26px;
-    --tt27-card-line: color-mix(in srgb, var(--tt-border) 80%, transparent);
-    --tt27-card-shadow: 0 1px 0 rgb(255 255 255 / .05) inset, 0 10px 28px -20px rgb(var(--tt-shadow-color, 0 0 0) / .5);
-    padding: var(--tt27-gap);
-    column-gap: var(--tt27-gap);
-    background:
-      radial-gradient(70% 55% at 0% 0%, color-mix(in srgb, var(--tt-accent) 14%, transparent), transparent 65%),
-      radial-gradient(60% 50% at 100% 100%, color-mix(in srgb, var(--tt-primary) 12%, transparent), transparent 70%),
-      color-mix(in srgb, var(--tt-bg) 86%, var(--tt-sidebar) 14%);
+  /* ---------- 1. Flush full-viewport app shell ---------- */
+  .tt-dashboard,
+  .tt-dashboard.tt-sidebar-collapsed {
+    --tt-sidebar-w: clamp(228px, 16vw, 276px);
+    --tt-sidebar-w-collapsed: 76px;
+    --tt27-line: var(--tt-border);
+    --tt27-indicator: var(--tt-primary);
+    padding: 0;
+    column-gap: 0;
+    background: var(--tt-bg);
+  }
+  :root[data-tt-theme="midnight"] .tt-dashboard,
+  :root[data-tt-theme="midnight"] .tt-dashboard.tt-sidebar-collapsed {
+    --tt27-indicator: var(--tt-accent);
   }
 
-  /* ---------- left nav: floating glass panel ---------- */
-  .tt-dashboard .tt-sidebar {
-    border-radius: var(--tt27-r);
-    border: 1px solid color-mix(in srgb, var(--tt-sidebar-text) 10%, transparent);
-    background:
-      radial-gradient(120% 40% at 50% 0%, color-mix(in srgb, var(--tt-accent) 16%, transparent), transparent 70%),
-      linear-gradient(180deg, color-mix(in srgb, var(--tt-sidebar-2) 70%, var(--tt-sidebar)), var(--tt-sidebar) 60%);
-    box-shadow: 0 1px 0 color-mix(in srgb, var(--tt-sidebar-text) 10%, transparent) inset,
-      0 24px 50px -26px rgb(0 0 0 / .55);
-    padding: 18px 12px 14px;
-  }
-  .tt-dashboard .tt-brand { margin-bottom: 10px; border-radius: 16px; }
-  .tt-dashboard .tt-navigation { gap: 4px; padding: 2px 0; }
-  .tt-dashboard .tt-nav-item {
-    min-height: 46px; margin: 0; padding: 0 10px 0 8px; gap: 12px;
-    border-radius: 14px; font-weight: 650;
-    transition: background-color .18s ease, color .18s ease, transform .18s var(--tt-ease, ease), box-shadow .18s ease;
-  }
-  .tt-dashboard .tt-nav-item:hover { transform: none; background: color-mix(in srgb, var(--tt-sidebar-text) 8%, transparent); }
-  .tt-dashboard .tt-nav-item .tt-nav-icon {
-    width: 34px; height: 34px; border-radius: 11px;
-    transition: background-color .18s ease, color .18s ease, transform .22s cubic-bezier(.3, 1.5, .5, 1);
-  }
-  .tt-dashboard .tt-nav-item:hover .tt-nav-icon { background: color-mix(in srgb, var(--tt-sidebar-text) 8%, transparent); }
-  .tt-dashboard .tt-nav-item.active,
-  .tt-dashboard .tt-nav-item.active:hover {
-    color: var(--tt-sidebar-text); font-weight: 800;
-    background: linear-gradient(90deg, color-mix(in srgb, var(--tt-accent) 26%, transparent), color-mix(in srgb, var(--tt-accent) 8%, transparent));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt-accent) 34%, transparent);
-  }
-  .tt-dashboard .tt-nav-item.active::before { display: none; }
-  .tt-dashboard .tt-nav-item.active .tt-nav-icon {
-    background: var(--tt-accent); color: var(--tt-accent-ink);
-    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--tt-accent) 80%, transparent);
-  }
-  .tt-dashboard .tt-nav-item.active .tt-nav-icon .tt-icon { stroke-width: 2.3; }
-  .tt-dashboard .tt-nav-item .tt-nav-badge { box-shadow: 0 0 0 2px var(--tt-sidebar); }
-  :root[data-tt-theme="light"] .tt-dashboard .tt-nav-item.active .tt-nav-icon { background: var(--tt-primary); color: var(--tt-primary-ink); }
-
-  /* profile card + Create */
-  .tt-dashboard .tt-sidecard.tt-mini { border-radius: 18px; }
-  .tt-dashboard .tt-post-button {
-    min-height: 48px; border-radius: 16px;
-    background: linear-gradient(135deg, var(--tt-accent), color-mix(in srgb, var(--tt-accent) 78%, #fff 22%));
-    box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--tt-accent) 75%, transparent), 0 1px 0 rgb(255 255 255 / .35) inset;
-  }
-  :root[data-tt-theme="light"] .tt-dashboard .tt-post-button { background: var(--tt-primary); }
-  .tt-create-menu { border-radius: 18px; }
-
-  /* ---------- main stage: one rounded panel ---------- */
-  .tt-dashboard .tt-main {
-    border-radius: var(--tt27-r);
-    border: 1px solid var(--tt27-card-line);
-    background:
-      radial-gradient(80% 40% at 50% 0%, color-mix(in srgb, var(--tt-accent) 7%, transparent), transparent 70%),
-      var(--tt-bg);
-    box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 24px 50px -30px rgb(var(--tt-shadow-color, 0 0 0) / .45);
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--tt-text) 22%, transparent) transparent;
-  }
-  .tt-dashboard .tt-page { padding: 24px clamp(16px, 2.4vw, 36px) 40px; }
-
-  /* page headings */
-  .tt-page-heading h1, .tt-profile-page-heading h1 { letter-spacing: -.6px; }
-
-  /* ---------- home feed: separate floating post cards ---------- */
-  .tt-dashboard .tt-feed-layout { gap: 22px; }
-  .tt-dashboard .tt-feed { gap: 14px; }
-  .tt-dashboard .tt-feed > .tt-feed-tabs {
-    top: 10px; padding: 5px; border-radius: 999px;
-    border: 1px solid var(--tt27-card-line);
-    background: color-mix(in srgb, var(--tt-surface) 82%, transparent);
-    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-    box-shadow: var(--tt27-card-shadow);
-  }
-  .tt-dashboard .tt-feed > .tt-feed-tabs button { min-height: 40px; }
-  .tt-dashboard .tt-feed > .tt-feed-tabs button.selected {
-    background: var(--tt-surface); color: var(--tt-text);
-    box-shadow: 0 2px 8px -2px rgb(var(--tt-shadow-color, 0 0 0) / .2), inset 0 0 0 1px var(--tt-border);
-  }
-  .tt-dashboard .tt-feed > .tt-feed-tabs button { position: relative; }
-  .tt-dashboard .tt-feed > .tt-feed-tabs button::after {
-    content: ""; position: absolute; left: 50%; bottom: 4px; width: 0; height: 3px; border-radius: 3px;
-    background: var(--tt-accent); transform: translateX(-50%); transition: width .26s cubic-bezier(.3, 1.3, .5, 1);
-  }
-  :root[data-tt-theme="light"] .tt-dashboard .tt-feed > .tt-feed-tabs button::after { background: var(--tt-primary); }
-  .tt-dashboard .tt-feed > .tt-feed-tabs button.selected::after, .tt-dashboard .tt-feed > .tt-feed-tabs button[aria-selected="true"]::after { width: 36px; }
-
-  .tt-composer {
-    border-radius: 24px; border-color: var(--tt27-card-line);
-    box-shadow: var(--tt27-card-shadow);
-  }
-  .tt-dashboard .tt-feed > .ttp-list,
-  .tt-dashboard .tt-feed > .ttp-skeletons,
-  .tt-dashboard .tt-feed > .ttp-state,
-  .ttp-explore-list {
-    border: 0; background: transparent; box-shadow: none; overflow: visible; border-radius: 0;
-    display: flex; flex-direction: column; gap: 12px;
-  }
-  .ttp-list > .ttp-card, .ttp-skeletons > .ttp-card, .ttp-explore-list > .ttp-card {
-    border: 1px solid var(--tt27-card-line); border-radius: 24px;
-    box-shadow: var(--tt27-card-shadow);
-  }
-  .ttp-card + .ttp-card { margin-top: 0; }
-  .ttp-card { transition: box-shadow .2s ease, transform .2s var(--tt-ease, ease), border-color .2s ease; }
-  .ttp-list > .ttp-card:hover {
-    transform: translateY(-1px);
-    border-color: color-mix(in srgb, var(--tt-accent) 40%, var(--tt-border));
-    box-shadow: 0 18px 36px -22px color-mix(in srgb, var(--tt-accent) 40%, rgb(var(--tt-shadow-color, 0 0 0) / .5));
-  }
-
-  /* ---------- right rail ---------- */
-  .tt-feed-rail { top: 24px; gap: 14px; }
-  .tt-rail-card {
-    border-radius: 24px; border-color: var(--tt27-card-line);
-    background: color-mix(in srgb, var(--tt-surface) 94%, var(--tt-accent) 6%);
-    box-shadow: var(--tt27-card-shadow);
-  }
-  .tt-rail-card h3 { letter-spacing: -.2px; }
-
-  /* ---------- messages ---------- */
-  /* Messages: the stage itself is the chat frame, so drop the inner box's border and padding. */
-  .tt-dashboard.tt-on-messages .tt-page { padding: 0; }
-  .tt-dashboard.tt-on-messages .ttdm-shell {
-    border: 0; border-radius: 0; box-shadow: none; max-width: none; width: 100%; margin: 0; background: transparent;
-  }
-  .ttdm-sidebar { background: color-mix(in srgb, var(--tt-surface-2) 88%, var(--tt-accent) 4%); }
-  .ttdm-contact { border-radius: 14px; }
-  .ttdm-contact.active {
-    background: var(--tt-surface);
-    box-shadow: var(--tt-shadow-sm), inset 0 0 0 1px color-mix(in srgb, var(--tt-accent) 45%, var(--tt-border));
-  }
-
-  /* ---------- shared cards, fields and buttons across pages ---------- */
-  .tt-notification-card, .tt-cm-card, .tt-cm-header, .tt-cm-channels, .tt-settings-panel, .tt-profile-card,
-  .tt-discovery-card, .tt-token-card, .tt-empty-feed, .tt-profile-empty, .ttp-detail {
-    border-radius: 22px;
-  }
-  .tt-notification-card, .tt-cm-card, .tt-cm-channels, .tt-discovery-card, .tt-token-card {
-    border-color: var(--tt27-card-line);
-    box-shadow: var(--tt27-card-shadow);
-  }
-  .tt-search { border-radius: 999px; }
-  .tt-page-heading h1, .tt-profile-page-heading h1, .tt-cm-page h1 { font-size: clamp(26px, 2.2vw, 32px); }
-
-  /* narrow / collapsed rail: keep the round Create button and icon-only nav */
-  @media (max-width: 1100px) {
-    .tt-dashboard .tt-post-button { border-radius: 50%; }
-    .tt-dashboard .tt-nav-item { padding: 0; justify-content: center; }
-  }
-  .tt-dashboard.tt-sidebar-collapsed .tt-post-button { border-radius: 50%; }
-  .tt-dashboard.tt-sidebar-collapsed .tt-nav-item { padding: 0; justify-content: center; }
-}
-
-/* =====================================================================
-   out28 + responsive PC sidebar (>=751px only): full-height sidebar that
-   stretches to match the viewport & main stage on every screen size, with
-   fluid clamp() width/spacing and bottom-anchored profile card + Create.
-   ===================================================================== */
-@media (min-width: 751px) {
-  .tt-dashboard {
-    --tt-sidebar-w: clamp(232px, 16.5vw, 292px);
-    --tt-sidebar-w-collapsed: 78px;
-  }
+  /* ---------- 2. Left sidebar: flush full-height pinned rail ---------- */
   .tt-dashboard .tt-sidebar {
     align-self: stretch;
     height: 100%;
     max-height: 100%;
     min-height: 0;
+    margin: 0;
+    border-radius: 0;
+    border: 0;
+    border-right: 1px solid var(--tt-sidebar-line);
+    background: var(--tt-sidebar);
+    box-shadow: none;
     overflow: hidden;
+    padding: clamp(14px, 1.8vh, 22px) clamp(10px, 1vw, 14px) clamp(12px, 1.5vh, 18px);
+    z-index: auto;
   }
-  .tt-dashboard .tt-create-wrap { z-index: 60; }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-sidebar {
+    border-right-color: var(--tt-border);
+  }
 
-  /* Profile card: resting float + a slightly stronger lift on hover. */
-  .tt-dashboard .tt-sidecard.tt-mini {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 18px -10px rgb(0 0 0 / .55), 0 2px 4px -2px rgb(0 0 0 / .3);
-    transition: transform .22s var(--tt-ease, ease), box-shadow .22s ease, border-color .22s ease;
+  .tt-dashboard .tt-brand {
+    margin: 0 0 12px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: transparent;
   }
-  .tt-dashboard .tt-sidecard.tt-mini:hover,
-  .tt-dashboard .tt-sidecard.tt-mini:focus-within {
-    transform: translateY(-4px);
-    box-shadow: 0 16px 28px -12px rgb(0 0 0 / .65), 0 3px 6px -3px rgb(0 0 0 / .35), 0 0 0 1.5px color-mix(in srgb, var(--mini-accent, var(--tt-accent)) 55%, transparent);
+  .tt-dashboard .tt-brand:hover {
+    background: color-mix(in srgb, var(--tt-sidebar-text) 7%, transparent);
   }
-  .tt-dashboard .tt-sidecard.tt-mini:active { transform: translateY(-1px); }
 
-  /* Name + compact badge chip on one line. */
-  .tt-sidecard-nameline { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
-  .tt-sidecard-nameline .tt-mini-name { flex: 0 1 auto; min-width: 0; }
-  .tt-sidebadge-chip {
-    flex: none; width: 17px; height: 17px; display: inline-grid; place-items: center;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--mini-accent, var(--tt-accent)) 30%, transparent);
-    color: var(--tt-text);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mini-accent, var(--tt-accent)) 55%, transparent);
-  }
-  .tt-sidebadge-chip svg { display: block; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tt-dashboard .tt-sidecard.tt-mini { transition: none; }
-}
-
-/* =====================================================================
-   Responsive full-height desktop sidebar (>=751px): stretches edge-to-edge
-   with the main stage across laptop, 1080p, 1440p, 4K, and ultrawide screens.
-   Nav scrolls cleanly on short windows; profile card & Create stay anchored.
-   ===================================================================== */
-@media (min-width: 751px) {
-  .tt-dashboard .tt-sidebar {
-    align-self: stretch;
-    height: 100%;
-    max-height: 100%;
-    padding: clamp(14px, 1.8vh, 22px) clamp(10px, 1vw, 15px) clamp(12px, 1.5vh, 18px);
-  }
   .tt-dashboard .tt-navigation {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
-    gap: clamp(3px, 0.5vh, 7px);
+    gap: 2px;
+    padding: 2px 0;
   }
   .tt-dashboard .tt-navigation::-webkit-scrollbar { display: none; }
+
   .tt-dashboard .tt-nav-item {
-    min-height: clamp(42px, 5.2vh, 52px);
-    font-size: clamp(14.5px, 0.95vw, 16px);
+    min-height: clamp(40px, 4.9vh, 46px);
+    margin: 0;
+    padding: 0 12px;
+    gap: 13px;
+    border-radius: 10px;
+    font-size: clamp(14.5px, 0.95vw, 15.5px);
+    font-weight: 600;
+    color: var(--tt-sidebar-muted);
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    transition: background-color .14s ease, color .14s ease;
   }
+  .tt-dashboard .tt-nav-item:hover {
+    transform: none;
+    background: color-mix(in srgb, var(--tt-sidebar-text) 8%, transparent);
+    color: var(--tt-sidebar-text);
+  }
+  .tt-dashboard .tt-nav-item:active { transform: none; }
+  .tt-dashboard .tt-nav-item .tt-nav-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    transition: color .14s ease;
+  }
+  .tt-dashboard .tt-nav-item:hover .tt-nav-icon { background: transparent; }
+
+  .tt-dashboard .tt-nav-item.active,
+  .tt-dashboard .tt-nav-item.active:hover {
+    color: var(--tt-sidebar-text);
+    font-weight: 800;
+    background: color-mix(in srgb, var(--tt-sidebar-text) 11%, transparent);
+    box-shadow: none;
+  }
+  .tt-dashboard .tt-nav-item.active::before {
+    display: block;
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--tt-accent);
+  }
+  .tt-dashboard .tt-nav-item.active .tt-nav-icon {
+    background: transparent;
+    box-shadow: none;
+    color: var(--tt-accent);
+  }
+  .tt-dashboard .tt-nav-item.active .tt-nav-icon .tt-icon { stroke-width: 2.35; }
+  .tt-dashboard .tt-nav-item .tt-nav-badge { box-shadow: 0 0 0 2px var(--tt-sidebar); }
+
+  :root[data-tt-theme="light"] .tt-dashboard .tt-nav-item.active,
+  :root[data-tt-theme="light"] .tt-dashboard .tt-nav-item.active:hover {
+    background: var(--tt-accent-soft);
+    color: var(--tt-text);
+  }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-nav-item.active::before {
+    background: var(--tt-primary);
+  }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-nav-item.active .tt-nav-icon {
+    color: var(--tt-primary);
+  }
+
+  /* Bottom-anchored profile pill: 100% theme-aware (never clashes with custom green profile card colors). */
   .tt-dashboard .tt-profile-area {
     margin-top: auto;
     padding-top: 12px;
   }
+  .tt-dashboard .tt-sidecard.tt-mini,
+  .tt-dashboard .tt-sidecard.tt-mini.has-card,
+  .tt-dashboard .tt-sidecard.tt-mini.theme-gradient,
+  .tt-dashboard .tt-sidecard.tt-mini.theme-glow,
+  .tt-dashboard .tt-sidecard.tt-mini.theme-outline {
+    --tt-text: var(--tt-sidebar-text);
+    --tt-text-muted: var(--tt-sidebar-muted);
+    --mini-accent: var(--tt-accent);
+    --profile-accent: var(--tt-accent) !important;
+    --profile-card: transparent !important;
+    --profile-border: transparent !important;
+    --profile-name: var(--tt-sidebar-text) !important;
+    --profile-avatar-border: var(--tt-sidebar-2) !important;
+    background: color-mix(in srgb, var(--tt-sidebar-text) 7%, var(--tt-sidebar-2));
+    color: var(--tt-sidebar-text);
+    border: 1px solid color-mix(in srgb, var(--tt-sidebar-text) 12%, transparent);
+    border-radius: 14px;
+    box-shadow: none;
+    transform: none;
+    transition: background-color .14s ease, border-color .14s ease;
+  }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-sidecard.tt-mini,
+  :root[data-tt-theme="light"] .tt-dashboard .tt-sidecard.tt-mini.has-card,
+  :root[data-tt-theme="light"] .tt-dashboard .tt-sidecard.tt-mini.theme-gradient,
+  :root[data-tt-theme="light"] .tt-dashboard .tt-sidecard.tt-mini.theme-glow,
+  :root[data-tt-theme="light"] .tt-dashboard .tt-sidecard.tt-mini.theme-outline {
+    --mini-accent: var(--tt-primary);
+    --profile-accent: var(--tt-primary) !important;
+    background: var(--tt-surface-2);
+    border-color: var(--tt-border);
+  }
+  .tt-dashboard .tt-sidecard.tt-mini .tt-sidecard-banner {
+    display: none;
+  }
+  .tt-dashboard .tt-sidecard.tt-mini:hover,
+  .tt-dashboard .tt-sidecard.tt-mini.active,
+  .tt-dashboard .tt-sidecard.tt-mini:focus-within {
+    transform: none;
+    background: color-mix(in srgb, var(--tt-sidebar-text) 12%, var(--tt-sidebar-2));
+    border-color: color-mix(in srgb, var(--tt-sidebar-text) 20%, transparent);
+    box-shadow: none;
+  }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-sidecard.tt-mini:hover,
+  :root[data-tt-theme="light"] .tt-dashboard .tt-sidecard.tt-mini.active,
+  :root[data-tt-theme="light"] .tt-dashboard .tt-sidecard.tt-mini:focus-within {
+    background: var(--tt-sunken);
+    border-color: var(--tt-border-strong);
+  }
+  .tt-dashboard .tt-sidecard.tt-mini:active { transform: none; }
+  .tt-dashboard .tt-sidecard.tt-mini .tt-mini-avatar {
+    background: color-mix(in srgb, var(--tt-accent) 26%, var(--tt-sidebar));
+    color: var(--tt-sidebar-text);
+    border-color: var(--tt-sidebar-2);
+  }
+  .tt-dashboard .tt-sidecard.tt-mini .tt-mini-name {
+    color: var(--tt-sidebar-text);
+  }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-sidecard.tt-mini .tt-mini-name {
+    color: var(--tt-text) !important;
+    background: none !important;
+    text-shadow: none !important;
+  }
+  .tt-dashboard .tt-sidecard.tt-mini .tt-sidecard-handle {
+    color: var(--tt-sidebar-muted);
+  }
+  .tt-dashboard .tt-sidecard.tt-mini .tt-sidecard-settings.tt-sidebar-settings {
+    color: var(--tt-sidebar-muted);
+  }
+  .tt-dashboard .tt-sidecard.tt-mini .tt-sidecard-settings.tt-sidebar-settings:hover {
+    color: var(--tt-sidebar-text);
+    background: color-mix(in srgb, var(--tt-sidebar-text) 12%, transparent);
+  }
+  .tt-sidecard-nameline { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+  .tt-sidecard-nameline .tt-mini-name { flex: 0 1 auto; min-width: 0; }
+  .tt-sidebadge-chip {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--tt-accent) 22%, transparent);
+    color: var(--tt-accent);
+    box-shadow: none;
+  }
+  .tt-sidebadge-chip svg { display: block; }
+  :root[data-tt-theme="light"] .tt-sidebadge-chip {
+    background: var(--tt-accent-soft);
+    color: var(--tt-primary);
+  }
 
-  /* Compact icon rail: collapsed state and tablet/narrow desktop (751-1100px). */
-  .tt-dashboard.tt-sidebar-collapsed .tt-sidebar { border-radius: var(--tt27-r); padding: 16px 10px 14px; }
+  /* Create CTA: clean flat solid pill */
+  .tt-dashboard .tt-create-wrap { z-index: 60; margin-top: 10px; }
+  .tt-dashboard .tt-post-button {
+    min-height: 44px;
+    border-radius: 999px;
+    background: var(--tt-accent);
+    color: var(--tt-accent-ink);
+    box-shadow: none;
+    font-size: 15px;
+    font-weight: 800;
+    transition: filter .14s ease;
+  }
+  .tt-dashboard .tt-post-button:hover {
+    filter: brightness(1.06);
+    transform: none;
+    box-shadow: none;
+  }
+  .tt-dashboard .tt-post-button:active { transform: scale(.985); }
+  :root[data-tt-theme="light"] .tt-dashboard .tt-post-button {
+    background: var(--tt-primary);
+    color: var(--tt-primary-ink);
+  }
+  .tt-create-menu {
+    border-radius: 14px;
+    border: 1px solid var(--tt-border);
+    box-shadow: 0 12px 32px -12px rgb(0 0 0 / .28);
+  }
+
+  /* Collapsed & narrow desktop icon rail (751-1100px) */
+  .tt-dashboard.tt-sidebar-collapsed .tt-sidebar {
+    border-radius: 0;
+    padding: 16px 10px 14px;
+  }
+  .tt-dashboard.tt-sidebar-collapsed .tt-nav-item {
+    padding: 0;
+    justify-content: center;
+  }
+  .tt-dashboard.tt-sidebar-collapsed .tt-nav-item.active::before {
+    left: -10px;
+  }
+  .tt-dashboard.tt-sidebar-collapsed .tt-post-button {
+    border-radius: 50%;
+  }
+  .tt-dashboard.tt-sidebar-collapsed .tt-sidecard.tt-mini,
+  .tt-dashboard.tt-sidebar-collapsed .tt-sidecard.tt-mini.has-card,
+  .tt-dashboard.tt-sidebar-collapsed .tt-sidecard.tt-mini.theme-gradient,
+  .tt-dashboard.tt-sidebar-collapsed .tt-sidecard.tt-mini.theme-glow,
+  .tt-dashboard.tt-sidebar-collapsed .tt-sidecard.tt-mini.theme-outline {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
   @media (max-width: 1100px) {
-    .tt-dashboard .tt-sidebar { border-radius: var(--tt27-r); padding: 16px 10px 14px; }
+    .tt-dashboard .tt-sidebar {
+      border-radius: 0;
+      padding: 16px 10px 14px;
+    }
+    .tt-dashboard .tt-nav-item {
+      padding: 0;
+      justify-content: center;
+    }
+    .tt-dashboard .tt-nav-item.active::before {
+      left: -10px;
+    }
+    .tt-dashboard .tt-post-button {
+      border-radius: 50%;
+    }
+    .tt-dashboard .tt-sidecard.tt-mini,
+    .tt-dashboard .tt-sidecard.tt-mini.has-card,
+    .tt-dashboard .tt-sidecard.tt-mini.theme-gradient,
+    .tt-dashboard .tt-sidecard.tt-mini.theme-glow,
+    .tt-dashboard .tt-sidecard.tt-mini.theme-outline {
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+
+  /* ---------- 3. Main stage: flush continuous viewport ---------- */
+  .tt-dashboard .tt-main {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--tt-bg);
+    box-shadow: none;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--tt-text) 20%, transparent) transparent;
+  }
+  .tt-dashboard .tt-page {
+    padding: 24px clamp(20px, 3vw, 40px) 48px;
+  }
+  .tt-dashboard .tt-page:has(.tt-feed) {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tt-page-heading h1,
+  .tt-profile-page-heading h1,
+  .tt-cm-page h1 {
+    font-size: clamp(24px, 2vw, 29px);
+    letter-spacing: -.5px;
+  }
+
+  /* ---------- 4. Home feed: flat hairline-divided centre timeline ---------- */
+  .tt-dashboard .tt-feed-layout {
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 640px) 320px;
+    justify-content: center;
+    align-items: stretch;
+    column-gap: 32px;
+    width: 100%;
+    max-width: 1060px;
+    min-height: 100%;
+    margin: 0 auto;
+    padding: 0 24px;
+    box-sizing: border-box;
+  }
+  @media (max-width: 1240px) {
+    .tt-dashboard .tt-feed-layout {
+      grid-template-columns: minmax(0, 660px);
+      padding: 0;
+    }
+    .tt-feed-rail { display: none; }
+  }
+
+  .tt-dashboard .tt-feed {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    min-height: 100%;
+    background: var(--tt-surface);
+    border-left: 1px solid var(--tt27-line);
+    border-right: 1px solid var(--tt27-line);
+  }
+
+  /* Sticky flat underline tab bar (matches mobile DNA, zero blur, zero pill box) */
+  .tt-dashboard .tt-feed > .tt-feed-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    margin: 0;
+    padding: 0 8px;
+    gap: 0;
+    border-radius: 0;
+    border: 0;
+    border-bottom: 1px solid var(--tt27-line);
+    background: color-mix(in srgb, var(--tt-surface) 97%, transparent);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button {
+    position: relative;
+    min-height: 50px;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--tt-text-muted);
+    font-size: 15px;
+    font-weight: 600;
+    transition: background-color .14s ease, color .14s ease;
+  }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button:hover {
+    background: color-mix(in srgb, var(--tt-text) 4%, transparent) !important;
+    color: var(--tt-text);
+  }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button.selected,
+  .tt-dashboard .tt-feed > .tt-feed-tabs button[aria-selected="true"] {
+    color: var(--tt-text);
+    font-weight: 800;
+  }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 0;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: var(--tt27-indicator);
+    transform: translateX(-50%);
+    transition: width .22s cubic-bezier(.3, 1.3, .5, 1);
+  }
+  .tt-dashboard .tt-feed > .tt-feed-tabs button.selected::after,
+  .tt-dashboard .tt-feed > .tt-feed-tabs button[aria-selected="true"]::after {
+    width: 52px;
+  }
+  .tt-cf-more-dot {
+    background: var(--tt27-indicator);
+  }
+
+  /* Compact native inline composer directly under tabs */
+  .tt-dashboard .tt-feed > .tt-composer {
+    gap: 4px;
+    padding: 14px 20px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--tt27-line);
+    border-radius: 0;
+    background: var(--tt-surface);
+    box-shadow: none;
+  }
+  .tt-dashboard .tt-feed > .tt-composer:focus-within {
+    border-color: var(--tt27-line);
+    box-shadow: none;
+  }
+  .tt-dashboard .tt-feed > .tt-composer .tt-composer-main {
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .tt-dashboard .tt-feed > .tt-composer .tt-avatar.large {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+  }
+  .tt-dashboard .tt-feed > .tt-composer textarea {
+    min-height: 42px;
+    padding: 8px 0 4px;
+    font-size: 16px;
+    line-height: 1.4;
+    resize: none;
+  }
+  .tt-dashboard .tt-feed > .tt-composer .tt-composer-footer {
+    margin-left: 52px;
+    padding-top: 6px;
+    border-top: 0;
+  }
+  .tt-dashboard .tt-feed > .tt-composer .tt-composer-tool {
+    width: 34px;
+    height: 34px;
+  }
+  .tt-dashboard .tt-feed > .tt-composer .tt-composer-footer button[type="submit"] {
+    min-height: 34px;
+    padding: 0 18px;
+    font-size: 14px;
+    font-weight: 800;
+  }
+
+  /* Flat hairline-divided post stream */
+  .tt-dashboard .tt-feed > .ttp-list,
+  .tt-dashboard .tt-feed > .ttp-skeletons,
+  .tt-dashboard .tt-feed > .ttp-state {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .tt-dashboard .tt-feed .ttp-list > .ttp-card,
+  .tt-dashboard .tt-feed .ttp-skeletons > .ttp-skel {
+    padding: 14px 20px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--tt27-line);
+    border-radius: 0;
+    background: var(--tt-surface);
+    box-shadow: none;
+    transform: none;
+    transition: background-color .14s ease;
+  }
+  .tt-dashboard .tt-feed .ttp-list > .ttp-card:hover {
+    transform: none;
+    border-color: var(--tt27-line);
+    box-shadow: none;
+    background: color-mix(in srgb, var(--tt-text) 2.5%, var(--tt-surface));
+  }
+  .tt-dashboard .tt-feed .tt-empty-feed {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 56px 24px;
+  }
+  .ttp-card + .ttp-card { margin-top: 0; }
+
+  /* ---------- 5. Right rail: lightweight, airy, hairline ---------- */
+  .tt-feed-rail {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 0 32px;
+  }
+  .tt-rail-card {
+    padding: 14px 16px;
+    border: 1px solid var(--tt27-line);
+    border-radius: 16px;
+    background: var(--tt-surface);
+    box-shadow: none;
+  }
+  .tt-rail-card header { margin-bottom: 8px; }
+  .tt-rail-card h3 {
+    font-size: 15.5px;
+    font-weight: 800;
+    letter-spacing: -.015em;
+  }
+  .tt-rail-list button {
+    border-radius: 10px;
+    transition: background-color .14s ease;
+  }
+
+  /* ---------- 6. Messages: flush edge-to-edge chat ---------- */
+  .tt-dashboard.tt-on-messages .tt-page { padding: 0; }
+  .tt-dashboard.tt-on-messages .ttdm-shell {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    background: var(--tt-surface);
+  }
+  .ttdm-sidebar {
+    background: var(--tt-bg);
+    border-right: 1px solid var(--tt27-line);
+  }
+  .ttdm-contact { border-radius: 10px; }
+  .ttdm-contact.active {
+    background: var(--tt-surface);
+    box-shadow: inset 0 0 0 1px var(--tt27-line);
+  }
+
+  /* ---------- 7. Explore, Profile, Notifications & shared views ---------- */
+  .tt-explore-search {
+    box-shadow: none;
+    border-color: var(--tt27-line);
+    background: var(--tt-surface);
+  }
+
+  /* Clean hairline underline tabs across Explore & Profile */
+  .tt-market-tabs,
+  .tt-public-profile-tabs {
+    padding: 0;
+    gap: 0;
+    border: 0;
+    border-bottom: 1px solid var(--tt27-line);
+    border-radius: 0;
+    background: transparent !important;
+  }
+  .tt-market-tabs button,
+  .tt-public-profile-tabs button {
+    position: relative;
+    min-height: 44px;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--tt-text-muted);
+    font-weight: 600;
+    transition: background-color .14s ease, color .14s ease;
+  }
+  .tt-market-tabs button:hover,
+  .tt-public-profile-tabs button:hover {
+    background: color-mix(in srgb, var(--tt-text) 4%, transparent) !important;
+    color: var(--tt-text);
+  }
+  .tt-market-tabs button.selected,
+  .tt-public-profile-tabs button.selected {
+    color: var(--tt-text);
+    font-weight: 800;
+  }
+  .tt-market-tabs button::after,
+  .tt-public-profile-tabs button::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 0;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: var(--tt27-indicator);
+    transform: translateX(-50%);
+    transition: width .22s cubic-bezier(.3, 1.3, .5, 1);
+  }
+  .tt-market-tabs button.selected::after,
+  .tt-public-profile-tabs button.selected::after {
+    width: 44px;
+  }
+
+  /* Explore trending posts & Notifications: flat hairline-divided lists */
+  .ttp-explore-list,
+  .tt-notification-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border: 1px solid var(--tt27-line);
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--tt-surface);
+    box-shadow: none;
+  }
+  .ttp-explore-list:empty,
+  .tt-notification-list:empty {
+    border: 0;
+    background: transparent;
+  }
+  .ttp-explore-list > .ttp-card {
+    border: 0;
+    border-bottom: 1px solid var(--tt27-line);
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+    transition: background-color .14s ease;
+  }
+  .ttp-explore-list > .ttp-card:hover {
+    transform: none;
+    box-shadow: none;
+    background: color-mix(in srgb, var(--tt-text) 2.5%, var(--tt-surface));
+  }
+  .ttp-explore-list > .ttp-card:last-child { border-bottom: 0; }
+
+  .tt-notification-list > .tt-notification-card {
+    border: 0;
+    border-bottom: 1px solid var(--tt27-line);
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--tt-surface);
+  }
+  .tt-notification-list > .tt-notification-card:last-child { border-bottom: 0; }
+  .tt-notification-list > .tt-notification-card:hover { background: var(--tt-surface-2); }
+
+  /* Post detail: crisp hairline frame & solid sticky header */
+  .ttp-detail {
+    border-radius: 16px;
+    border: 1px solid var(--tt27-line);
+    box-shadow: none;
+  }
+  .ttp-detail-bar {
+    background: var(--tt-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* Create page composer: clean flat card */
+  .tt-create-page .tt-composer {
+    border-radius: 16px;
+    border: 1px solid var(--tt27-line);
+    box-shadow: none;
+  }
+  .tt-create-page .tt-composer:focus-within {
+    border-color: var(--tt-border-strong);
+    box-shadow: none;
+  }
+
+  /* Shared cards across Communities, Saved, Wallet, Profile, Settings, Admin */
+  .tt-cm-card,
+  .tt-cm-header,
+  .tt-cm-channels,
+  .tt-settings-panel,
+  .tt-profile-card,
+  .tt-discovery-card,
+  .tt-token-card,
+  .tt-empty-feed,
+  .tt-profile-empty {
+    border-radius: 16px;
+    border-color: var(--tt27-line);
+    box-shadow: none;
+  }
+  .tt-token-card:hover {
+    transform: none;
+    border-color: var(--tt-border-strong);
+    box-shadow: none;
+  }
+  .tt-search { border-radius: 999px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tt-dashboard .tt-sidecard.tt-mini,
+  .tt-dashboard .tt-feed > .tt-feed-tabs button::after,
+  .tt-market-tabs button::after,
+  .tt-public-profile-tabs button::after {
+    transition: none;
   }
 }
 

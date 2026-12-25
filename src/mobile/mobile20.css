@@ -96,7 +96,7 @@
 
   .tt-dashboard .tt-feed > .ttp-composer { display: none; }
   .ttp-quick-compose {
-    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 12px 14px;
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 74px; padding: 18px 14px 12px;
     border: 0; border-bottom: 1px solid var(--tt-border); background: var(--tt-surface); color: var(--tt-text-muted); text-align: left;
   }
   .ttp-quick-compose:active { background: var(--tt-hover); }
