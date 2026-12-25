@@ -1642,3 +1642,84 @@
   .tt-coin-chart-canvas { height: 255px; }
   .tt-coin-safety-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* TC-112: Coins tab — restore list/card styles dropped by the coin page redesign, and tidy the tab. */
+.tt-token-card.is-clickable { cursor: pointer; }
+.tt-token-card.is-clickable:focus-visible { outline: 2px solid var(--tt-primary); outline-offset: 2px; }
+.tt-token-price.tt-token-valuation { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.tt-token-valuation small {
+  flex: none; margin: 0; padding: 2px 7px; border-radius: 999px;
+  background: var(--tt-surface-2); color: var(--tt-text-muted);
+  font-family: var(--tt-font, inherit); font-size: 10.5px; font-weight: 800; letter-spacing: .08em; line-height: 1.3;
+  text-transform: uppercase;
+}
+.tt-token-skeleton { pointer-events: none; }
+.tt-token-skeleton span { display: block; height: 14px; border-radius: 8px; background: linear-gradient(90deg, var(--tt-surface-2), var(--tt-border), var(--tt-surface-2)); background-size: 200% 100%; animation: tt-coin-shimmer 1.2s ease-in-out infinite; }
+.tt-token-skeleton span:nth-child(1) { height: 40px; border-radius: 50%; width: 40px; }
+.tt-token-skeleton span:nth-child(2) { width: 60%; margin-top: 14px; height: 24px; }
+.tt-token-skeleton span:nth-child(3) { width: 100%; margin-top: 14px; height: 54px; }
+.tt-coins-footer { margin-top: 6px; }
+.tt-search-status.is-inline { margin: 0 0 10px; }
+.tt-token-na { color: var(--tt-text-muted); font-size: .7em; font-weight: 700; letter-spacing: 0; }
+.ttdm-content { overflow-x: clip; }
+
+/* "Launched on TrenchTalk" badge + note */
+.tt-tt-launch-badge { display: inline-flex; align-items: center; flex: none; padding: 3px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--tt-primary) 35%, transparent); background: color-mix(in srgb, var(--tt-primary) 9%, transparent); color: var(--tt-primary); font-size: 10px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; line-height: 1.2; white-space: nowrap; }
+:root[data-tt-theme="midnight"] .tt-tt-launch-badge { border-color: color-mix(in srgb, var(--tt-accent, #c5ff4a) 45%, transparent); background: color-mix(in srgb, var(--tt-accent, #c5ff4a) 14%, transparent); color: var(--tt-accent, #c5ff4a); }
+.tt-coin-id .tt-tt-launch-badge.is-detail { margin-left: 2px; font-size: 9.5px; border-color: rgba(34, 224, 122, .45); background: rgba(34, 224, 122, .12); color: #22e07a; }
+.tt-tt-launch-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--tt-surface-2); color: var(--tt-text-muted); font-size: 13px; line-height: 1.45; }
+
+/* Trending / TrenchTalk segmented pill + Split view on one row */
+.tt-coins-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.tt-coins-filter {
+  display: inline-flex; align-items: center; gap: 2px; flex: none; max-width: 100%;
+  padding: 3px; border: 1px solid var(--tt-border); border-radius: 999px;
+  background: var(--tt-surface-2);
+}
+.tt-coins-filter button {
+  appearance: none; -webkit-appearance: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 32px; padding: 0 15px; margin: 0;
+  border: 0; border-radius: 999px; background: transparent;
+  color: var(--tt-text-muted); font: inherit; font-size: 13.5px; font-weight: 700; line-height: 1;
+  white-space: nowrap; cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.tt-coins-filter button:hover { color: var(--tt-text); }
+.tt-coins-filter button:focus-visible { outline: 2px solid var(--tt-primary); outline-offset: 1px; }
+.tt-coins-filter button.is-on {
+  background: var(--tt-surface); color: var(--tt-primary);
+  box-shadow: var(--tt-shadow-sm, 0 1px 2px rgba(0,0,0,.08)), inset 0 0 0 1px var(--tt-border);
+}
+:root[data-tt-theme="midnight"] .tt-coins-filter { background: var(--tt-sunken, var(--tt-surface-2)); }
+:root[data-tt-theme="midnight"] .tt-coins-filter button.is-on { background: var(--tt-surface-2); color: var(--tt-accent, #b5e86a); box-shadow: inset 0 0 0 1px var(--tt-border-strong, var(--tt-border)); }
+.tt-coins-filter small {
+  display: inline-grid; place-items: center; flex: none;
+  min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 999px; background: color-mix(in srgb, var(--tt-text-muted) 18%, transparent); color: inherit;
+  font-size: 10.5px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.tt-coins-filter button.is-on small { background: var(--tt-primary); color: var(--tt-primary-ink, #fff); }
+:root[data-tt-theme="midnight"] .tt-coins-filter button.is-on small { background: var(--tt-accent, #b5e86a); color: var(--tt-accent-ink, #0e1a08); }
+
+.tt-coins-toolbar .ttpm-split-toggle { display: flex; justify-content: flex-end; margin: 0 0 0 auto; }
+.tt-coins-toolbar .ttpm-split-toggle .ttpm-chip { min-height: 36px; padding: 0 13px; border-color: var(--tt-border); }
+
+/* Tighter, intentional spacing on the Coins tab */
+.tt-explore.is-coins .ttpm-watch { margin: 0; padding: 12px; gap: 9px; border-radius: 18px; }
+.tt-explore.is-coins .tt-token-grid { gap: 12px; }
+
+@media (max-width: 860px) {
+  /* Split view is a desktop layout: hide its toggle and panes on phones/tablets */
+  .tt-explore.is-coins .ttpm-split-toggle,
+  .tt-explore.is-coins .ttpm-split,
+  .tt-explore.is-coins .ttpm-split-loading { display: none !important; }
+}
+@media (max-width: 750px) {
+  .tt-explore.is-coins .ttpm-watch { padding: 11px 12px; border-radius: 18px; }
+  .tt-explore.is-coins .tt-token-card { gap: 12px; padding: 14px; border-radius: 20px; }
+  .tt-explore.is-coins .tt-token-stats > div { padding: 9px 10px; }
+  .tt-explore.is-coins .tt-token-card-footer { padding-top: 10px; }
+  .tt-coins-filter button { min-height: 32px; padding: 0 14px; font-size: 13.5px; }
+}
+

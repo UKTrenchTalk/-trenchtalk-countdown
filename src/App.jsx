@@ -2407,7 +2407,7 @@ useEffect(() => {
 
           {/* EXPLORE */}
           {activePage === "explore" && (
-            <section className="tt-standard-page tt-explore">
+            <section className={`tt-standard-page tt-explore${exploreTab === "coins" ? " is-coins" : ""}`}>
               <div className="tt-page-heading">
                 <div>
                   <span className="tt-eyebrow">DISCOVER TRENCHTALK</span>
@@ -2441,19 +2441,6 @@ useEffect(() => {
 
               {exploreTab === "coins" ? (
                 <>
-                  <div className="tt-market-header">
-                    <div><span className={`tt-live-indicator ${tokenConnected ? "" : "tt-live-offline"}`} />{tokenConnected ? "LIVE SOLANA DATA" : "CONNECTING TO SOLANA DATA"}</div>
-                    <span>{search.trim() ? `${searchResults.length} coin results` : coinsView === "trenchtalk" ? `${ttLaunchCoins.length} launched on TrenchTalk` : `${trendingTokens.length} trending coins`}</span>
-                  </div>
-                  {user && !search.trim() && (
-                    <div className="ttpm-split-toggle">
-                      <button type="button" className={`ttpm-chip ${splitView && watchlist.premium ? "is-on" : ""}`} aria-pressed={Boolean(splitView && watchlist.premium)}
-                        onClick={() => { if (!watchlist.premium) { window.dispatchEvent(new CustomEvent("tt:open-premium")); return; } setSplitView((v) => !v); }}>
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
-                        Split view{!watchlist.premium && <span className="ttpm-lock is-small"><svg viewBox="0 0 24 24" width="9" height="9" aria-hidden="true"><path fill="currentColor" d="M12 1.6c.5 5.3 5.1 9.9 10.4 10.4-5.3.5-9.9 5.1-10.4 10.4C11.5 17.1 6.9 12.5 1.6 12 6.9 11.5 11.5 6.9 12 1.6Z" /></svg>Premium</span>}
-                      </button>
-                    </div>
-                  )}
                   {user && !search.trim() && splitView && watchlist.premium && (
                     <Suspense fallback={<div className="ttpm-split-loading" aria-busy="true" />}>
                       <SplitView watchlist={watchlist.items} trending={trendingTokens} onOpen={setOpenCoin} />
@@ -2461,9 +2448,20 @@ useEffect(() => {
                   )}
                   {user && !search.trim() && <WatchlistStrip onOpen={setOpenCoin} />}
                   {!search.trim() && (
-                    <div className="tt-coins-filter" role="tablist" aria-label="Coin list">
-                      <button type="button" role="tab" aria-selected={coinsView === "trending"} className={coinsView === "trending" ? "is-on" : ""} onClick={() => setCoinsView("trending")}>Trending</button>
-                      <button type="button" role="tab" aria-selected={coinsView === "trenchtalk"} className={coinsView === "trenchtalk" ? "is-on" : ""} onClick={() => setCoinsView("trenchtalk")}>TrenchTalk{ttLaunches.list.length ? <small>{ttLaunches.list.length}</small> : null}</button>
+                    <div className="tt-coins-toolbar">
+                      <div className="tt-coins-filter" role="tablist" aria-label="Coin list">
+                        <button type="button" role="tab" aria-selected={coinsView === "trending"} className={coinsView === "trending" ? "is-on" : ""} onClick={() => setCoinsView("trending")}>Trending</button>
+                        <button type="button" role="tab" aria-selected={coinsView === "trenchtalk"} className={coinsView === "trenchtalk" ? "is-on" : ""} onClick={() => setCoinsView("trenchtalk")}>TrenchTalk{ttLaunches.list.length ? <small>{ttLaunches.list.length}</small> : null}</button>
+                      </div>
+                      {user && !search.trim() && (
+                        <div className="ttpm-split-toggle">
+                          <button type="button" className={`ttpm-chip ${splitView && watchlist.premium ? "is-on" : ""}`} aria-pressed={Boolean(splitView && watchlist.premium)}
+                            onClick={() => { if (!watchlist.premium) { window.dispatchEvent(new CustomEvent("tt:open-premium")); return; } setSplitView((v) => !v); }}>
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
+                            Split view{!watchlist.premium && <span className="ttpm-lock is-small"><svg viewBox="0 0 24 24" width="9" height="9" aria-hidden="true"><path fill="currentColor" d="M12 1.6c.5 5.3 5.1 9.9 10.4 10.4-5.3.5-9.9 5.1-10.4 10.4C11.5 17.1 6.9 12.5 1.6 12 6.9 11.5 11.5 6.9 12 1.6Z" /></svg>Premium</span>}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                   {filteredTrendingTokens.length ? (

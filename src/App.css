@@ -1970,7 +1970,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 /* TC-97: light themes — buttons/pills/badges that used neon lime text on a pale lime tint were washed out. Use dark green instead; Midnight keeps lime. */
 :root:not([data-tt-theme="midnight"]) .tt-coins-filter button.is-on {
-  color: var(--tt-primary); border-color: color-mix(in srgb, var(--tt-primary) 45%, transparent); background: color-mix(in srgb, var(--tt-primary) 10%, var(--tt-surface));
+  color: var(--tt-primary); background: var(--tt-surface);
 }
 :root:not([data-tt-theme="midnight"]) .tt-tt-launch-badge:not(.is-detail) {
   color: var(--tt-primary); border-color: color-mix(in srgb, var(--tt-primary) 35%, transparent); background: color-mix(in srgb, var(--tt-primary) 9%, transparent);
@@ -1989,6 +1989,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 @media (max-width: 360px) {
   .tt-market-tabs.tt-explore-tabs button { padding: 0 2px; font-size: 12.5px; }
+}
+/* TC-112: keep "Communities" fully readable on phones (360-430px) without letting the 4-column bar scroll. */
+@media (max-width: 480px) {
+  .tt-market-tabs.tt-explore-tabs { gap: 2px; padding: 4px 3px; }
+  .tt-market-tabs.tt-explore-tabs button { padding: 0 1px; font-size: 12.5px; letter-spacing: -.15px; }
+}
+@media (max-width: 374px) {
+  .tt-market-tabs.tt-explore-tabs button { font-size: 11.5px; letter-spacing: -.25px; }
 }
 
 /* TC-97: Explore → Communities cards use the full-banner hero look too. */
