@@ -1,10 +1,40 @@
-import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { onAuthStateChanged, signOut } from "firebase/auth";
 
 import { collection, doc, getDoc, getDocFromCache, getDocs, limit, query, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch, onSnapshot } from "firebase/firestore";
 import { withTimeout } from "./loadRecovery.js"; // TC-105
-const Messages = lazy(() => import("./components/Messages.jsx"));
+const loadMessages = () => import("./components/Messages.jsx");
+const loadProfileEditor = () => import("./components/ProfileEditor.jsx");
+const loadProfilePage = () => import("./components/ProfilePage.jsx");
+const loadProfileSettings = () => import("./components/ProfileSettings.jsx");
+const loadLegalPage = () => import("./legal/LegalPage.jsx");
+const loadWalletPage = () => import("./wallet/WalletPage.jsx");
+const loadAdminPage = () => import("./admin/AdminPage.jsx");
+const loadPremiumPage = () => import("./premium/PremiumPage.jsx");
+const loadCommunitiesPage = () => import("./communities/CommunitiesPage.jsx");
+
+const PAGE_LOADERS = {
+  messages: loadMessages,
+  communities: loadCommunitiesPage,
+  wallet: loadWalletPage,
+  profile: loadProfilePage,
+  "public-profile": loadProfilePage,
+  "profile-settings": loadProfileSettings,
+  "profile-customisation": loadProfileEditor,
+  admin: loadAdminPage,
+  premium: loadPremiumPage,
+  legal: loadLegalPage,
+};
+const _prefetched = new Set();
+function prefetchPage(page) {
+  const loader = PAGE_LOADERS[page];
+  if (!loader || _prefetched.has(loader)) return;
+  _prefetched.add(loader);
+  loader().catch(() => { _prefetched.delete(loader); });
+}
+
+const Messages = lazy(loadMessages);
 import EmailVerifyGate, { needsEmailVerification } from "./components/EmailVerifyGate.jsx";
 
 import { auth, db } from "./firebase.js";
@@ -34,9 +64,9 @@ import { usePresenceHeartbeat } from "./presence25.js";
 import { isIncognito } from "./privacy/incognito.js"; // TC-102
 import IncognitoPill from "./privacy/IncognitoPill.jsx"; // TC-102
 
-const ProfileEditor = lazy(() => import("./components/ProfileEditor.jsx"));
-const ProfilePage = lazy(() => import("./components/ProfilePage.jsx"));
-const ProfileSettings = lazy(() => import("./components/ProfileSettings.jsx"));
+const ProfileEditor = lazy(loadProfileEditor);
+const ProfilePage = lazy(loadProfilePage);
+const ProfileSettings = lazy(loadProfileSettings);
 import { applyAppearance, resolvePreferences, APPEARANCE_EVENT } from "./theme.js";
 import Icon from "./components/Icon.jsx";
 const Onboarding = lazy(() => import("./components/Onboarding.jsx"));
@@ -45,7 +75,7 @@ import { holdSplash, releaseSplash } from "./components/Splash.jsx";
 import AccountSwitcher from "./accounts/AccountSwitcher.jsx";
 import { CryptoFeedsButton } from "./feeds/CryptoFeeds.jsx"; // TC-50: ••• crypto feeds picker
 import { forgetCredential } from "./accounts/accountVault.js";
-const LegalPage = lazy(() => import("./legal/LegalPage.jsx"));
+const LegalPage = lazy(loadLegalPage);
 const TermsGate = lazy(() => import("./legal/TermsGate.jsx"));
 import NotAdvice from "./legal/NotAdvice.jsx";
 import { LEGAL_NAV_LINKS, LEGAL_VERSION } from "./legal/legalMeta.js";
@@ -90,13 +120,13 @@ function isBotProfile(item) {
   return false;
 }
 
-const WalletPage = lazy(() => import("./wallet/WalletPage.jsx"));
+const WalletPage = lazy(loadWalletPage);
 const CoinDetail = lazy(() => import("./coins/CoinDetail.jsx")); // out32: chart + stats sheet
-const AdminPage = lazy(() => import("./admin/AdminPage.jsx")); // out29
-const PremiumPage = lazy(() => import("./premium/PremiumPage.jsx")); // TC-46
+const AdminPage = lazy(loadAdminPage); // out29
+const PremiumPage = lazy(loadPremiumPage); // TC-46
 const SplitView = lazy(() => import("./premium/SplitView.jsx")); // TC-47
 import { setFocusPost } from "./communities/focusPost.js";
-const CommunitiesPage = lazy(() => import("./communities/CommunitiesPage.jsx"));
+const CommunitiesPage = lazy(loadCommunitiesPage);
 import JoinedCommunities from "./communities/JoinedCommunities.jsx";
 import CommunityNotifications from "./communities/CommunityNotifications.jsx";
 import { PostsProvider, PostComposer, HomeFeed, PostDetail, SavedPosts, ProfilePosts, ProfileReposts, PostCard, useAuthorPostCount } from "./posts/Posts.jsx"; // out20
@@ -930,6 +960,20 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
   // Your own profile is always fresh in the live-profile cache.
   useEffect(() => { if (user?.uid && profile) primeProfile(user.uid, profile); }, [user?.uid, profile]);
+
+  // Warm the main sidebar tab chunks during browser idle time so tab switches never wait on network fetches.
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    const warm = () => {
+      ["messages", "communities", "profile", "wallet", "profile-settings"].forEach(prefetchPage);
+    };
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(warm, { timeout: 2500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const t = setTimeout(warm, 1800);
+    return () => clearTimeout(t);
+  }, [user?.uid]);
 
   const patchOwnProfile = useCallback((patch) => setProfile((current) => (current ? { ...current, ...patch } : current)), []);
   function openCommunity(id, postId = "") {
@@ -1794,7 +1838,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     if (page === "premium" && activePage !== "premium") premiumBackRef.current = activePage; // TC-48: sheet close goes back
     if (page === "profile-settings" && activePage !== "profile-settings") returnPageRef.current = activePage === "wallet" ? "profile" : activePage;
     if (page === "communities" && activePage === "communities") setActiveCommunityId(null);
-    startTransition(() => setActivePage(page));
+    setActivePage(page);
     if (typeof window !== "undefined" && page !== activePage) window.scrollTo({ top: 0 });
   }
 
@@ -2183,6 +2227,8 @@ useEffect(() => {
               aria-current={activePage === item.id ? "page" : undefined}
               className={`tt-nav-item ${item.id === "premium" ? "is-premium" : ""} ${activePage === item.id ? "active" : ""}`}
               data-tour={item.id === "bookmarks" ? "saved" : item.id}
+              onPointerEnter={() => prefetchPage(item.id)}
+              onFocus={() => prefetchPage(item.id)}
               onClick={() => { navigate(item.id); setMobileSidebarOpen(false); }}
             >
               <span className="tt-nav-icon">
@@ -2206,7 +2252,7 @@ useEffect(() => {
           ))}
         </nav>
 
-        <div className="tt-profile-area" data-tour="profile">
+        <div className="tt-profile-area" data-tour="profile" onPointerEnter={() => { prefetchPage("profile"); prefetchPage("profile-settings"); }}>
           <RailProfile
             uid={user?.uid}
             profile={profile}
@@ -2277,7 +2323,7 @@ useEffect(() => {
             ...(PREMIUM_ENABLED ? [["premium", "spark", "Premium"]] : []), // TC-46 / TC-100
             ...(isStaff ? [["admin", "shield", "Admin"]] : []), // out29: admins only
           ].map(([id, icon, label]) => (
-            <button key={id} type="button" className={activePage === id ? "active" : ""} data-tour={id === "profile-settings" ? "settings" : id} tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => { setMobileSidebarOpen(false); navigate(id); }}>
+            <button key={id} type="button" className={activePage === id ? "active" : ""} data-tour={id === "profile-settings" ? "settings" : id} tabIndex={mobileSidebarOpen ? 0 : -1} onPointerEnter={() => prefetchPage(id)} onFocus={() => prefetchPage(id)} onClick={() => { setMobileSidebarOpen(false); navigate(id); }}>
               <Icon name={icon} size={22} /><span>{label}</span>
             </button>
           ))}
@@ -2803,6 +2849,8 @@ useEffect(() => {
             data-tour={item.id}
             aria-current={activePage === item.id ? "page" : undefined}
             aria-label={item.label}
+            onPointerEnter={() => prefetchPage(item.id)}
+            onFocus={() => prefetchPage(item.id)}
             onClick={() => { setMobileSidebarOpen(false); navigate(item.id); }}
           >
             <span className="tt-tabbar-icon">
