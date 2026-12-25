@@ -46,9 +46,9 @@
   }
 
   .tt-dashboard .tt-brand {
-    margin: 0 0 12px;
-    padding: 6px 10px;
-    border-radius: 10px;
+    margin: 0 0 clamp(18px, 3vh, 30px);
+    padding: 8px 12px;
+    border-radius: 12px;
     background: transparent;
   }
   .tt-dashboard .tt-brand:hover {
@@ -61,18 +61,18 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
-    gap: 2px;
-    padding: 2px 0;
+    gap: clamp(6px, 1.3vh, 14px);
+    padding: 6px 0;
   }
   .tt-dashboard .tt-navigation::-webkit-scrollbar { display: none; }
 
   .tt-dashboard .tt-nav-item {
-    min-height: clamp(40px, 4.9vh, 46px);
+    min-height: clamp(46px, 6.2vh, 56px);
     margin: 0;
-    padding: 0 12px;
-    gap: 13px;
-    border-radius: 10px;
-    font-size: clamp(14.5px, 0.95vw, 15.5px);
+    padding: 0 16px 0 18px;
+    gap: 15px;
+    border-radius: 12px;
+    font-size: clamp(15px, 1.05vw, 16.5px);
     font-weight: 600;
     color: var(--tt-sidebar-muted);
     background: transparent;
@@ -87,13 +87,18 @@
   }
   .tt-dashboard .tt-nav-item:active { transform: none; }
   .tt-dashboard .tt-nav-item .tt-nav-icon {
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
+    flex: none;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
     color: inherit;
     transition: color .14s ease;
+  }
+  .tt-dashboard .tt-nav-item .tt-nav-icon .tt-icon {
+    width: 22px;
+    height: 22px;
   }
   .tt-dashboard .tt-nav-item:hover .tt-nav-icon { background: transparent; }
 
@@ -108,11 +113,11 @@
     display: block;
     content: "";
     position: absolute;
-    left: 0;
-    top: 10px;
-    bottom: 10px;
-    width: 3px;
-    border-radius: 0 3px 3px 0;
+    left: 6px;
+    top: 12px;
+    bottom: 12px;
+    width: 3.5px;
+    border-radius: 999px;
     background: var(--tt-accent);
   }
   .tt-dashboard .tt-nav-item.active .tt-nav-icon {
@@ -138,7 +143,7 @@
   /* Bottom-anchored profile pill: 100% theme-aware (never clashes with custom green profile card colors). */
   .tt-dashboard .tt-profile-area {
     margin-top: auto;
-    padding-top: 12px;
+    padding-top: clamp(14px, 2vh, 22px);
   }
   .tt-dashboard .tt-sidecard.tt-mini,
   .tt-dashboard .tt-sidecard.tt-mini.has-card,
@@ -269,7 +274,11 @@
     justify-content: center;
   }
   .tt-dashboard.tt-sidebar-collapsed .tt-nav-item.active::before {
-    left: -10px;
+    left: 2px;
+    top: 11px;
+    bottom: 11px;
+    width: 3px;
+    border-radius: 999px;
   }
   .tt-dashboard.tt-sidebar-collapsed .tt-post-button {
     border-radius: 50%;
@@ -293,7 +302,11 @@
       justify-content: center;
     }
     .tt-dashboard .tt-nav-item.active::before {
-      left: -10px;
+      left: 2px;
+      top: 11px;
+      bottom: 11px;
+      width: 3px;
+      border-radius: 999px;
     }
     .tt-dashboard .tt-post-button {
       border-radius: 50%;
@@ -307,6 +320,15 @@
       background: transparent;
       box-shadow: none;
     }
+  }
+
+  /* Short desktop windows (<=640px tall): tighten gently so nav scrolls cleanly without overlapping bottom controls. */
+  @media (max-height: 640px) {
+    .tt-dashboard .tt-brand { margin-bottom: 10px; }
+    .tt-dashboard .tt-navigation { gap: 4px; padding: 2px 0; }
+    .tt-dashboard .tt-nav-item { min-height: 38px; }
+    .tt-dashboard .tt-nav-item.active::before { top: 9px; bottom: 9px; }
+    .tt-dashboard .tt-profile-area { padding-top: 10px; }
   }
 
   /* ---------- 3. Main stage: flush continuous viewport ---------- */
@@ -428,7 +450,7 @@
   /* Compact native inline composer directly under tabs */
   .tt-dashboard .tt-feed > .tt-composer {
     gap: 4px;
-    padding: 14px 20px 10px;
+    padding: 22px 20px 10px;
     border: 0;
     border-bottom: 1px solid var(--tt27-line);
     border-radius: 0;
