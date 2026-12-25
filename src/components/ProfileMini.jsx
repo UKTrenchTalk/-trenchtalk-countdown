@@ -3,7 +3,7 @@
 // same fields as the full profile (cardColor, profileTheme, bannerUrl,
 // decoration, nameStyle, badgeText), so everyone's customisation shows up.
 import { DecoratedAvatar, decorationId, nameStyleId } from "./profileCosmetics.jsx";
-import { LiveBotTag, LivePremiumBadge, LiveVerifiedBadge, VerifiedBadge, useLiveProfile } from "../profiles/liveProfiles.jsx";
+import { BotTag, isBotAccount, LiveBotTag, LivePremiumBadge, LiveVerifiedBadge, VerifiedBadge, useLiveProfile } from "../profiles/liveProfiles.jsx";
 import { gateCosmetics } from "../premium/premium.js"; // TC-47
 import IncognitoPill from "../privacy/IncognitoPill.jsx"; // TC-102
 
@@ -43,7 +43,7 @@ function MiniAvatar({ profile, name, className = "" }) {
   return (
     <DecoratedAvatar decoration={profile?.decoration} className={`is-small ${className}`}>
       <span className={`tt-mini-avatar ${shape}`}>
-        {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : <span>{(name || "T")[0]?.toUpperCase()}</span>}
+        {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" loading="lazy" decoding="async" /> : <span>{(name || "T")[0]?.toUpperCase()}</span>}
       </span>
     </DecoratedAvatar>
   );
@@ -51,7 +51,9 @@ function MiniAvatar({ profile, name, className = "" }) {
 
 /** Explore → People card. */
 export function PersonCard({ person: rawPerson, onOpen }) {
-  const person = useGated(rawPerson?.uid, rawPerson);
+  // TC-113: render directly from the Explore publicProfiles snapshot instead of opening an individual
+  // Firestore onSnapshot listener per card (which spawned up to 250+ listeners when opening People).
+  const person = gateCosmetics(rawPerson || {});
   const name = person.displayName || person.name || person.username || "TrenchTalk member";
   const handle = person.username || person.handle || "";
   const open = (event) => {
@@ -68,7 +70,7 @@ export function PersonCard({ person: rawPerson, onOpen }) {
       <div className="tt-mini-body">
         <MiniAvatar profile={person} name={name} />
         <div className="tt-mini-identity">
-          <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2><VerifiedBadge kind={person.verified} size={16} /><LiveBotTag uid={person.uid || person.id} profile={person} /></span>
+          <span className="tt-mini-nameline"><h2 className="tt-mini-name">{name}</h2><VerifiedBadge kind={person.verified} size={16} />{isBotAccount(person.uid || person.id, person) ? <BotTag /> : null}</span>
           <span className="tt-mini-handle">{handle ? `@${handle}` : "TrenchTalk member"}</span>
         </div>
         {person.bio && <p className="tt-mini-bio">{person.bio}</p>}

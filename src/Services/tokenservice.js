@@ -1,4 +1,5 @@
 import { discoverSolanaTokens, searchAllCoins } from "./marketDataService.js";
+import { readTrendingCache } from "../coins/coinData.js";
 
 class TokenService {
   constructor() {
@@ -8,6 +9,11 @@ class TokenService {
     this.started = false;
     this.discoveryTimer = null;
     this.searches = new Map();
+    // TC-113: hydrate cached trending coins synchronously so Coins & Home right-rail render at 0ms on cold open.
+    const cached = readTrendingCache();
+    for (const token of cached) {
+      if (token?.mint) this.tokens.set(token.mint, token);
+    }
   }
 
   connect() {
@@ -21,7 +27,15 @@ class TokenService {
 
   async discover(force = false) {
     try {
-      const found = await discoverSolanaTokens({ force });
+      const found = await discoverSolanaTokens({
+        force,
+        onPartial: (partial) => {
+          // Only push GeckoTerminal partial immediately when we have few/no coins yet.
+          if (this.tokens.size < 8 && Array.isArray(partial) && partial.length) {
+            this.addDiscoveredTokens(partial);
+          }
+        },
+      });
       this.addDiscoveredTokens(found);
     } catch (error) {
       console.error("[TokenService] GeckoTerminal discovery failed:", error);

@@ -83,6 +83,68 @@ import { limits, retryMessage } from "./security/guard.js";
 import { addRateStamp, cooldownMessage } from "./security/rateStamp.js";
 import { guardHuman } from "./security/suspicion.js";
 
+// TC-113: persistent SWR cache for Explore People/Communities + TrenchTalk coin live prices.
+const EXPLORE_LS_PREFIX = "tt-explore-v1:";
+const EXPLORE_FRESH_MS = 5 * 60 * 1000;
+const EXPLORE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const TT_LIVE_LS_KEY = "tt-launch-live-v1";
+
+function serializeExploreRows(collectionName, rows) {
+  if (collectionName === "publicProfiles") {
+    return rows.slice(0, 200).map((r) => ({
+      id: r.id, uid: r.uid || r.id, username: r.username, displayName: r.displayName, name: r.name,
+      bio: r.bio, avatarUrl: r.avatarUrl, bannerUrl: r.bannerUrl, bannerPosition: r.bannerPosition,
+      avatarShape: r.avatarShape, decoration: r.decoration, nameStyle: r.nameStyle, badgeText: r.badgeText,
+      accentColor: r.accentColor, cardColor: r.cardColor, borderColor: r.borderColor, nameColor: r.nameColor,
+      avatarBorderColor: r.avatarBorderColor, profileTheme: r.profileTheme, verified: r.verified,
+      isBot: r.isBot, bot: r.bot, mirrorAccount: r.mirrorAccount, role: r.role, accountType: r.accountType,
+      mirrorSource: r.mirrorSource, incognito: r.incognito, hideFromPeople: r.hideFromPeople,
+    }));
+  }
+  if (collectionName === "communities") {
+    return rows.slice(0, 200).map((r) => ({
+      id: r.id, name: r.name, title: r.title, slug: r.slug, handle: r.handle,
+      description: r.description, bio: r.bio, iconUrl: r.iconUrl, bannerUrl: r.bannerUrl,
+      memberCount: r.memberCount, membersCount: r.membersCount,
+    }));
+  }
+  return null;
+}
+
+function readExploreLs(collectionName) {
+  try {
+    const raw = localStorage.getItem(EXPLORE_LS_PREFIX + collectionName);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.rows) || Date.now() - (parsed.at || 0) > EXPLORE_MAX_AGE_MS) return null;
+    return { rows: parsed.rows, loadedAt: parsed.at };
+  } catch { return null; }
+}
+
+function writeExploreLs(collectionName, rows) {
+  const lean = serializeExploreRows(collectionName, rows);
+  if (!lean) return;
+  try {
+    localStorage.setItem(EXPLORE_LS_PREFIX + collectionName, JSON.stringify({ at: Date.now(), rows: lean }));
+  } catch { /* storage full or blocked */ }
+}
+
+function readTtLiveLs() {
+  try {
+    const raw = localStorage.getItem(TT_LIVE_LS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.data !== "object" || Date.now() - (parsed.at || 0) > EXPLORE_MAX_AGE_MS) return {};
+    return parsed.data || {};
+  } catch { return {}; }
+}
+
+function writeTtLiveLs(map) {
+  try {
+    localStorage.setItem(TT_LIVE_LS_KEY, JSON.stringify({ at: Date.now(), data: map }));
+  } catch { /* ignore */ }
+}
+
 const termsStorageKey = (uid) => `tt-terms-accepted-${uid}`;
 const readLocal = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const writeLocal = (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage blocked */ } };
@@ -677,7 +739,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // TC-59: coins launched through TrenchTalk's Create a memecoin.
   const ttLaunches = useTrenchTalkLaunches();
   const [coinsView, setCoinsView] = useState("trending"); // "trending" | "trenchtalk"
-  const [ttLive, setTtLive] = useState({}); // mint -> live DexScreener coin
+  const [ttLive, setTtLive] = useState(() => readTtLiveLs()); // mint -> live DexScreener coin
 
   const [newTokens, setNewTokens] = useState([]);
 
@@ -961,18 +1023,38 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // Your own profile is always fresh in the live-profile cache.
   useEffect(() => { if (user?.uid && profile) primeProfile(user.uid, profile); }, [user?.uid, profile]);
 
-  // Warm the main sidebar tab chunks during browser idle time so tab switches never wait on network fetches.
+  // Warm the main sidebar tab chunks & Explore People/Communities caches during browser idle time.
   useEffect(() => {
     if (!user?.uid) return undefined;
+    let cancelled = false;
+    const warmCollection = async (colName) => {
+      const mem = exploreCacheRef.current.get(colName) || readExploreLs(colName);
+      if (mem) {
+        exploreCacheRef.current.set(colName, mem);
+        if (Date.now() - mem.loadedAt < EXPLORE_FRESH_MS) return;
+      }
+      try {
+        const snap = await withTimeout(getDocs(query(collection(db, colName), limit(250))), 12_000, "Warmup timeout");
+        if (cancelled) return;
+        const rows = snap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
+        exploreCacheRef.current.set(colName, { rows, loadedAt: Date.now() });
+        writeExploreLs(colName, rows);
+        if (colName === "publicProfiles") for (const row of rows) primeProfile(row.id, row);
+      } catch { /* silent background warmup */ }
+    };
     const warm = () => {
       ["messages", "communities", "profile", "wallet", "profile-settings"].forEach(prefetchPage);
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
+        warmCollection("publicProfiles");
+        warmCollection("communities");
+      }
     };
     if (typeof window !== "undefined" && "requestIdleCallback" in window) {
       const id = window.requestIdleCallback(warm, { timeout: 2500 });
-      return () => window.cancelIdleCallback(id);
+      return () => { cancelled = true; window.cancelIdleCallback(id); };
     }
     const t = setTimeout(warm, 1800);
-    return () => clearTimeout(t);
+    return () => { cancelled = true; clearTimeout(t); };
   }, [user?.uid]);
 
   const patchOwnProfile = useCallback((patch) => setProfile((current) => (current ? { ...current, ...patch } : current)), []);
@@ -1531,7 +1613,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     return () => { controller.abort(); clearTimeout(timer); };
   }, [search, activePage, exploreTab]);
 
-  // Load each Explore collection at most once every five minutes.
+  // Load each Explore collection with in-memory + localStorage SWR cache (0ms render, silent refresh).
   // Search is performed against the cached rows in memory, not by rereading Firestore.
   useEffect(() => {
     if (activePage !== "explore" || exploreTab === "coins") {
@@ -1549,56 +1631,61 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
           ? "publicProfiles"
           : "communities";
 
+    const filterPeople = (list) => list.filter((item) => item.id !== user?.uid && !isBotProfile(item) && !isIncognito(item)); // TC-102
+
     async function loadExploreCollection() {
-      const cached = exploreCacheRef.current.get(collectionName);
-      const cacheIsFresh =
-        cached &&
-        Date.now() - cached.loadedAt < 5 * 60 * 1000;
-      if (!cacheIsFresh) setExploreLoading(true);
+      let cached = exploreCacheRef.current.get(collectionName);
+      if (!cached && (collectionName === "publicProfiles" || collectionName === "communities")) {
+        cached = readExploreLs(collectionName);
+        if (cached) exploreCacheRef.current.set(collectionName, cached);
+      }
+      const hasWarm = Boolean(cached?.rows?.length);
+      const cacheIsFresh = Boolean(cached && Date.now() - cached.loadedAt < EXPLORE_FRESH_MS);
+
       setExploreError("");
+      if (hasWarm) {
+        const warmRows = exploreTab === "people" ? filterPeople(cached.rows) : cached.rows;
+        setExploreSourceRows(warmRows);
+        setExploreLoading(false);
+        if (cacheIsFresh && exploreReload === 0) return;
+      } else {
+        setExploreSourceRows([]);
+        setExploreResults([]);
+        setExploreLoading(true);
+      }
 
       try {
-        let rows;
+        // Hard cap the number of documents read per collection load.
+        const collectionQuery = query(
+          collection(db, collectionName),
+          limit(250)
+        );
 
-        if (cacheIsFresh) {
-          rows = cached.rows;
-        } else {
-          // Hard cap the number of documents read per collection load.
-          const collectionQuery = query(
-            collection(db, collectionName),
-            limit(250)
-          );
+        // TC-105: a wedged read used to leave Explore on "Loading..." until the app was restarted.
+        const snapshot = await withTimeout(getDocs(collectionQuery), 15_000, "Explore load timed out");
+        const rawRows = snapshot.docs.map((entry) => ({
+          id: entry.id,
+          ...entry.data()
+        }));
 
-          // TC-105: a wedged read used to leave Explore on "Loading..." until the app was restarted.
-          const snapshot = await withTimeout(getDocs(collectionQuery), 15_000, "Explore load timed out");
-          rows = snapshot.docs.map((entry) => ({
-            id: entry.id,
-            ...entry.data()
-          }));
-
-          exploreCacheRef.current.set(collectionName, {
-            rows,
-            loadedAt: Date.now()
-          });
-        }
-
-        if (exploreTab === "people") {
-          rows = rows.filter((item) => item.id !== user?.uid && !isBotProfile(item) && !isIncognito(item)); // TC-102: incognito accounts are hidden from People
+        exploreCacheRef.current.set(collectionName, {
+          rows: rawRows,
+          loadedAt: Date.now()
+        });
+        writeExploreLs(collectionName, rawRows);
+        if (collectionName === "publicProfiles") {
+          for (const row of rawRows) primeProfile(row.id, row);
         }
 
         if (!cancelled) {
-          setExploreSourceRows(rows);
+          setExploreSourceRows(exploreTab === "people" ? filterPeople(rawRows) : rawRows);
         }
       } catch (error) {
         console.error(`Explore ${exploreTab} lookup failed:`, error);
 
-        if (!cancelled) {
+        if (!cancelled && !hasWarm) {
           setExploreSourceRows([]);
           setExploreResults([]);
-          // A missing posts/communities collection, or a list rule that
-          // fails while the collection is empty, is shown as an empty state.
-          // People stays as a real error so we never hide accounts behind
-          // "no people yet" if the read actually failed.
           const treatAsEmpty = isMissingCollectionError(error) && exploreTab !== "people";
           setExploreError(treatAsEmpty ? "" : "retry");
         }
@@ -2071,7 +2158,11 @@ useEffect(() => {
     const load = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       lookupTokens("solana", ttLaunches.list.map(r => r.mint), { ttl: 30_000 })
-        .then(coins => { if (live) setTtLive(Object.fromEntries(coins.map(c => [String(c.mint).toLowerCase(), c]))); })
+        .then(coins => {
+          const map = Object.fromEntries(coins.map(c => [String(c.mint).toLowerCase(), c]));
+          writeTtLiveLs(map);
+          if (live) setTtLive(map);
+        })
         .catch(() => {});
     };
     load();

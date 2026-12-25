@@ -112,7 +112,7 @@ export function LiveVerifiedBadge({ uid, size, className }) {
   return <VerifiedBadge kind={p.verified} size={size} className={className} />;
 }
 /** TC-50: mirrored crypto feed accounts (X mirror) get a small "BOT" tag. */
-function isBotAccount(uid, profile) {
+export function isBotAccount(uid, profile) {
   return profile?.mirrorAccount === true || String(uid || "").startsWith("xmirror_");
 }
 export function BotTag({ className = "" }) {

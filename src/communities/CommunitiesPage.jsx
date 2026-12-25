@@ -228,6 +228,65 @@ function CreateModal({ user, profile, onClose, onCreated }) {
   );
 }
 
+
+// TC-113: SWR cache (in-memory + localStorage) so Communities & Hot/Biggest/Joined tabs render at 0ms.
+const COMM_CACHE_PREFIX = "tt-comm-list-v1:";
+const COMM_FRESH_MS = 5 * 60 * 1000;
+const COMM_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const _commMem = new Map();
+if (typeof window !== "undefined") {
+  window.addEventListener("tt-account-changed", () => {
+    for (const k of [..._commMem.keys()]) if (k.startsWith("mine:")) _commMem.delete(k);
+  });
+}
+function readCommCache(key) {
+  const mem = _commMem.get(key);
+  if (mem) return mem;
+  try {
+    const raw = localStorage.getItem(COMM_CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.items) || Date.now() - (parsed.at || 0) > COMM_MAX_AGE_MS) return null;
+    const entry = { items: parsed.items, at: parsed.at, cursor: null, done: Boolean(parsed.done) };
+    _commMem.set(key, entry);
+    return entry;
+  } catch { return null; }
+}
+function writeCommCache(key, items, { cursor = null, done = true } = {}) {
+  const entry = { items, at: Date.now(), cursor, done };
+  _commMem.set(key, entry);
+  try {
+    const lean = items.slice(0, 40).map((c) => ({
+      id: c.id, name: c.name, title: c.title, slug: c.slug, description: c.description, bio: c.bio,
+      iconUrl: c.iconUrl, bannerUrl: c.bannerUrl, memberCount: c.memberCount, membersCount: c.membersCount,
+      tags: c.tags, visibility: c.visibility, accessMode: c.accessMode, ownerUid: c.ownerUid, verified: c.verified,
+    }));
+    localStorage.setItem(COMM_CACHE_PREFIX + key, JSON.stringify({ at: entry.at, done, items: lean }));
+  } catch { /* storage full or blocked */ }
+}
+let _featuredCache = null;
+function readFeaturedCache(fid) {
+  if (_featuredCache?.id === fid) return _featuredCache.doc;
+  try {
+    const raw = localStorage.getItem(COMM_CACHE_PREFIX + "feat:" + fid);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || Date.now() - (parsed.at || 0) > COMM_MAX_AGE_MS) return null;
+    _featuredCache = { id: fid, doc: parsed.doc };
+    return parsed.doc;
+  } catch { return null; }
+}
+function writeFeaturedCache(fid, data) {
+  _featuredCache = { id: fid, doc: data };
+  try {
+    localStorage.setItem(COMM_CACHE_PREFIX + "feat:" + fid, JSON.stringify({ at: Date.now(), doc: data ? {
+      id: data.id, name: data.name, title: data.title, slug: data.slug, description: data.description,
+      iconUrl: data.iconUrl, bannerUrl: data.bannerUrl, memberCount: data.memberCount, tags: data.tags,
+      visibility: data.visibility, accessMode: data.accessMode,
+    } : null }));
+  } catch { /* ignore */ }
+}
+
 const TABS = [
   ["trending", "Hot"],
   ["members", "Biggest"],
@@ -237,9 +296,9 @@ const TABS = [
 export default function CommunitiesPage({ user, profile, communityId, onSelect, onOpenProfile, notifications = [], onMessages, createRequested = false, onCreateHandled }) {
   const [tab, setTab] = useState("trending");
   const [tag, setTag] = useState("");
-  const [items, setItems] = useState(null);
+  const [items, setItems] = useState(() => readCommCache("trending:_")?.items ?? null);
   const [cursor, setCursor] = useState(null);
-  const [done, setDone] = useState(true);
+  const [done, setDone] = useState(() => readCommCache("trending:_")?.done ?? true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -247,7 +306,7 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
   const [joinedIds, setJoinedIds] = useState(() => new Set());
   const [creating, setCreating] = useState(false);
   const [featuredCfg, setFeaturedCfg] = useState(null);
-  const [featuredDoc, setFeaturedDoc] = useState(null);
+  const [featuredDoc, setFeaturedDoc] = useState(() => readFeaturedCache("trenchtalkhq"));
   useEffect(() => { if (createRequested) { setCreating(true); onCreateHandled?.(); } }, [createRequested]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busyId, setBusyId] = useState("");
 
@@ -259,24 +318,54 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
 
   useEffect(() => {
     const fid = featuredCfg?.featuredCommunityId || "trenchtalkhq";
+    const warm = readFeaturedCache(fid);
+    if (warm) setFeaturedDoc(warm);
     let live = true;
     getDoc(doc(db, "communities", fid)).then(snap => {
-      if (live) setFeaturedDoc(snap.exists() ? { id: snap.id, ...snap.data() } : null);
-    }).catch(() => { if (live) setFeaturedDoc(null); });
+      const next = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+      writeFeaturedCache(fid, next);
+      if (live) setFeaturedDoc(next);
+    }).catch(() => { if (live && !warm) setFeaturedDoc(null); });
     return () => { live = false; };
   }, [featuredCfg?.featuredCommunityId]);
 
   const load = useCallback(async () => {
-    setItems(null); setError("");
+    const cacheKey = tab === "mine" ? `mine:${user.uid}` : `${tab}:${tag || "_"}`;
+    const cached = readCommCache(cacheKey);
+    const hasWarm = Boolean(cached && Array.isArray(cached.items));
+    setError("");
+    if (hasWarm) {
+      setItems(cached.items);
+      setCursor(cached.cursor || null);
+      setDone(cached.done);
+      // Skip network hit only when browse list already has a live cursor & is fresh.
+      if (Date.now() - cached.at < COMM_FRESH_MS && (tab === "mine" || cached.cursor || cached.done)) return;
+    } else {
+      setItems(null);
+    }
     try {
       if (tab === "mine") {
-        const mine = await pruneMyCommunities(user.uid, await listMyCommunities(user.uid));
+        const mine = await listMyCommunities(user.uid);
+        writeCommCache(cacheKey, mine, { cursor: null, done: true });
         setItems(mine); setDone(true); setCursor(null);
+        // TC-113: verify membership staleness in the background without blocking initial render.
+        if (mine.length) {
+          pruneMyCommunities(user.uid, mine).then((pruned) => {
+            if (pruned.length !== mine.length) {
+              writeCommCache(cacheKey, pruned, { cursor: null, done: true });
+              setItems(pruned);
+            }
+          }).catch(() => {});
+        }
       } else {
         const page = await listCommunities({ sort: tab, tag });
+        writeCommCache(cacheKey, page.items, { cursor: page.cursor, done: page.done });
         setItems(page.items); setCursor(page.cursor); setDone(page.done);
       }
-    } catch (loadError) { console.error(loadError); setItems([]); setError("Couldn't load communities."); }
+    } catch (loadError) {
+      console.error(loadError);
+      if (!hasWarm) { setItems([]); setError("Couldn't load communities."); }
+    }
   }, [tab, tag, user.uid]);
   useEffect(() => { if (!communityId) load(); }, [load, communityId]);
 

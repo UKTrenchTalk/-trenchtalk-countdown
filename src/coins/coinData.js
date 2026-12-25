@@ -207,17 +207,43 @@ function coinFromCoinGecko(row) {
   };
 }
 
+/* ------------------------ persistent trending cache ------------------------ */
+const TRENDING_CACHE_KEY = "tt-trending-coins-v1";
+const TRENDING_CACHE_MAX_AGE = 24 * 60 * 60 * 1000;
+
+export function readTrendingCache() {
+  try {
+    const raw = localStorage.getItem(TRENDING_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.coins) || Date.now() - (parsed.at || 0) > TRENDING_CACHE_MAX_AGE) return [];
+    return parsed.coins;
+  } catch {
+    return [];
+  }
+}
+
+export function writeTrendingCache(coins) {
+  try {
+    if (!Array.isArray(coins) || !coins.length) return;
+    localStorage.setItem(TRENDING_CACHE_KEY, JSON.stringify({ at: Date.now(), coins: coins.slice(0, 60) }));
+  } catch { /* storage full or blocked */ }
+}
+
 /* ------------------------------ token lookups ------------------------------ */
-/** Fresh DexScreener data for up to 30 tokens per request (one chain). */
+/** Fresh DexScreener data for up to 30 tokens per request (one chain), fetched in parallel. */
 export async function lookupTokens(chainId, addresses, { signal, ttl = 45_000 } = {}) {
   const unique = [...new Set(addresses.filter(Boolean))];
-  const out = [];
-  for (let i = 0; i < unique.length; i += 30) {
-    const batch = unique.slice(i, i + 30);
+  if (!unique.length) return [];
+  const batches = [];
+  for (let i = 0; i < unique.length; i += 30) batches.push(unique.slice(i, i + 30));
+  const results = await Promise.allSettled(batches.map(async (batch) => {
     const pairs = await getJson(`${DS}/tokens/v1/${chainId}/${batch.join(",")}`, { signal, ttl });
     const wanted = new Set(batch);
-    out.push(...coinsFromPairs((Array.isArray(pairs) ? pairs : []).filter(p => wanted.has(p.baseToken?.address))));
-  }
+    return coinsFromPairs((Array.isArray(pairs) ? pairs : []).filter(p => wanted.has(p.baseToken?.address)));
+  }));
+  const out = [];
+  for (const r of results) if (r.status === "fulfilled") out.push(...r.value);
   return out;
 }
 
@@ -230,7 +256,7 @@ export async function lookupToken(chainId, address, { signal, ttl = 30_000 } = {
 /* -------------------------------- discovery -------------------------------- */
 // Trending Solana coins: GeckoTerminal trending pools (what is moving) -> DexScreener for accurate MC/FDV,
 // summed liquidity/volume and logos. Falls back to GeckoTerminal's own numbers if DexScreener is down.
-export async function discoverTrending({ force = false } = {}) {
+export async function discoverTrending({ force = false, onPartial } = {}) {
   const ttl = force ? 0 : 90_000;
   const pages = await Promise.allSettled([1, 2].map(page => getJson(`${GT}/networks/solana/trending_pools?include=base_token&page=${page}&duration=24h`, { ttl })));
   const pools = [];
@@ -263,6 +289,12 @@ export async function discoverTrending({ force = false } = {}) {
     });
   }
   const order = [...fallback.keys()];
+  // TC-113: stream GeckoTerminal's prices/MCs/volumes/logos right away so Coins never waits on DexScreener.
+  if (typeof onPartial === "function" && order.length) {
+    const initial = order.map(address => fallback.get(address));
+    const initialUsable = initial.filter(coin => coin.market?.marketCapOrFdv);
+    onPartial(initialUsable.length >= 8 ? initialUsable : initial);
+  }
   let fresh = [];
   try { fresh = await lookupTokens("solana", order, { ttl }); } catch { /* use GeckoTerminal numbers */ }
   const byMint = new Map(fresh.map(coin => [coin.mint, coin]));
@@ -275,7 +307,9 @@ export async function discoverTrending({ force = false } = {}) {
   // Trending is for coins people trade: skip bridged assets, tokenised stocks and stablecoins whose
   // supply data on this chain gives no usable market cap (they'd only show "MC unavailable").
   const usable = coins.filter(coin => coin.market?.marketCapOrFdv);
-  return usable.length >= 8 ? usable : coins;
+  const finalList = usable.length >= 8 ? usable : coins;
+  writeTrendingCache(finalList);
+  return finalList;
 }
 
 /* ---------------------------------- search --------------------------------- */

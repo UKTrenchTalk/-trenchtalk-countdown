@@ -3,8 +3,8 @@
 // pool's memecoin valuation, and downloaded CoinGecko's whole coin list before every first search.
 import { discoverTrending, searchCoins, lookupTokens } from "../coins/coinData.js";
 
-export async function discoverSolanaTokens({ force = false } = {}) {
-  return discoverTrending({ force });
+export async function discoverSolanaTokens({ force = false, onPartial } = {}) {
+  return discoverTrending({ force, onPartial });
 }
 
 export async function searchAllCoins(term, options = {}) {
