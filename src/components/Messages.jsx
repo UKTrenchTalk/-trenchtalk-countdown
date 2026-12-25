@@ -6,7 +6,7 @@
 // Looks: grouped bubbles with in-bubble times and sent/seen ticks, day separators, send animation, a full-screen
 // image viewer, and a photo-gallery picker with previews, removal and on-device compression before upload.
 import SwipeRow from "./SwipeToReply.jsx"; // TC-55: swipe right on a message to reply
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, lazy, memo, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy,
   query, serverTimestamp, setDoc, startAfter, updateDoc, increment, writeBatch, arrayUnion
@@ -26,7 +26,11 @@ import { guardHuman } from "../security/suspicion.js";
 import "../messages44.css";
 import { useMentionPicker, renderMentions } from "../mentions/MentionPicker.jsx"; // TC-54
 import { dispatchMentions, markMentionsRead, useUnreadMentions } from "../mentions/mentionService.js";
-import { GroupInfoModal, GroupSvg, InviteCard, MoneySvg, NativeGroupBadge, SendMoneyModal, SettingsSvg, TransferCard } from "./ChatExtras.jsx";
+import { GroupSvg, MoneySvg, NativeGroupBadge, SettingsSvg } from "./ChatIcons.jsx";
+const GroupInfoModal = lazy(() => import("./ChatExtras.jsx").then(m => ({ default: m.GroupInfoModal })));
+const SendMoneyModal = lazy(() => import("./ChatExtras.jsx").then(m => ({ default: m.SendMoneyModal })));
+const TransferCard = lazy(() => import("./ChatExtras.jsx").then(m => ({ default: m.TransferCard })));
+const InviteCard = lazy(() => import("./ChatExtras.jsx").then(m => ({ default: m.InviteCard })));
 import { REACTION_LABELS } from "./ReactionIcons.jsx";
 import { uploadProfileImage } from "../Services/cloudinaryService.js";
 
@@ -277,9 +281,9 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
           {!isImage && message.type === "video" && safeUrl(message.attachment?.url) && <video className="ttdm-video" src={message.attachment.url} controls preload="metadata" playsInline />}
           {!isImage && message.type !== "video" && safeUrl(message.attachment?.url) && <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noopener noreferrer" download><span><Icon name="paperclip" size={18} /></span><div><b>{message.attachment.name}</b><small>{((message.attachment.size || 0) / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}
           {isTransfer
-            ? <TransferCard message={message} mine={mine} meUid={meUid} myName={me?.displayName || "Member"} onToast={actions.toast} />
+            ? <Suspense fallback={null}><TransferCard message={message} mine={mine} meUid={meUid} myName={me?.displayName || "Member"} onToast={actions.toast} /></Suspense>
             : isInvite
-            ? <InviteCard message={inviteMessage} mine={mine} me={me} meUid={meUid} onJoinGroup={actions.openGroup} onToast={actions.toast} />
+            ? <Suspense fallback={null}><InviteCard message={inviteMessage} mine={mine} me={me} meUid={meUid} onJoinGroup={actions.openGroup} onToast={actions.toast} /></Suspense>
             : hasText && <p className="ttdm-text">{renderMentions(message.text, me?.username)}{meta}</p>}
         </>}
         {(!hasText || message.deleted) && !editing && meta}
@@ -1454,7 +1458,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       onClose={() => setViewer(null)}
     />}
   {groupOpen && <NewGroupModal me={user} profile={profile} friends={contacts.filter(c => !c.isGroup)} onClose={() => setGroupOpen(false)} onCreated={(id) => { pendingActiveRef.current = id; setActiveUid(id); setMobileChatOpen(true); setError(""); setGroupOpen(false); }} />}
-  {groupInfoOpen && isGroup && activeContact && <GroupInfoModal
+  {groupInfoOpen && isGroup && activeContact && <Suspense fallback={null}><GroupInfoModal
     groupId={activeContact.uid}
     groupName={groupMeta.name || activeContact.displayName}
     groupAvatarUrl={groupAvatar}
@@ -1469,8 +1473,8 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     onClose={() => setGroupInfoOpen(false)}
     onOpenProfile={openProfile}
     onLeftOrDeleted={() => { setActiveUid(""); setMobileChatOpen(false); }}
-  />}
-  {sendMoneyOpen && activeContact && conversationId && <SendMoneyModal
+  /></Suspense>}
+  {sendMoneyOpen && activeContact && conversationId && <Suspense fallback={null}><SendMoneyModal
     me={user}
     myName={senderName()}
     myAvatar={profile?.avatarUrl || user.photoURL || ""}
@@ -1481,7 +1485,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     groupMembers={groupMembers}
     onClose={() => setSendMoneyOpen(false)}
     onSent={(res) => showPayToast(`Sent ${res.amount} ${res.asset} in chat!`)}
-  />}
+  /></Suspense>}
   {payToast && <button type="button" className="ttdm-pay-toast" role="status" title="Dismiss" onClick={() => setPayToast("")}><span className="ttpm-toast-dot" aria-hidden="true" /><span>{payToast}</span><span className="ttpm-toast-x" aria-hidden="true">×</span></button>}
   </section>;
 }

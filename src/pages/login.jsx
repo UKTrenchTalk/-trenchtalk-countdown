@@ -715,7 +715,6 @@ export default function Login({ finishProfileFor = null, onProfileFinished = nul
   return (
     <div ref={rootRef} className={`tt-lg ${entered ? "is-in" : ""} ${kbOpen ? "is-kb" : ""} ${isRegister ? "is-register" : ""}`}>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap');
 
         /* out13b: motion-graphics login. Split hero + borderless form. No grid, no boxed cards. */
         * { box-sizing: border-box; }

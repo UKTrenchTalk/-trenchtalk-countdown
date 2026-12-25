@@ -220,7 +220,7 @@ export const UserAvatar = memo(function UserAvatar({ uid, fallback, size = 40, d
   const shape = p.avatarShape === "rounded" || p.avatarShape === "square" ? "is-rounded" : "";
   const face = (
     <span className={`tt-uavatar ${shape} ${ring ? "has-ring" : ""}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>
-      {p.avatarUrl ? <img src={p.avatarUrl} alt="" loading="lazy" draggable="false" /> : <span>{name[0]?.toUpperCase() || "T"}</span>}
+      {p.avatarUrl ? <img src={p.avatarUrl} alt="" loading="lazy" decoding="async" draggable="false" /> : <span>{name[0]?.toUpperCase() || "T"}</span>}
     </span>
   );
   return (

@@ -5,7 +5,7 @@
 @media (max-width: 750px) {
   .tt23-todiscord { display: inline-flex; margin-bottom: 8px; }
   .tt23-hub { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 0; margin: -4px -12px 0; min-height: calc(100dvh - var(--tt-topbar-h, 56px) - var(--tt-tabbar-h, 60px) - 24px - env(safe-area-inset-bottom)); }
-  .tt23-rail { position: sticky; top: calc(var(--tt-topbar-h, 56px) + env(safe-area-inset-top)); align-self: start; display: flex; flex-direction: column; align-items: center; gap: 10px; height: calc(100dvh - var(--tt-topbar-h, 56px) - var(--tt-tabbar-h, 60px) - 24px - env(safe-area-inset-top)); padding: 10px 0 80px; overflow-y: auto; scrollbar-width: none; background: color-mix(in srgb, var(--tt-surface-2) 85%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-right: 1px solid var(--tt-border); }
+  .tt23-rail { position: sticky; top: calc(var(--tt-topbar-h, 56px) + env(safe-area-inset-top)); align-self: start; display: flex; flex-direction: column; align-items: center; gap: 10px; height: calc(100dvh - var(--tt-topbar-h, 56px) - var(--tt-tabbar-h, 60px) - 24px - env(safe-area-inset-top)); padding: 10px 0 80px; overflow-y: auto; scrollbar-width: none; background: color-mix(in srgb, var(--tt-surface-2) 85%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-right: 1px solid var(--tt-border); }
   .tt23-rail::-webkit-scrollbar { display: none; }
   .tt23-rail-btn { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border: 0; border-radius: 16px; background: var(--tt-surface); color: var(--tt-text); box-shadow: inset 0 0 0 1px var(--tt-border); cursor: pointer; transition: transform .12s, background .15s; }
   .tt23-rail-btn:active, .tt23-rail-item:active .tt23-rail-icon { transform: scale(.92); }
@@ -74,7 +74,7 @@
   .tt23-join .tt-cm-join { width: 100%; }
 
   /* channel options sheet */
-  .tt23-sheet { padding: 6px 12px calc(14px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--tt-surface) 94%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+  .tt23-sheet { padding: 6px 12px calc(14px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--tt-surface) 94%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   .tt23-sheet-head { display: flex; align-items: center; gap: 10px; padding: 4px 4px 12px; }
   .tt23-sheet-head b { display: flex; align-items: center; gap: 6px; font-family: var(--tt-display); font-size: 18px; color: var(--tt-text); }
   .tt23-sheet-group { display: grid; margin-bottom: 10px; border-radius: 16px; overflow: hidden; background: var(--tt-surface-2); box-shadow: inset 0 0 0 1px var(--tt-border); }
@@ -109,7 +109,7 @@
   .tt23-rail-btn, .tt23-rail-icon { width: 44px !important; height: 44px !important; }
   .tt23-rail-item { height: 46px; }
   .tt23-hub:has(.tt24-search) .tt23-rail { position: fixed; left: 6px; top: 50%; transform: translateY(-50%); z-index: 96; align-self: auto; }
-  .tt24-search { position: fixed; z-index: 95; top: calc(var(--tt-topbar-h, 56px) + env(safe-area-inset-top) + 8px); left: 70px; right: 8px; bottom: calc(var(--tt-tabbar-h, 60px) + 22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; border-radius: 22px; overflow: hidden; background: var(--tt-surface); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); border: 1px solid var(--tt-border); box-shadow: 0 18px 50px -20px rgb(0 0 0 / .5); animation: tt24-pop .22s var(--tt-ease, ease) both; }
+  .tt24-search { position: fixed; z-index: 95; top: calc(var(--tt-topbar-h, 56px) + env(safe-area-inset-top) + 8px); left: 70px; right: 8px; bottom: calc(var(--tt-tabbar-h, 60px) + 22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; border-radius: 22px; overflow: hidden; background: var(--tt-surface); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--tt-border); box-shadow: 0 18px 50px -20px rgb(0 0 0 / .5); animation: tt24-pop .22s var(--tt-ease, ease) both; }
   @keyframes tt24-pop { from { opacity: 0; transform: translateX(16px) scale(.98); } }
   .tt24-search-head { display: flex; align-items: center; gap: 6px; padding: 10px 8px 6px 10px; }
   .tt24-search-input { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 8px 0 12px; border-radius: 14px; background: var(--tt-surface-2); border: 1px solid var(--tt-border); color: var(--tt-text-muted); }

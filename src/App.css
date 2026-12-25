@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
 /* =====================================================================
    TRENCHTALK — App.css (rewritten)
@@ -448,7 +447,7 @@ button:disabled { cursor: not-allowed; }
     height: calc(var(--tt-topbar-h) + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
     background: color-mix(in srgb, var(--tt-bg) 84%, transparent);
-    -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--tt-border);
   }
   .tt-mobile-avatar, .tt-mobile-icon-button {
@@ -637,7 +636,7 @@ button:disabled { cursor: not-allowed; }
   width: 100%; max-width: 1040px; margin: 0 auto;
 }
 .tt-dashboard .tt-feed { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
-.tt-dashboard .tt-feed > .tt-feed-tabs { position: sticky; top: 12px; z-index: 5; box-shadow: var(--tt-shadow); backdrop-filter: blur(10px); }
+.tt-dashboard .tt-feed > .tt-feed-tabs { position: sticky; top: 12px; z-index: 5; box-shadow: var(--tt-shadow); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 
 .tt-composer {
   display: flex; flex-direction: column; gap: 10px;
@@ -1484,7 +1483,7 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
 .ttpe-settings-group { box-shadow: var(--tt-shadow-sm); }
 .ttpe-choice-row button { min-height: 38px; transition: background-color .12s ease, border-color .12s ease, transform .12s ease; }
 .ttpe-choice-row button:active { transform: scale(.97); }
-.ttpe-save-row { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: var(--tt-shadow); }
+.ttpe-save-row { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: var(--tt-shadow); }
 
 @media (max-width: 750px) {
   .tt-public-profile-card .tt-public-profile-banner { min-height: 120px; }
@@ -1517,7 +1516,7 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
   /* bottom tab bar: surface colour, pill active indicator, labels */
   .tt-dashboard .tt-tabbar {
     background: color-mix(in srgb, var(--tt-surface) 92%, transparent);
-    -webkit-backdrop-filter: saturate(1.4) blur(16px); backdrop-filter: saturate(1.4) blur(16px);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
     border-top: .5px solid var(--tt-border-strong); box-shadow: none;
   }
   .tt-tabbar-item { gap: 2px; color: var(--tt-text-faint); font-size: 10.5px; font-weight: 600; }
@@ -1546,7 +1545,7 @@ button.tt-profile-stat:hover span, a.tt-profile-stat:hover span { text-decoratio
   .tt-dashboard .tt-feed { gap: 0; }
   .tt-dashboard .tt-feed > .tt-feed-tabs {
     top: calc(var(--tt-topbar-h) + env(safe-area-inset-top)); margin: 0; padding: 0; border-radius: 0;
-    background: color-mix(in srgb, var(--tt-bg) 80%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    background: color-mix(in srgb, var(--tt-bg) 92%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
     border-bottom: .5px solid var(--tt-border-strong); box-shadow: none;
   }
   .tt-dashboard .tt-feed > .tt-feed-tabs button { position: relative; min-height: 48px; border-radius: 0; background: transparent !important; box-shadow: none !important; color: var(--tt-text-muted); font-weight: 600; }

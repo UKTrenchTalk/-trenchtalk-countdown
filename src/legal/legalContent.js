@@ -8,8 +8,8 @@
 // Formatting: a block is either a paragraph string or an array of bullet strings.
 // **double asterisks** make bold text. { note: "..." } renders a highlighted box.
 
-export const LEGAL_VERSION = "2026-12-20";
-export const LEGAL_EFFECTIVE_DATE = "20 December 2026";
+import { LEGAL_VERSION, LEGAL_EFFECTIVE_DATE } from "./legalMeta.js";
+export { LEGAL_VERSION, LEGAL_EFFECTIVE_DATE };
 
 export const LEGAL_ENTITY = {
   brand: "TrenchTalk",

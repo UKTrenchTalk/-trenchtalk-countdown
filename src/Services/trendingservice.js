@@ -20,7 +20,7 @@ class TrendingService {
       if (tokens.length) this.refresh(tokens);
     });
     tokenService.connect();
-    this.interval = setInterval(() => this.refresh(tokenService.getTokens()), REFRESH_INTERVAL);
+    this.interval = setInterval(() => { if (typeof document === "undefined" || document.visibilityState !== "hidden") this.refresh(tokenService.getTokens()); }, REFRESH_INTERVAL);
   }
 
   async refresh(tokens) {

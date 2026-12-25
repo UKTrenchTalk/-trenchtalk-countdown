@@ -1,10 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { onAuthStateChanged, signOut } from "firebase/auth";
 
 import { collection, doc, getDoc, getDocFromCache, getDocs, limit, query, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch, onSnapshot } from "firebase/firestore";
 import { withTimeout } from "./loadRecovery.js"; // TC-105
-import Messages from "./components/Messages.jsx";
+const Messages = lazy(() => import("./components/Messages.jsx"));
 import EmailVerifyGate, { needsEmailVerification } from "./components/EmailVerifyGate.jsx";
 
 import { auth, db } from "./firebase.js";
@@ -12,9 +12,7 @@ import { pushFor } from "./notifications/notifyServer.js"; // out16
 import { registerNativeBack } from "./native/nativeBridge.js"; // out20: Android back button
 import NotificationCenter from "./notifications/NotificationCenter.jsx"; // out16
 
-import Countdown from "./countdown.jsx";
-
-import Login from "./pages/login.jsx";
+const Login = lazy(() => import("./pages/login.jsx"));
 
 import trendingService from "./Services/trendingservice.js";
 
@@ -36,20 +34,21 @@ import { usePresenceHeartbeat } from "./presence25.js";
 import { isIncognito } from "./privacy/incognito.js"; // TC-102
 import IncognitoPill from "./privacy/IncognitoPill.jsx"; // TC-102
 
-import ProfileEditor from "./components/ProfileEditor.jsx";
-import ProfilePage from "./components/ProfilePage.jsx";
-import ProfileSettings from "./components/ProfileSettings.jsx";
+const ProfileEditor = lazy(() => import("./components/ProfileEditor.jsx"));
+const ProfilePage = lazy(() => import("./components/ProfilePage.jsx"));
+const ProfileSettings = lazy(() => import("./components/ProfileSettings.jsx"));
 import { applyAppearance, resolvePreferences, APPEARANCE_EVENT } from "./theme.js";
 import Icon from "./components/Icon.jsx";
-import Onboarding, { onboardingStorageKey } from "./components/Onboarding.jsx";
+const Onboarding = lazy(() => import("./components/Onboarding.jsx"));
+const onboardingStorageKey = (uid) => `tt-onboarding-done-${uid}`;
 import { holdSplash, releaseSplash } from "./components/Splash.jsx";
 import AccountSwitcher from "./accounts/AccountSwitcher.jsx";
 import { CryptoFeedsButton } from "./feeds/CryptoFeeds.jsx"; // TC-50: ••• crypto feeds picker
 import { forgetCredential } from "./accounts/accountVault.js";
-import LegalPage from "./legal/LegalPage.jsx";
-import TermsGate from "./legal/TermsGate.jsx";
+const LegalPage = lazy(() => import("./legal/LegalPage.jsx"));
+const TermsGate = lazy(() => import("./legal/TermsGate.jsx"));
 import NotAdvice from "./legal/NotAdvice.jsx";
-import { LEGAL_DOCS, LEGAL_VERSION } from "./legal/legalContent.js";
+import { LEGAL_NAV_LINKS, LEGAL_VERSION } from "./legal/legalMeta.js";
 import { limits, retryMessage } from "./security/guard.js";
 import { addRateStamp, cooldownMessage } from "./security/rateStamp.js";
 import { guardHuman } from "./security/suspicion.js";
@@ -61,7 +60,7 @@ const writeLocal = (key, value) => { try { localStorage.setItem(key, value); } c
 function LegalLinks({ onOpen }) {
   return (
     <nav className="tt-legal-links" aria-label="Legal">
-      {LEGAL_DOCS.map(item => <button key={item.id} type="button" onClick={() => onOpen(item.id)}>{item.short}</button>)}
+      {LEGAL_NAV_LINKS.map(item => <button key={item.id} type="button" onClick={() => onOpen(item.id)}>{item.short}</button>)}
     </nav>
   );
 }
@@ -171,7 +170,7 @@ function Avatar({ letter, large = false, imageUrl, decoration }) {
 
       {imageUrl ? (
 
-        <img src={imageUrl} alt="Profile" />
+        <img src={imageUrl} alt="Profile" loading="lazy" decoding="async" />
 
       ) : (
 
@@ -984,21 +983,26 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     return watchRelationships(viewedUid, setViewedStats, setViewedFriends);
   }, [viewedUid]);
 
-  // Backfill only the signed-in user's own Messages inbox. Never read or
-  // write another user's private inbox from this client-side repair task.
+  // Backfill only the signed-in user's own Messages inbox. Deferred off the critical boot path
+  // and runs missing lookups in parallel instead of a serial N+1 waterfall on every open.
+  const messageContactsRef = useRef([]);
+  messageContactsRef.current = messageContacts;
   useEffect(() => {
     if (!user?.uid) return;
     let cancelled = false;
-    async function repairOwnFriendInbox() {
+    const timer = setTimeout(async () => {
       try {
         const friendSnap = await getDocs(collection(db, "users", user.uid, "friends"));
-        for (const friendDoc of friendSnap.docs) {
+        if (cancelled || !friendSnap.docs.length) return;
+        const existingIds = new Set(messageContactsRef.current.map((c) => c.uid));
+        const missing = friendSnap.docs.filter((d) => !existingIds.has(d.id));
+        if (!missing.length) return;
+        await Promise.all(missing.map(async (friendDoc) => {
           if (cancelled) return;
           const friendUid = friendDoc.id;
           const ownInboxRef = doc(db, "users", user.uid, "conversations", friendUid);
           const ownInboxSnap = await getDoc(ownInboxRef);
-          if (ownInboxSnap.exists()) continue;
-
+          if (ownInboxSnap.exists() || cancelled) return;
           const publicSnap = await getDoc(doc(db, "publicProfiles", friendUid));
           const publicData = publicSnap.exists() ? publicSnap.data() : friendDoc.data();
           const conversationId = [user.uid, friendUid].sort().join("_");
@@ -1012,13 +1016,12 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
             updatedAt: serverTimestamp(),
             lastMessage: ""
           });
-        }
+        }));
       } catch (error) {
         console.error("Could not repair own friend inbox:", error);
       }
-    }
-    repairOwnFriendInbox();
-    return () => { cancelled = true; };
+    }, 4500);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [user?.uid]);
 
   // out16: push registration, toasts and the "Turn on notifications" pop-up live in <NotificationCenter /> (src/notifications).
@@ -1080,7 +1083,11 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
           // Backfill public directory entries for accounts created before this fix.
           // The document contains presentation fields only, never email or role.
-          if (loadedProfile) {
+          const syncKey = `tt-pub-synced-${currentUser.uid}`;
+          let alreadySynced = false;
+          try { alreadySynced = sessionStorage.getItem(syncKey) === "1"; } catch {}
+          if (loadedProfile && !alreadySynced) {
+            try { sessionStorage.setItem(syncKey, "1"); } catch {}
             const publicRef = doc(db, "publicProfiles", currentUser.uid);
             const publicFields = [
                 "displayName", "username", "bio", "avatarUrl", "bannerUrl",
@@ -1229,6 +1236,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
     const refreshMissingImages = async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
 
       const combined = new Map();
 
@@ -1370,12 +1378,11 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
 
+    const onCoins = activePage === "explore" && exploreTab === "coins";
+    if (!onCoins) return () => { cancelled = true; };
     const interval = setInterval(
-
       refreshMissingImages,
-
       IMAGE_REFRESH_INTERVAL
-
     );
 
 
@@ -1388,7 +1395,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
     };
 
-  }, []);
+  }, [activePage, exploreTab]);
 
 
 
@@ -1446,21 +1453,17 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
 
 
-  // Update the clock so tokens become visible after ten minutes.
-
+  // Update the clock so tokens become visible after ten minutes — only while viewing Coins and tab is visible.
   useEffect(() => {
-
+    if (activePage !== "explore" || exploreTab !== "coins") return undefined;
+    setClock(Date.now());
     const interval = setInterval(() => {
-
-      setClock(Date.now());
-
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
+        setClock(Date.now());
+      }
     }, TOKEN_REFRESH_INTERVAL);
-
-
-
     return () => clearInterval(interval);
-
-  }, []);
+  }, [activePage, exploreTab]);
 
 
 
@@ -1488,8 +1491,6 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // Search is performed against the cached rows in memory, not by rereading Firestore.
   useEffect(() => {
     if (activePage !== "explore" || exploreTab === "coins") {
-      setExploreSourceRows([]);
-      setExploreResults([]);
       setExploreError("");
       setExploreLoading(false);
       return;
@@ -1505,15 +1506,14 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
           : "communities";
 
     async function loadExploreCollection() {
-      setExploreLoading(true);
+      const cached = exploreCacheRef.current.get(collectionName);
+      const cacheIsFresh =
+        cached &&
+        Date.now() - cached.loadedAt < 5 * 60 * 1000;
+      if (!cacheIsFresh) setExploreLoading(true);
       setExploreError("");
 
       try {
-        const cached = exploreCacheRef.current.get(collectionName);
-        const cacheIsFresh =
-          cached &&
-          Date.now() - cached.loadedAt < 5 * 60 * 1000;
-
         let rows;
 
         if (cacheIsFresh) {
@@ -1752,8 +1752,10 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [splitView, setSplitView] = useState(() => { try { return localStorage.getItem("tt-split-view") === "1"; } catch { return false; } }); // TC-47
   useEffect(() => { try { localStorage.setItem("tt-split-view", splitView ? "1" : "0"); } catch { /* ignore */ } }, [splitView]);
   const [premiumFocus, setPremiumFocus] = useState("");
+  const eventStateRef = useRef({});
+  eventStateRef.current = { user, communityNotifications, navigate, openCommunity, openPostDetail };
   useEffect(() => {
-    const open = (e) => { if (!PREMIUM_ENABLED) return; setPremiumFocus(e?.detail?.focus || ""); setMobileSidebarOpen(false); navigate("premium"); }; // TC-100
+    const open = (e) => { if (!PREMIUM_ENABLED) return; setPremiumFocus(e?.detail?.focus || ""); setMobileSidebarOpen(false); eventStateRef.current.navigate("premium"); }; // TC-100
     window.addEventListener("tt:open-premium", open);
     // TC-47: call cards (feed, profiles) open the coin sheet from anywhere.
     const coin = (e) => {
@@ -1769,29 +1771,30 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     // TC-54: "mentioned you" toast / notification -> straight to that coin chat, community room or DM.
     const mention = async (e) => {
       const id = e?.detail?.id;
-      if (!id || !user?.uid) return;
-      let n = e.detail.surface ? e.detail : getUnreadMentions().find(item => item.id === id) || communityNotifications.find(item => item.id === id);
-      if (!n) { try { const snap = await getDoc(doc(db, "users", user.uid, "notifications", id)); n = snap.exists() ? { id, ...snap.data() } : null; } catch { n = null; } }
+      const { user: u, communityNotifications: cn, navigate: nav, openCommunity: oc, openPostDetail: op } = eventStateRef.current;
+      if (!id || !u?.uid) return;
+      let n = e.detail.surface ? e.detail : getUnreadMentions().find(item => item.id === id) || cn.find(item => item.id === id);
+      if (!n) { try { const snap = await getDoc(doc(db, "users", u.uid, "notifications", id)); n = snap.exists() ? { id, ...snap.data() } : null; } catch { n = null; } }
       if (!n || n.type !== "mention") return;
-      markMentionRead(user.uid, id);
+      markMentionRead(u.uid, id);
       setMobileSidebarOpen(false);
       if (n.surface === "coin") {
         const cg = n.coinChain === "coingecko";
         setOpenCoin({ ...(cg ? { source: "coingecko", coinId: n.coinAddress } : { chainId: n.coinChain }), mint: n.coinAddress, symbol: n.coinSymbol || "", name: n.coinSymbol || "", openTab: "chat" });
-      } else if (n.surface === "community" && n.communityId) openCommunity(n.communityId, n.messageId || "");
-      else if (n.surface === "dm" && n.fromUid) { setDmFocus({ uid: n.fromUid, key: Date.now() }); navigate("messages"); }
-      else if (n.surface === "post" && n.postId) openPostDetail(n.postId); // TC-104: @mention in a comment -> that post
+      } else if (n.surface === "community" && n.communityId) oc(n.communityId, n.messageId || "");
+      else if (n.surface === "dm" && n.fromUid) { setDmFocus({ uid: n.fromUid, key: Date.now() }); nav("messages"); }
+      else if (n.surface === "post" && n.postId) op(n.postId); // TC-104: @mention in a comment -> that post
     };
     window.addEventListener("tt:open-mention", mention);
     return () => { window.removeEventListener("tt:open-premium", open); window.removeEventListener("tt:open-coin", coin); window.removeEventListener("tt:open-mention", mention); };
-  }); // re-bound each render so navigate() sees the current page
+  }, []);
   // Dev-only hook for the box screenshot tests (stripped from production builds).
   if (import.meta.env.DEV && typeof window !== "undefined") window.__ttNavigate = (page) => navigate(page);
   function navigate(page) {
     if (page === "premium" && activePage !== "premium") premiumBackRef.current = activePage; // TC-48: sheet close goes back
     if (page === "profile-settings" && activePage !== "profile-settings") returnPageRef.current = activePage === "wallet" ? "profile" : activePage;
     if (page === "communities" && activePage === "communities") setActiveCommunityId(null);
-    setActivePage(page);
+    startTransition(() => setActivePage(page));
     if (typeof window !== "undefined" && page !== activePage) window.scrollTo({ top: 0 });
   }
 
@@ -2019,15 +2022,18 @@ useEffect(() => {
 
 
   useEffect(() => {
-    if (coinsView !== "trenchtalk" || !ttLaunches.list.length) return undefined;
+    if (activePage !== "explore" || exploreTab !== "coins" || coinsView !== "trenchtalk" || !ttLaunches.list.length) return undefined;
     let live = true;
-    const load = () => lookupTokens("solana", ttLaunches.list.map(r => r.mint), { ttl: 30_000 })
-      .then(coins => { if (live) setTtLive(Object.fromEntries(coins.map(c => [String(c.mint).toLowerCase(), c]))); })
-      .catch(() => {});
+    const load = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      lookupTokens("solana", ttLaunches.list.map(r => r.mint), { ttl: 30_000 })
+        .then(coins => { if (live) setTtLive(Object.fromEntries(coins.map(c => [String(c.mint).toLowerCase(), c]))); })
+        .catch(() => {});
+    };
     load();
     const timer = setInterval(load, 45_000);
     return () => { live = false; clearInterval(timer); };
-  }, [coinsView, ttLaunches.list]);
+  }, [activePage, exploreTab, coinsView, ttLaunches.list]);
   const ttLaunchCoins = useMemo(() => ttLaunches.list.map(row => launchToCoin(row, ttLive[String(row.mint).toLowerCase()])), [ttLaunches.list, ttLive]);
 
   const filteredTrendingTokens = useMemo(() => {
@@ -2080,7 +2086,7 @@ useEffect(() => {
 
   if (!user) {
 
-    return <Login />
+    return <Suspense fallback={<div className="tt-loading" aria-hidden="true" />}><Login /></Suspense>
 
   }
 
@@ -2099,6 +2105,7 @@ useEffect(() => {
   if (!profile && profileMissingUid === user.uid) {
     if (!profileRetryDone) return <div className="tt-loading" aria-hidden="true" />;
     return (
+      <Suspense fallback={<div className="tt-loading" aria-hidden="true" />}>
       <Login
         key={"finish-" + user.uid}
         finishProfileFor={auth.currentUser?.uid === user.uid ? auth.currentUser : user}
@@ -2110,6 +2117,7 @@ useEffect(() => {
           setProfileReloadKey((k) => k + 1);
         }}
       />
+      </Suspense>
     );
   }
 
@@ -2554,7 +2562,9 @@ useEffect(() => {
 
           {/* MESSAGES */}
           {activePage === "messages" && (
-            <Messages user={user} profile={profile} contacts={messageContacts} preferences={appPreferences} onOpenProfile={openPublicProfile} focusUid={dmFocus.uid} focusKey={dmFocus.key} />
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading messages…</div>}>
+              <Messages user={user} profile={profile} contacts={messageContacts} preferences={appPreferences} onOpenProfile={openPublicProfile} focusUid={dmFocus.uid} focusKey={dmFocus.key} />
+            </Suspense>
           )}
 
 
@@ -2655,6 +2665,7 @@ useEffect(() => {
           {/* PROFILE */}
 
           {activePage === "profile" && (
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading profile…</div>}>
             <ProfilePage
               user={user}
               profile={profile}
@@ -2673,9 +2684,11 @@ useEffect(() => {
               relationshipStats={relationshipStats}
               friends={profileFriends}
             />
+            </Suspense>
           )}
 
           {activePage === "public-profile" && viewingPublicProfile && (
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading profile…</div>}>
             <ProfilePage
               user={{ uid: viewingPublicProfile.uid || viewingPublicProfile.id, displayName: viewingPublicProfile.displayName, email: "" }}
               profile={viewingPublicProfile}
@@ -2697,6 +2710,7 @@ useEffect(() => {
               relationshipStats={relationshipStats}
               friends={profileFriends}
             />
+            </Suspense>
           )}
 
           {activePage === "admin" && isStaff && (
@@ -2725,6 +2739,7 @@ useEffect(() => {
           )}
 
           {activePage === "profile-settings" && (
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading settings…</div>}>
             <ProfileSettings
               page={activePage}
               user={user}
@@ -2738,13 +2753,17 @@ useEffect(() => {
               onReplayTutorial={() => setShowOnboarding(true)}
               onOpenLegal={openLegal}
             />
+            </Suspense>
           )}
 
           {activePage === "legal" && (
-            <LegalPage docId={legalDoc} onDocChange={setLegalDoc} />
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading…</div>}>
+              <LegalPage docId={legalDoc} onDocChange={setLegalDoc} />
+            </Suspense>
           )}
 
           {activePage === "profile-customisation" && (
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading editor…</div>}>
             <ProfileEditor
               user={user}
               profile={profile}
@@ -2755,6 +2774,7 @@ useEffect(() => {
               onAddAccount={() => openAccountManager("add")}
               onSelectAccount={selectRememberedAccount}
             />
+            </Suspense>
           )}
 
 
@@ -2800,8 +2820,9 @@ useEffect(() => {
 
 
 
-      {needsTerms && <TermsGate updated={Boolean(profile?.acceptedTermsVersion)} onAccept={acceptTerms} onLogout={handleLogout} />}
+      {needsTerms && <Suspense fallback={null}><TermsGate updated={Boolean(profile?.acceptedTermsVersion)} onAccept={acceptTerms} onLogout={handleLogout} /></Suspense>}
       {showOnboarding && !needsTerms && (
+        <Suspense fallback={null}>
         <Onboarding
           name={profile?.displayName || displayName}
           onFinish={completeOnboarding}
@@ -2809,6 +2830,7 @@ useEffect(() => {
           onOpenDrawer={() => setMobileSidebarOpen(true)}
           onCloseDrawer={() => setMobileSidebarOpen(false)}
         />
+        </Suspense>
       )}
 
       {/* out16: notifications pop-up + live toasts (replaces the old tt-push-prompt) */}

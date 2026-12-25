@@ -6,7 +6,7 @@
 
 /* Every page fades up when it opens (phones and desktop). */
 @keyframes tt20-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.tt-dashboard .tt-page > * { animation: tt20-enter .26s var(--tt-ease, cubic-bezier(.2,.8,.2,1)) both; }
+.tt-dashboard .tt-page > * { animation: tt20-enter .18s var(--tt-ease, cubic-bezier(.2,.8,.2,1)) forwards; }
 
 /* Desktop touches: feed list reads as one card, softer media. */
 @media (min-width: 751px) {
@@ -29,8 +29,8 @@
   /* ---------- top app bar: glass, tucks away while you scroll down ---------- */
   .tt-dashboard .tt-mobile-top-actions {
     transition: transform .28s var(--tt-ease, cubic-bezier(.2,.8,.2,1)), box-shadow .2s ease, background-color .2s ease;
-    background: color-mix(in srgb, var(--tt-sidebar) 90%, transparent);
-    -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+    background: color-mix(in srgb, var(--tt-sidebar) 93%, transparent);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   }
   :root.tt-scrolled .tt-dashboard .tt-mobile-top-actions { box-shadow: 0 8px 22px -14px rgb(0 0 0 / .55); }
   :root.tt-chrome-hidden .tt-dashboard .tt-mobile-top-actions { transform: translateY(-100%); box-shadow: none; }
@@ -54,8 +54,8 @@
     height: var(--tt-tabbar-h); padding: 0 4px;
     border-radius: 22px;
     border: 1px solid var(--tt-sidebar-line, var(--tt-border));
-    background: color-mix(in srgb, var(--tt-sidebar) 90%, transparent);
-    -webkit-backdrop-filter: saturate(1.7) blur(22px); backdrop-filter: saturate(1.7) blur(22px);
+    background: color-mix(in srgb, var(--tt-sidebar) 94%, transparent);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     box-shadow: 0 14px 34px -12px rgb(var(--tt-shadow-color, 0 0 0) / .45), 0 2px 6px -2px rgb(var(--tt-shadow-color, 0 0 0) / .18);
   }
   .tt-tabbar-item { height: var(--tt-tabbar-h); gap: 3px; font-size: 10.5px; letter-spacing: .15px; transition: color .18s ease; color: var(--tt-sidebar-muted); }

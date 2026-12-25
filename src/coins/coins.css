@@ -167,7 +167,7 @@
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
-  transition: all .14s ease;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .14s ease, opacity .14s ease;
 }
 .tt-coin-chat-tog.is-on {
   background: var(--tt-primary);
@@ -205,7 +205,7 @@
   font-weight: 800;
   white-space: nowrap;
   cursor: pointer;
-  transition: all .14s ease;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .14s ease, opacity .14s ease;
 }
 .tt-coin-tabbtn:hover { background: var(--tt-surface-2); color: var(--tt-text); }
 .tt-coin-tabbtn.is-on {
@@ -421,7 +421,7 @@
   align-items: center;
   justify-content: center;
   white-space: nowrap;
-  transition: all .12s ease;
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease, transform .12s ease, opacity .12s ease;
 }
 .tt-coin-seg button:hover { color: #f4f6fa; }
 .tt-coin-seg button.is-on { background: rgba(255, 255, 255, .16); color: #ffffff; }
@@ -566,7 +566,7 @@
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
-  transition: all .14s ease;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .14s ease, opacity .14s ease;
 }
 .tt-mini-btn {
   border: 1px solid var(--tt-border);
@@ -624,7 +624,7 @@
   font-size: 12.5px;
   font-weight: 800;
   cursor: pointer;
-  transition: all .14s ease;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .14s ease, opacity .14s ease;
 }
 .tt-jump-btn:hover { background: var(--tt-surface); color: var(--tt-text); border-color: var(--tt-primary); }
 
@@ -757,7 +757,7 @@
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
-  transition: all .14s ease;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .14s ease, opacity .14s ease;
 }
 .tt-sent-btn.is-bull:hover, .tt-sent-btn.is-bull.is-on { background: color-mix(in srgb, #16a34a 18%, var(--tt-surface)); border-color: #16a34a; color: #12a150; }
 .tt-sent-btn.is-bear:hover, .tt-sent-btn.is-bear.is-on { background: color-mix(in srgb, #e5484d 18%, var(--tt-surface)); border-color: #e5484d; color: #e5484d; }

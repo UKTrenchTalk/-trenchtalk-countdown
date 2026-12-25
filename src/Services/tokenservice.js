@@ -15,7 +15,7 @@ class TokenService {
     this.started = true;
     this.connected = true;
     this.discover();
-    this.discoveryTimer = setInterval(() => this.discover(true), 3 * 60 * 1000);
+    this.discoveryTimer = setInterval(() => { if (typeof document === "undefined" || document.visibilityState !== "hidden") this.discover(true); }, 3 * 60 * 1000);
     this.notifyListeners();
   }
 

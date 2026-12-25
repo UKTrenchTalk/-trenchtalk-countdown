@@ -114,7 +114,7 @@ export function Media({ urls }) {
   return (
     <>
       <div className={`ttp-media n${list.length}`}>
-        {list.map((u) => <button type="button" key={u} className="ttp-media-item" aria-label="Open image" onClick={(e) => { e.stopPropagation(); setOpen(u); }}><img src={u} alt="" loading="lazy" draggable="false" /></button>)}
+        {list.map((u) => <button type="button" key={u} className="ttp-media-item" aria-label="Open image" onClick={(e) => { e.stopPropagation(); setOpen(u); }}><img src={u} alt="" loading="lazy" decoding="async" draggable="false" /></button>)}
       </div>
       {open && <Lightbox src={open} onClose={() => setOpen("")} />}
     </>
@@ -353,19 +353,35 @@ export function PostList({ posts, loading, error, empty, onRetry, pinnedId = "" 
 }
 
 /* ---------- home feed ---------- */
+// TC-113: tiny in-memory snapshot cache so returning to Home renders immediately with zero skeleton flash.
+let _homeCache = { uid: "", latest: null, following: null, follow: null };
+if (typeof window !== "undefined") {
+  window.addEventListener("tt-account-changed", () => { _homeCache = { uid: "", latest: null, following: null, follow: null }; });
+}
 export function HomeFeed({ user, tab, emptyForYou, emptyFollowing }) {
-  const [latest, setLatest] = useState({ posts: [], loading: true, error: null });
-  const [following, setFollowing] = useState(null);
-  const [follow, setFollow] = useState({ posts: [], loading: true, error: null });
+  const uid = user?.uid || "";
+  const warm = _homeCache.uid === uid ? _homeCache : null;
+  const [latest, setLatest] = useState(() => warm?.latest ? { posts: warm.latest, loading: false, error: null } : { posts: [], loading: true, error: null });
+  const [following, setFollowing] = useState(() => warm?.following ?? null);
+  const [follow, setFollow] = useState(() => warm?.follow ? { posts: warm.follow, loading: false, error: null } : { posts: [], loading: true, error: null });
   const [reload, setReload] = useState(0);
-  useEffect(() => watchLatest((posts, error) => setLatest({ posts, loading: false, error })), [reload]);
-  useEffect(() => watchFollowing(user?.uid, setFollowing), [user?.uid]);
+  useEffect(() => watchLatest((posts, error) => {
+    if (!error) _homeCache = { ..._homeCache, uid, latest: posts };
+    setLatest({ posts, loading: false, error });
+  }), [reload, uid]);
+  useEffect(() => watchFollowing(user?.uid, (list) => {
+    _homeCache = { ..._homeCache, uid, following: list };
+    setFollowing(list);
+  }), [user?.uid, uid]);
   const key = (following || []).slice().sort().join(",");
   useEffect(() => {
     if (tab !== "following" || following === null) return undefined;
-    setFollow((f) => ({ ...f, loading: true }));
-    return watchByAuthors([...(following || []), user?.uid], (posts, error) => setFollow({ posts, loading: false, error }));
-  }, [tab, key, user?.uid, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+    setFollow((f) => (f.posts.length ? f : { ...f, loading: true }));
+    return watchByAuthors([...(following || []), user?.uid], (posts, error) => {
+      if (!error) _homeCache = { ..._homeCache, uid, follow: posts };
+      setFollow({ posts, loading: false, error });
+    });
+  }, [tab, key, user?.uid, uid, reload]); // eslint-disable-line react-hooks/exhaustive-deps
   const hidden = useHiddenCryptoFeeds(user?.uid);
   useEffect(() => { noteMirrorAuthors(latest.posts); }, [latest.posts]);
   useEffect(() => { noteMirrorAuthors(follow.posts); }, [follow.posts]);

@@ -3,7 +3,6 @@
   /* Frosted, purple-accent left sidebar */
   .tt-dashboard .tt-sidebar {
     background: linear-gradient(180deg, color-mix(in srgb, var(--tt-accent) 10%, var(--tt-sidebar)), var(--tt-sidebar) 55%);
-    -webkit-backdrop-filter: saturate(1.5) blur(18px); backdrop-filter: saturate(1.5) blur(18px);
     border-right: 1px solid color-mix(in srgb, var(--tt-accent) 18%, var(--tt-sidebar-line));
     padding: 20px 12px 14px;
   }
@@ -24,7 +23,7 @@
   }
   .ttp-card + .ttp-card { margin-top: 12px; }
   .ttp-card:hover { border-color: color-mix(in srgb, var(--tt-accent) 35%, var(--tt-border)); box-shadow: 0 16px 36px -24px color-mix(in srgb, var(--tt-accent) 45%, transparent); }
-  .tt-dashboard .tt-feed > .tt-feed-tabs { border-radius: 999px; -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); }
+  .tt-dashboard .tt-feed > .tt-feed-tabs { border-radius: 999px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 
   /* Tidier right rail */
   .tt-feed-rail { gap: 16px; }

@@ -1,5 +1,4 @@
 /* out14: /download page — same glow language as the login page (near-black, lime orbs, light sweep). */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap');
 
 .tt-dl {
   --lime: #D4FB0C; --green: #12341C; --ink: #f1f6ea; --muted: rgba(241, 246, 234, .62); --faint: rgba(241, 246, 234, .4);

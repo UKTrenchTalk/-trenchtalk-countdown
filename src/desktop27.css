@@ -28,7 +28,6 @@
     background:
       radial-gradient(120% 40% at 50% 0%, color-mix(in srgb, var(--tt-accent) 16%, transparent), transparent 70%),
       linear-gradient(180deg, color-mix(in srgb, var(--tt-sidebar-2) 70%, var(--tt-sidebar)), var(--tt-sidebar) 60%);
-    -webkit-backdrop-filter: saturate(1.5) blur(18px); backdrop-filter: saturate(1.5) blur(18px);
     box-shadow: 0 1px 0 color-mix(in srgb, var(--tt-sidebar-text) 10%, transparent) inset,
       0 24px 50px -26px rgb(0 0 0 / .55);
     padding: 18px 12px 14px;
@@ -94,7 +93,7 @@
     top: 10px; padding: 5px; border-radius: 999px;
     border: 1px solid var(--tt27-card-line);
     background: color-mix(in srgb, var(--tt-surface) 82%, transparent);
-    -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
     box-shadow: var(--tt27-card-shadow);
   }
   .tt-dashboard .tt-feed > .tt-feed-tabs button { min-height: 40px; }
