@@ -168,9 +168,21 @@ function launchLockedNow() {
   return Date.now() < LAUNCH_AT_MS && !readLaunchUnlock();
 }
 
+
+// Secret code on the login page opens the 3D Christmas tree fullscreen.
+const XMAS_TREE_CODES = new Set(["caitlan", "2512", "merrychristmas", "merry christmas"]);
+function isXmasTreeCode(value) {
+  return XMAS_TREE_CODES.has(String(value || "").trim().toLowerCase().replace(/\s+/g, " "));
+}
+
 export default function Login({ finishProfileFor = null, onProfileFinished = null } = {}) {
   const liveFeatured = useLiveFeaturedCommunity();
   const [mode, setMode] = useState("login");
+  const [xmasOpen, setXmasOpen] = useState(false);
+  const [xmasCodeOpen, setXmasCodeOpen] = useState(false);
+  const [xmasCode, setXmasCode] = useState("");
+  const [xmasError, setXmasError] = useState("");
+
   const [showPassword, setShowPassword] = useState(false);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
@@ -352,6 +364,11 @@ export default function Login({ finishProfileFor = null, onProfileFinished = nul
   // EMAIL REGISTRATION AND LOGIN
   async function handleSubmit(event) {
     event.preventDefault();
+    const typedEmail = event.currentTarget?.elements?.email?.value;
+    if (isXmasTreeCode(typedEmail)) {
+      setXmasOpen(true);
+      return;
+    }
     if (launchLockedNow()) return;
 
     setNotice("");
@@ -711,6 +728,60 @@ export default function Login({ finishProfileFor = null, onProfileFinished = nul
       </span>
     </label>
   );
+
+
+  useEffect(() => {
+    const onInvalid = (event) => {
+      const field = event.target;
+      const form = field && field.form;
+      if (!form || !form.classList || !form.classList.contains("tt-lg-form")) return;
+      const email = form.elements?.email?.value;
+      if (isXmasTreeCode(email)) {
+        event.preventDefault();
+        setXmasOpen(true);
+      }
+    };
+    document.addEventListener("invalid", onInvalid, true);
+    return () => document.removeEventListener("invalid", onInvalid, true);
+  }, []);
+
+  useEffect(() => {
+    if (!xmasOpen) return undefined;
+    const overlay = document.createElement("div");
+    overlay.setAttribute("data-xmas-tree", "1");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000;";
+    const canvas = document.createElement("canvas");
+    canvas.id = "scene";
+    const replay = document.createElement("button");
+    replay.id = "replay";
+    replay.type = "button";
+    replay.title = "Replay assembly";
+    replay.setAttribute("aria-label", "Replay assembly");
+    replay.textContent = "↻ replay";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.setAttribute("aria-label", "Close");
+    close.textContent = "×";
+    close.style.cssText = "position:absolute;top:calc(8px + env(safe-area-inset-top, 0px));right:calc(10px + env(safe-area-inset-right, 0px));z-index:3;width:36px;height:36px;border:0;background:transparent;color:rgba(255,255,255,0.45);font-size:28px;line-height:36px;cursor:pointer;";
+    const sheet = document.createElement("link");
+    sheet.rel = "stylesheet";
+    sheet.href = "/xmas-tree/style.css";
+    overlay.append(canvas, replay, close);
+    document.head.appendChild(sheet);
+    document.body.appendChild(overlay);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeTree = () => setXmasOpen(false);
+    close.addEventListener("click", closeTree);
+    import(/* @vite-ignore */ "/xmas-tree/main.js?boot=" + Date.now()).catch((err) => console.error("Christmas tree failed to load", err));
+    return () => {
+      try { window.__xmasTreeStop?.(); } catch { /* ignore */ }
+      close.removeEventListener("click", closeTree);
+      overlay.remove();
+      sheet.remove();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [xmasOpen]);
 
   return (
     <div ref={rootRef} className={`tt-lg ${entered ? "is-in" : ""} ${kbOpen ? "is-kb" : ""} ${isRegister ? "is-register" : ""}`}>
@@ -1237,6 +1308,41 @@ export default function Login({ finishProfileFor = null, onProfileFinished = nul
               {notice && <div className="tt-lg-notice" role="status">{notice}</div>}
             </form>
           )}
+
+          <div className="tt-lg-xmascode" style={{ marginTop: 14, textAlign: "center" }}>
+            {!xmasCodeOpen ? (
+              <button type="button" onClick={() => { setXmasCodeOpen(true); setXmasError(""); }} style={{ background: "none", border: 0, color: "rgba(255,255,255,0.38)", fontSize: 12, letterSpacing: "0.04em", cursor: "pointer", padding: "4px 8px" }}>
+                Have a code?
+              </button>
+            ) : (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (isXmasTreeCode(xmasCode)) {
+                    setXmasError("");
+                    setXmasOpen(true);
+                  } else {
+                    setXmasError("That code didn't work.");
+                  }
+                }}
+                style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center" }}
+              >
+                <input
+                  type="text"
+                  value={xmasCode}
+                  onChange={(e) => { setXmasCode(e.target.value); setXmasError(""); }}
+                  placeholder="Code"
+                  aria-label="Secret code"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoFocus
+                  style={{ width: 140, padding: "6px 10px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.16)", background: "rgba(255,255,255,0.04)", color: "#fff" }}
+                />
+                <button type="submit" style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.18)", background: "transparent", color: "rgba(255,255,255,0.8)", cursor: "pointer" }}>Go</button>
+              </form>
+            )}
+            {xmasError && <div role="alert" style={{ marginTop: 6, color: "rgba(255,180,180,0.8)", fontSize: 12 }}>{xmasError}</div>}
+          </div>
           {prelaunch && !betaUnlocked && (
             <div className="tt-lg-launchbeta">
               {!betaOpen ? (
