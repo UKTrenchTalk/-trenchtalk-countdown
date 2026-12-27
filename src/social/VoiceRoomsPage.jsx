@@ -1669,10 +1669,17 @@ export default function VoiceRoomsPage({
 
       {/* ---------------- Start Room Modal ---------------- */}
       {createOpen && (
-        <div className="ttsh-modal-bg" role="dialog" aria-modal="true" aria-label="Start an Open Room" onClick={() => setCreateOpen(false)}>
+        <div className="ttsh-modal-backdrop ttsh-modal-bg" role="dialog" aria-modal="true" aria-label="Start an Open Room" onClick={() => setCreateOpen(false)}>
           <div className="ttsh-modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Start an Open Room</h2>
-            <p className="ttsh-modal-sub">Anyone on TrenchTalk can drop in, listen, raise their hand, and talk live.</p>
+            <div className="ttsh-modal-head">
+              <div>
+                <h2>Start an Open Room</h2>
+                <p className="ttsh-modal-sub">Anyone on TrenchTalk can drop in, listen, raise their hand, and talk live.</p>
+              </div>
+              <button type="button" className="ttsh-icon-close" onClick={() => setCreateOpen(false)} aria-label="Close">
+                <Icon name="close" size={16} />
+              </button>
+            </div>
             <form onSubmit={handleCreate}>
               <div className="ttsh-field">
                 <label htmlFor="ttsh-room-title">Room title</label>

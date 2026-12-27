@@ -2595,3 +2595,16 @@
 .tt-cm-view :is(input, textarea):focus-visible {
   outline: none;
 }
+
+/* Desktop community: room header sits under the tabs; keep the right rail inside the viewport */
+@media (min-width: 751px) {
+  .tt-cm-view .tt-cm-main > .tt30-topbar.is-subroom { margin: 0; width: 100%; box-sizing: border-box; }
+  .tt-cm-view.tt30-room .tt-cm-layout > .tt30-rail,
+  .tt-cm-view .tt-cm-layout > .tt30-rail { min-width: 0; max-width: 100%; overflow-x: hidden; }
+  .tt-cm-view .tt30-rail .tt30-pulse,
+  .tt-cm-view .tt30-rail .tt30-card,
+  .tt-cm-view .tt30-rail .tt30-pins { min-width: 0; max-width: 100%; }
+  .tt-cm-view .tt30-rail .tt30-pins { grid-template-columns: minmax(0, 1fr); }
+  .tt-cm-view .tt30-rail .tt30-pins li,
+  .tt-cm-view .tt30-rail .tt30-pins li > button { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+}

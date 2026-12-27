@@ -956,3 +956,9 @@
     transform: none !important;
   }
 }
+
+/* Wide Social Hub tiles: keep "Communities" fully visible (it sat exactly at the ellipsis limit) */
+@media (min-width: 751px) {
+  .tt-bento-card.is-wide { gap: 10px; padding-left: 14px; padding-right: 12px; }
+  .tt-bento-card.is-wide .tt-bento-label { overflow: visible; text-overflow: clip; }
+}

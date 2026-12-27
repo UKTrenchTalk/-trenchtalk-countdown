@@ -1206,7 +1206,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
             </div>
           </header>
         )}
-        {!mobileHome && <div className={`tt30-topbar ${!isPhone ? "is-subroom" : ""}`}>
+        {!mobileHome && isPhone && <div className="tt30-topbar">
           <button type="button" className="tt30-iconbtn" aria-label="Back to communities" onClick={onBack}><Icon name="back" size={20} /></button>
           {isPhone ? <>
             <button type="button" className="tt30-topbar-id" onClick={() => setInfoSheet(true)} aria-haspopup="dialog">
@@ -1330,6 +1330,52 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 {commSearch && <button type="button" className="ttv2-comm-search-clear" onClick={() => setCommSearch("")} aria-label="Clear search">×</button>}
               </label>
             </div>
+            {/* Desktop: the room header (general + topic) sits BELOW the community tabs */}
+            {!mobileHome && !isPhone && <div className="tt30-topbar is-subroom">
+              <button type="button" className="tt30-iconbtn" aria-label="Back to communities" onClick={onBack}><Icon name="back" size={20} /></button>
+              {isPhone ? <>
+                <button type="button" className="tt30-topbar-id" onClick={() => setInfoSheet(true)} aria-haspopup="dialog">
+                  <CommunityIcon community={community} size={34} />
+                  <span><b>{community.name}</b><small>{memberCount} member{community.memberCount === 1 ? "" : "s"}{view === "channel" && channel ? ` · #${channel.name}` : view === "members" ? " · Members" : ""}</small></span>
+                </button>
+                {!member && !owner && <span className="tt30-topbar-action">{action}</span>}
+                <button type="button" className="tt30-iconbtn" aria-label="Community info" onClick={() => setInfoSheet(true)}><Icon name="more" size={20} stroke={2.6} /></button>
+              </> : <>
+                <div className="tt30-topbar-room">
+                  {view === "members" ? <b className="tt30-room-name">Members</b> : channel ? <><b className="tt30-room-name">{cleanRoomName(channel.name)}</b><RoomMark channel={channel} size={15} className="tt30-room-glyph" />{channel.topic && <span className="tt30-room-topic" title={channel.topic}>{channel.topic}</span>}</> : <b className="tt30-room-name">{community.name}</b>}
+                  {view === "channel" && channel?.slowmode > 0 && <span className="tt-cm-slowchip" title="Slowmode is on">Slowmode {slowLabel(channel.slowmode)}</span>}
+                  {view === "channel" && channel?.content === "nsfw" && <span className="tt-cm-chflag is-nsfw">18+</span>}
+                  {view === "channel" && channel && canManageRooms && <button type="button" className="tt-cm-icon-button" aria-label="Edit channel" title="Edit channel" onClick={() => setModal({ kind: "channelSettings", id: active })}>⚙</button>}
+                </div>
+                <div className="tt30-topbar-actions">
+                  {onOpenRoom && (
+                    <button
+                      type="button"
+                      className="tt30-hero-btn ttv2-social-bridge-btn"
+                      title="Start a Voice Room for this community"
+                      onClick={() => onOpenRoom({ title: community.name, coinTicker: community.token?.symbol || "", tag: "Community" })}
+                    >
+                      <Icon name="headphones" size={15} /><span>Voice Room</span>
+                    </button>
+                  )}
+                  {onOpenLive && (
+                    <button
+                      type="button"
+                      className="tt30-hero-btn ttv2-social-bridge-btn is-live"
+                      title="Go Live for this community"
+                      onClick={() => onOpenLive({ title: community.name, coinTicker: community.token?.symbol || "" })}
+                    >
+                      <Icon name="live" size={15} /><span>Go Live</span>
+                    </button>
+                  )}
+                  {action}
+                  {base.has("createInvite") && <button type="button" className="tt30-hero-btn" onClick={invite}><Icon name="send" size={15} />{copiedInvite ? "Copied ✓" : "Invite link"}</button>}
+                  {member && <button type="button" className="tt30-hero-btn" onClick={() => setModal({ kind: "inviteDm" })}><Icon name="users" size={15} />Invite DM</button>}
+                  {manager && <button type="button" className="tt30-hero-btn" onClick={() => setModal({ kind: "settings" })}><Icon name="settings" size={15} />Settings</button>}
+                  <CommunityMenu onPick={onMenu} prefs={prefs} />
+                </div>
+              </>}
+            </div>}
             {liveSearchResults && (
               <div className="ttv2-search-results" role="region" aria-label="Community search results">
                 <div className="ttv2-row">
