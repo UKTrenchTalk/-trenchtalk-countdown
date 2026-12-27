@@ -3,6 +3,7 @@
 //   coinChats/{coinKey}/viewers/{uid}  { at }  heartbeat every 30s; "watching" = seen in the last 90s.
 import { collection, deleteDoc, doc, getCountFromServer, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, where, writeBatch } from "firebase/firestore";
 import { db } from "../firebase.js";
+import { checkWithYapMod } from "../yap/yapMod.js"; // TC-121
 import { addRateStamp } from "../security/rateStamp.js";
 
 export const CHAT_PAGE = 50;
@@ -33,6 +34,7 @@ export async function loadOlder(key, cursor) {
 export async function sendMessage(key, { uid, name, username, avatarUrl }, text, sentiment, replyTo) {
   const body = String(text || "").replace(/\s+$/g, "").replace(/^\s+/g, "").slice(0, CHAT_MAX);
   if (!key || !uid || !body) return;
+  await checkWithYapMod({ text: body, uid, username, surface: "coin_chat" }); // TC-121
   const batch = writeBatch(db);
   const ref = doc(messagesCol(key));
   batch.set(ref, {

@@ -706,6 +706,49 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------------- TC-121: Yap Auto-Mod ----------------
+    // yapModWarnings/{uid}: per-member warning count. The member can read and bump their own count
+    // (by exactly 1); admins can read/write.
+    match /yapModWarnings/{uid} {
+      allow get: if isUser(uid) || isStaff();
+      allow list: if isStaff();
+      allow create: if isUser(uid)
+        && incoming().keys().hasOnly(['count', 'lastAt', 'username'])
+        && incoming().count == 1
+        && incoming().lastAt == request.time
+        && (!('username' in incoming()) || isStr(incoming().username, 40));
+      allow update: if isUser(uid)
+        && incoming().keys().hasOnly(['count', 'lastAt', 'username'])
+        && incoming().count is int
+        && incoming().count == resource.data.get('count', 0) + 1
+        && incoming().lastAt == request.time
+        && (!('username' in incoming()) || isStr(incoming().username, 40));
+      allow write: if isStaff();
+      allow delete: if isStaff();
+    }
+
+    // yapReports/{id}: Yap's "squawk" to the admins on a repeat offence. A signed-in member can
+    // only file a report about their own uid. Admins read and resolve/dismiss.
+    match /yapReports/{reportId} {
+      allow get, list: if isStaff();
+      allow create: if signedIn()
+        && incoming().keys().hasOnly(['uid', 'username', 'surface', 'blockedText', 'warningCount', 'createdAt', 'status'])
+        && incoming().keys().hasAll(['uid', 'surface', 'blockedText', 'warningCount', 'createdAt', 'status'])
+        && incoming().uid == request.auth.uid
+        && isStr(incoming().surface, 40)
+        && isStr(incoming().blockedText, 1000)
+        && (!('username' in incoming()) || isStr(incoming().username, 40))
+        && incoming().warningCount is int && incoming().warningCount >= 2 && incoming().warningCount <= 100000
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+      allow update: if isStaff()
+        && changedKeys().hasOnly(['status', 'resolvedBy', 'resolvedAt'])
+        && incoming().status in ['open', 'resolved', 'dismissed']
+        && incoming().resolvedBy == request.auth.uid
+        && incoming().resolvedAt == request.time;
+      allow delete: if isStaff();
+    }
+
     // ---------------- out29: admin audit log ----------------
     // Append-only. Admins write their own entries; nobody edits or deletes them.
     match /adminAudit/{entryId} {

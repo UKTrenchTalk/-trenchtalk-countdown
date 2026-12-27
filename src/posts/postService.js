@@ -8,6 +8,7 @@
 //   users/{uid}/notifications/{id}     post_like / post_reply for the post's author (+ /api/notify push)
 import { collection, deleteDoc, doc, getDoc, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../firebase.js";
+import { checkWithYapMod } from "../yap/yapMod.js"; // TC-121
 import { addRateStamp } from "../security/rateStamp.js";
 import { pushFor } from "../notifications/notifyServer.js";
 import { dispatchMentions, parseMentions, resolveHandle } from "../mentions/mentionService.js"; // TC-104: @mentions in comments
@@ -36,6 +37,7 @@ export const MAX_POST_PREMIUM = 2000; // TC-46
 export async function createPost(user, profile, { text, media = [], premium = false, callData = null }) {
   const clean = String(text || "").trim().slice(0, premium ? MAX_POST_PREMIUM : MAX_POST);
   if (!clean) throw new Error("Write something first.");
+  await checkWithYapMod({ text: clean, uid: user?.uid, username: profile?.username, surface: "post" }); // TC-121
   const batch = writeBatch(db);
   const ref = doc(collection(db, "posts"));
   const data = {
@@ -151,6 +153,7 @@ export function watchReplies(postId, cb) {
 export async function addReply(user, post, text, target = null, from = {}) {
   const clean = String(text || "").trim().slice(0, MAX_REPLY);
   if (!clean) return null;
+  await checkWithYapMod({ text: clean, uid: user?.uid, username: from?.username, surface: "post_reply" }); // TC-121
   const batch = writeBatch(db);
   const ref = doc(collection(db, "posts", post.id, "replies"));
   const data = { authorUid: user.uid, text: clean, createdAt: serverTimestamp() };
@@ -226,6 +229,7 @@ export async function setProfilePin(uid, postId) {
 export async function editPost(post, text) {
   const clean = String(text || "").trim().slice(0, MAX_POST_PREMIUM);
   if (!clean) throw new Error("A post can't be empty.");
+  await checkWithYapMod({ text: clean, uid: post?.authorUid, surface: "post_edit" }); // TC-121
   await updateDoc(postRef(post.id), { text: clean, coinTags: extractCashtags(clean), edited: true, editedAt: serverTimestamp() });
 }
 // One view per post per device per day; your own posts don't count. The rules only allow +1 steps.

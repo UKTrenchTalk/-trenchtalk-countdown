@@ -33,6 +33,7 @@ const TransferCard = lazy(() => import("./ChatExtras.jsx").then(m => ({ default:
 const InviteCard = lazy(() => import("./ChatExtras.jsx").then(m => ({ default: m.InviteCard })));
 import { REACTION_LABELS } from "./ReactionIcons.jsx";
 import { uploadProfileImage } from "../Services/cloudinaryService.js";
+import { checkWithYapMod, isYapModError } from "../yap/yapMod.js"; // TC-121
 
 const MAX_MESSAGE_LENGTH = 2000;
 
@@ -1024,6 +1025,8 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     const text = cleanText(value, MAX_MESSAGE_LENGTH);
     const queued = photos;
     if ((!text && !queued.length) || !activeUid || sending) return;
+    // TC-121: Yap Auto-Mod runs before the optimistic bubble is drawn.
+    if (text) { try { await checkWithYapMod({ text, uid: user?.uid, username: profile?.username, surface: isGroup ? "group_dm" : "dm" }); } catch (modError) { if (isYapModError(modError)) { composerRef.current?.restore(String(value || "")); return; } } }
     if (text) {
       const gate = limits.message.hit(user?.uid);
       if (!gate.ok) { composerRef.current?.restore(String(value || "")); setError(retryMessage(gate.retryIn, "sending")); return; }
@@ -1130,6 +1133,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   async function saveEdit(message, value) {
     const nextText = cleanText(value, MAX_MESSAGE_LENGTH);
     if (!nextText) return;
+    try { await checkWithYapMod({ text: nextText, uid: user?.uid, username: profile?.username, surface: "dm_edit" }); } catch (modError) { if (isYapModError(modError)) return; } // TC-121
     try { await updateDoc(doc(db, "conversations", conversationId, "messages", message.id), { text: nextText, edited: true, editedAt: serverTimestamp() }); setEditingId(""); patchLocal(message.id, { text: nextText, edited: true }); }
     catch { setError("Could not edit this message."); }
   }

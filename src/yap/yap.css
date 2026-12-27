@@ -1,0 +1,130 @@
+/* TC-121: Yap launcher, chat panel and Auto-Mod popup. All colours come from theme variables. */
+.yap-icon { display: block; flex: none; }
+
+/* Desktop sidebar launcher: sits at the end of the nav list and looks like a nav item. */
+.yap-launch-sidebar { width: 100%; }
+.yap-launch-sidebar .yap-icon { color: inherit; }
+
+/* Phone header launcher, between the brand and Settings. */
+.yap-launch-mobile {
+  display: none;
+}
+@media (max-width: 750px) {
+  .tt-dashboard .tt-mobile-top-actions { grid-template-columns: 44px 1fr auto; }
+  .tt-dashboard .tt-mobile-top-actions .tt-mobile-brand { justify-self: center; }
+  .yap-launch-mobile {
+    display: grid; place-items: center;
+    width: 40px; height: 40px; margin-left: auto; padding: 0;
+    border: 0; border-radius: 50%; background: transparent; color: var(--tt-text);
+  }
+  .tt-dashboard .yap-launch-mobile:active { background: var(--tt-hover); }
+  .tt-dashboard .tt-mobile-top-right { display: flex; align-items: center; justify-content: flex-end; gap: 0; }
+  :root.tt-dm-chat-open .yap-launch-mobile { display: none; }
+}
+
+.yap-layer { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; align-items: flex-end; pointer-events: none; }
+.yap-backdrop { position: absolute; inset: 0; border: 0; padding: 0; background: rgb(0 0 0 / .28); pointer-events: auto; animation: yap-fade .18s ease; }
+.yap-panel {
+  pointer-events: auto; position: relative;
+  display: flex; flex-direction: column;
+  width: min(400px, calc(100vw - 32px)); height: min(640px, calc(100dvh - 48px));
+  margin: 0 20px 20px 0;
+  border: 1px solid var(--tt-border); border-radius: 20px;
+  background: var(--tt-surface); color: var(--tt-text);
+  box-shadow: 0 24px 60px -20px var(--tt-shadow-color, rgb(0 0 0 / .45));
+  overflow: hidden;
+  animation: yap-rise .22s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes yap-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes yap-rise { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
+
+.yap-head { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; border-bottom: 1px solid var(--tt-border); background: var(--tt-surface); }
+.yap-head-avatar, .yap-intro-avatar, .yap-msg-avatar, .yap-mod-avatar {
+  display: grid; place-items: center; flex: none; border-radius: 50%;
+  background: var(--tt-accent-soft); color: var(--tt-accent);
+}
+.yap-head-avatar { width: 38px; height: 38px; }
+.yap-head-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.yap-head-text strong { font-size: 15px; font-weight: 800; letter-spacing: -.01em; }
+.yap-head-text strong span { font-weight: 600; color: var(--tt-text-muted); }
+.yap-head-text small { font-size: 11.5px; color: var(--tt-text-faint); }
+.yap-head-btn { border: 0; background: transparent; color: var(--tt-text-muted); font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.yap-head-btn:hover { background: var(--tt-hover); color: var(--tt-text); }
+.yap-close { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+
+.yap-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.yap-intro { margin: auto 0; text-align: center; padding: 10px 8px 4px; }
+.yap-intro-avatar { width: 68px; height: 68px; margin: 0 auto 10px; }
+.yap-intro h2 { margin: 0 0 6px; font-size: 19px; }
+.yap-intro p { margin: 0 auto; max-width: 320px; font-size: 13.5px; line-height: 1.5; color: var(--tt-text-muted); }
+
+.yap-msg { display: flex; gap: 8px; align-items: flex-end; max-width: 100%; }
+.yap-msg.is-user { justify-content: flex-end; }
+.yap-msg-avatar { width: 26px; height: 26px; }
+.yap-bubble { max-width: 82%; padding: 9px 12px; border-radius: 16px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.yap-msg.is-assistant .yap-bubble { background: var(--tt-surface-2); color: var(--tt-text); border-bottom-left-radius: 6px; }
+.yap-msg.is-user .yap-bubble { background: var(--tt-accent); color: var(--tt-accent-ink); border-bottom-right-radius: 6px; }
+.yap-typing { display: inline-flex; align-items: center; gap: 4px; }
+.yap-typing i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .45; animation: yap-dot 1.1s infinite ease-in-out; }
+.yap-typing i:nth-child(2) { animation-delay: .15s; }
+.yap-typing i:nth-child(3) { animation-delay: .3s; }
+.yap-typing span { margin-left: 4px; font-size: 12px; color: var(--tt-text-muted); }
+@keyframes yap-dot { 0%, 80%, 100% { transform: translateY(0); opacity: .35; } 40% { transform: translateY(-3px); opacity: .9; } }
+
+.yap-starters { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px 4px; scrollbar-width: none; }
+.yap-starters::-webkit-scrollbar { display: none; }
+.yap-chip { flex: none; border: 1px solid var(--tt-border); background: var(--tt-surface); color: var(--tt-text); font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 11px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.yap-chip:hover:not(:disabled) { background: var(--tt-hover); border-color: var(--tt-border-strong); }
+.yap-chip:disabled { opacity: .55; cursor: default; }
+
+.yap-compose { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px 12px; }
+.yap-compose textarea {
+  flex: 1; min-width: 0; resize: none; max-height: 120px; min-height: 42px;
+  padding: 10px 14px; border-radius: 18px; border: 1px solid var(--tt-field-line, var(--tt-border));
+  background: var(--tt-field-bg, var(--tt-sunken)); color: var(--tt-text);
+  font: inherit; font-size: 16px; line-height: 1.35; outline: none; field-sizing: content;
+}
+.yap-compose textarea:focus { border-color: var(--tt-accent); box-shadow: 0 0 0 3px var(--tt-accent-soft); }
+.yap-send { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--tt-accent); color: var(--tt-accent-ink); cursor: pointer; }
+.yap-send:disabled { opacity: .45; cursor: default; }
+
+@media (max-width: 750px) {
+  .yap-layer { align-items: stretch; justify-content: stretch; }
+  .yap-backdrop { background: rgb(0 0 0 / .4); }
+  .yap-panel {
+    width: 100%; height: auto; margin: 0;
+    position: absolute; left: 0; right: 0; bottom: 0;
+    top: max(8px, env(safe-area-inset-top));
+    border-radius: 20px 20px 0 0; border-bottom: 0;
+  }
+  .yap-compose { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .yap-bubble { max-width: 86%; }
+}
+
+/* Auto-Mod popup */
+.yap-mod {
+  position: fixed; z-index: 200;
+  left: 50%; top: calc(18px + env(safe-area-inset-top)); transform: translateX(-50%);
+  display: flex; align-items: flex-start; gap: 12px;
+  width: min(440px, calc(100vw - 24px)); padding: 14px 12px 14px 14px;
+  border-radius: 16px; border: 1px solid var(--tt-border-strong);
+  background: var(--tt-surface); color: var(--tt-text);
+  box-shadow: 0 18px 44px -14px rgb(0 0 0 / .5);
+  animation: yap-drop .25s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes yap-drop { from { opacity: 0; transform: translate(-50%, -14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.yap-mod.is-warning { border-color: color-mix(in srgb, var(--tt-accent) 60%, var(--tt-border)); }
+.yap-mod.is-squawk { border-color: var(--tt-danger, #e5484d); }
+.yap-mod-avatar { width: 42px; height: 42px; }
+.yap-mod.is-squawk .yap-mod-avatar { background: var(--tt-danger-soft, rgb(229 72 77 / .15)); color: var(--tt-danger, #e5484d); animation: yap-shake .5s ease .1s 2; }
+@keyframes yap-shake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+.yap-mod-text { flex: 1; min-width: 0; }
+.yap-mod-text strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--tt-text-muted); margin-bottom: 3px; }
+.yap-mod.is-squawk .yap-mod-text strong { color: var(--tt-danger, #e5484d); }
+.yap-mod-text p { margin: 0; font-size: 14.5px; line-height: 1.4; font-weight: 600; }
+.yap-mod-text small { display: block; margin-top: 4px; font-size: 12px; color: var(--tt-text-faint); }
+.yap-mod-close { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; color: var(--tt-text-muted); cursor: pointer; }
+.yap-mod-close:hover { background: var(--tt-hover); }
+@media (prefers-reduced-motion: reduce) {
+  .yap-panel, .yap-backdrop, .yap-mod, .yap-typing i, .yap-mod-avatar { animation: none !important; }
+}

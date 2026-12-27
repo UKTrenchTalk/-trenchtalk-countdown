@@ -7,6 +7,7 @@ import {
   where, writeBatch, arrayUnion
 } from "firebase/firestore";
 import { db } from "../firebase.js";
+import { checkWithYapMod } from "../yap/yapMod.js"; // TC-121
 import { addRateStamp } from "../security/rateStamp.js";
 
 const SOLANA_RE = /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/;
@@ -143,6 +144,7 @@ export function watchFeedPosts(communityId, cb) {
 export async function createFeedPost(user, communityId, { text, imageUrls = [], coinMint = "", pinned = false, raidData = null }) {
   const clean = String(text || "").trim().slice(0, 2000);
   if (!clean && !imageUrls.length && !raidData) throw new Error("Write something or attach an image.");
+  await checkWithYapMod({ text: clean, uid: user?.uid, surface: "community_feed" }); // TC-121
   const ca = coinMint || extractContractAddress(clean);
   const payload = {
     authorUid: user.uid,
@@ -198,6 +200,7 @@ export function watchFeedComments(communityId, postId, cb) {
 export async function addFeedComment(user, communityId, postId, text) {
   const clean = String(text || "").trim().slice(0, 1000);
   if (!clean) return;
+  await checkWithYapMod({ text: clean, uid: user?.uid, surface: "community_comment" }); // TC-121
   const col = collection(db, "communities", communityId, "feedPosts", postId, "comments");
   await addDoc(col, { authorUid: user.uid, text: clean, createdAt: serverTimestamp() });
   await updateDoc(doc(db, "communities", communityId, "feedPosts", postId), { commentCount: increment(1) }).catch(() => {});

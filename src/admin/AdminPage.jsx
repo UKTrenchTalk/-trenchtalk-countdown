@@ -11,13 +11,14 @@ import { PremiumCodesTab, UserPremiumBlock } from "../premium/AdminPremium.jsx";
 import { isPremiumActive } from "../premium/premium.js"; // TC-46
 import { listCommunities } from "../communities/communityService.js";
 import { setFeaturedCommunity, setLoginFeaturedCommunity, watchFeaturedConfig } from "../communities/communityV2Service.js";
+import YapSquawks from "../yap/YapSquawks.jsx"; // TC-121
 
 const denied = (e) => /permission|denied/i.test(String(e?.code || e?.message || ""));
 const ms = (v) => (v?.toMillis ? v.toMillis() : 0);
 const when = (v) => { const t = typeof v === "number" ? v : ms(v); return t ? new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "just now"; };
 const num = (n) => (n == null ? "—" : Number(n).toLocaleString());
 
-const TABS = [["stats", "Overview"], ["users", "Users"], ["reports", "Reports"], ["featured", "Featured"], ["premium", "Premium codes"], ["audit", "Audit log"]];
+const TABS = [["stats", "Overview"], ["users", "Users"], ["reports", "Reports"], ["squawks", "Yap Squawks"], ["featured", "Featured"], ["premium", "Premium codes"], ["audit", "Audit log"]];
 
 export default function AdminPage({ user, focusUid = "", onFocusDone, onOpenProfile, onOpenPost, onOpenCommunity }) {
   const [tab, setTab] = useState("stats");
@@ -44,6 +45,7 @@ export default function AdminPage({ user, focusUid = "", onFocusDone, onOpenProf
       </nav>
       {tab === "stats" && <StatsTab />}
       {tab === "users" && <UsersTab actor={user} selected={selected} onSelect={setSelected} onOpenProfile={onOpenProfile} />}
+      {tab === "squawks" && <YapSquawks actor={user} onPickUser={pick} />}
       {tab === "reports" && <ReportsTab actor={user} onPickUser={pick} onOpenProfile={onOpenProfile} onOpenPost={onOpenPost} onOpenCommunity={onOpenCommunity} />}
       {tab === "featured" && <FeaturedCommunityTab actor={user} onOpenCommunity={onOpenCommunity} />}
       {tab === "premium" && <PremiumCodesTab actor={user} />}

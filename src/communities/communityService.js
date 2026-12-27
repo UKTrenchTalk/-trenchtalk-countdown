@@ -18,6 +18,7 @@ import {
   serverTimestamp, setDoc, startAfter, Timestamp, where, writeBatch, deleteDoc, updateDoc
 } from "firebase/firestore";
 import { db } from "../firebase.js";
+import { checkWithYapMod } from "../yap/yapMod.js"; // TC-121
 import { pushFor } from "../notifications/notifyServer.js"; // out16
 import { DEFAULT_CATEGORIES, DEFAULT_CHANNELS, DEFAULT_EVERYONE, DEFAULT_PERM_ROLES, DEFAULT_ROLES } from "./permissions.js";
 
@@ -395,6 +396,7 @@ export function extractMint(text) {
 
 /** slowmode: true when the channel has slowmode and you can't bypass it (writes the server-checked clock). */
 export async function createPost(user, id, { channel, title = "", text, imageUrls = [], coinMint = "", slowmode = false, replyTo = null, serverPost = null }, onLocal = null) {
+  await checkWithYapMod({ text: `${title || ""}\n${text || ""}`, uid: user?.uid, surface: "community" }); // TC-121
   const batch = writeBatch(db);
   const ref = doc(collection(db, "communities", id, "posts"));
   const data = {
@@ -456,6 +458,7 @@ export function watchReplies(id, postId, cb) {
   return onSnapshot(query(collection(db, "communities", id, "posts", postId, "replies"), orderBy("createdAt", "asc"), limit(100)), snap => cb(rows(snap)), () => cb([]));
 }
 export async function addReply(user, id, post, text) {
+  await checkWithYapMod({ text, uid: user?.uid, surface: "community_reply" }); // TC-121
   const batch = writeBatch(db);
   const ref = doc(collection(db, "communities", id, "posts", post.id, "replies"));
   batch.set(ref, { authorUid: user.uid, text: String(text).slice(0, MAX_REPLY), createdAt: serverTimestamp() });

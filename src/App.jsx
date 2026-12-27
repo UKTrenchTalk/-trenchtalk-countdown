@@ -200,6 +200,7 @@ import { isNativeApp } from "./native/nativeBridge.js"; // out14
 import GetAppCard from "./native/GetAppCard.jsx"; // out14
 import CreateMenu from "./create/CreateMenu.jsx";
 import CoinLogo from "./coins/CoinLogo.jsx"; // TC-108
+import YapChat, { YapLauncher, YapModNotice } from "./yap/YapChat.jsx"; // TC-121
 import { useTrenchTalkLaunches, findLaunch, launchToCoin } from "./create/trenchtalkLaunches.js"; // TC-59
 const CreateMemecoinModal = lazy(() => import("./create/CreateMemecoinModal.jsx"));
 
@@ -1011,6 +1012,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // TC-54: one live listener for unread @mentions drives every red dot (tabs, coins, rooms, DMs).
   useEffect(() => startMentionFeed(user?.uid || ""), [user?.uid]);
   const [dmFocus, setDmFocus] = useState({ uid: "", key: 0 });
+  const [yapOpen, setYapOpen] = useState(false); // TC-121: Yap chat panel
   // out20: live post counts for the profile headers.
   const ownPostCount = useAuthorPostCount(activePage === "profile" ? user?.uid : null);
   const publicPostCount = useAuthorPostCount(activePage === "public-profile" ? (viewingPublicProfile?.uid || viewingPublicProfile?.id) : null);
@@ -2341,6 +2343,8 @@ useEffect(() => {
               <span className="tt-nav-label">{item.label}</span>
             </button>
           ))}
+          {/* TC-121: Yap, the carrier pigeon AI */}
+          <YapLauncher variant="sidebar" onClick={() => { setYapOpen(true); setMobileSidebarOpen(false); }} />
         </nav>
 
         <div className="tt-profile-area" data-tour="profile" onPointerEnter={() => { prefetchPage("profile"); prefetchPage("profile-settings"); }}>
@@ -2455,9 +2459,14 @@ useEffect(() => {
             <span className="tt-brand-mark" aria-hidden="true" />
             <span className="tt-brand-name">TRENCH<span>TALK</span></span>
           </button>
+          {/* TC-121: Yap launcher (phones) */}
+          <span className="tt-mobile-top-right">
+          <YapLauncher variant="mobile" onClick={() => setYapOpen(true)} />
           <button type="button" className="tt-mobile-icon-button" onClick={() => navigate("profile-settings")} aria-label="Settings">
+
             <Icon name="settings" size={21} />
           </button>
+          </span>
         </header>
 
         <div className="tt-page">
@@ -2974,6 +2983,9 @@ useEffect(() => {
 
       {/* out16: notifications pop-up + live toasts (replaces the old tt-push-prompt) */}
       <ReportHost user={user} />
+      {/* TC-121: Yap chat panel + Yap Auto-Mod popup */}
+      <YapChat open={yapOpen} onClose={() => setYapOpen(false)} />
+      <YapModNotice />
       {user && <AlertWatcher key={user.uid} />}
       {user && <NotificationCenter key={user.uid} user={user} ready={!needsTerms && !showOnboarding} drawerOpen={mobileSidebarOpen} activePage={activePage} onNavigate={navigate} onOpenCommunity={openCommunity} onOpenPost={openPostDetail} />}
 
