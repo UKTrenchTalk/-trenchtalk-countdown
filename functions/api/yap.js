@@ -72,7 +72,34 @@ const fmtUsd = (n) => {
   return `$${v.toPrecision(3)}`;
 };
 
+async function geckoSummary(ca) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    const res = await fetch(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${encodeURIComponent(ca)}`, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    clearTimeout(timer);
+    if (!res.ok) return "";
+    const a = (await res.json())?.data?.attributes;
+    if (!a || !a.price_usd) return "";
+    return [
+      `Live GeckoTerminal data for contract ${ca}:`,
+      `Token: ${a.name || "?"} ($${a.symbol || "?"})`,
+      `Price: $${a.price_usd}`,
+      `Market cap: ${fmtUsd(a.market_cap_usd ?? a.fdv_usd)} (FDV ${fmtUsd(a.fdv_usd)})`,
+      `Liquidity (total reserves): ${fmtUsd(a.total_reserve_in_usd)}`,
+      `24h volume: ${fmtUsd(a.volume_usd?.h24)}`,
+    ].join("\n");
+  } catch { return ""; }
+}
+
 async function dexSummary(ca) {
+  const dex = await dexOnly(ca);
+  if (dex.startsWith("Live DexScreener data")) return dex;
+  const gecko = await geckoSummary(ca);
+  return gecko || dex;
+}
+
+async function dexOnly(ca) {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
