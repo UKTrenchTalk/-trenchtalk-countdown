@@ -3171,3 +3171,30 @@ article[data-msg-id].is-flash .ttdm-bubble {
     transform: none !important;
   }
 }
+
+/* =====================================================================
+   Mobile fix: one pane at a time on phones.
+   The drag-drop rule above (.ttdm-shell.tt44 .ttdm-chat { position: relative })
+   outranks App.css's phone rule .ttdm-chat.mobile-open { position: fixed }, so the
+   open chat dropped into normal flow under the inbox. Restore the full-screen
+   overlay chat, and keep its header / composer clear of the system bars.
+   ===================================================================== */
+@media (max-width: 750px) {
+  .ttdm-shell.tt44 .ttdm-chat.mobile-open {
+    position: fixed;
+    top: var(--ttdm-vtop, 0px);
+    left: 0;
+    right: 0;
+    z-index: 60;
+    height: var(--ttdm-vh, 100dvh);
+  }
+  .ttdm-shell.tt44.ttdm-v3 .ttdm-chat.mobile-open .ttdm-chat-head {
+    margin: 0;
+    min-height: calc(58px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 10px 0 6px;
+    border-radius: 0;
+  }
+  .ttdm-shell.tt44.ttdm-v3 .ttdm-chat.mobile-open .ttdm-composer-wrap {
+    padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+}
