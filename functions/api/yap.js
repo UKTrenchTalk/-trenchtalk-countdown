@@ -72,12 +72,14 @@ const fmtUsd = (n) => {
   return `$${v.toPrecision(3)}`;
 };
 
+const DBG = [];
 async function geckoSummary(ca) {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 6000);
     const res = await fetch(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${encodeURIComponent(ca)}`, { signal: ctrl.signal, headers: { Accept: "application/json" } });
     clearTimeout(timer);
+    DBG.push(`gecko ${res.status}`);
     if (!res.ok) return "";
     const a = (await res.json())?.data?.attributes;
     if (!a || !a.price_usd) return "";
@@ -89,7 +91,7 @@ async function geckoSummary(ca) {
       `Liquidity (total reserves): ${fmtUsd(a.total_reserve_in_usd)}`,
       `24h volume: ${fmtUsd(a.volume_usd?.h24)}`,
     ].join("\n");
-  } catch { return ""; }
+  } catch (e) { DBG.push(`gecko err ${String(e?.message || e).slice(0, 80)}`); return ""; }
 }
 
 async function dexSummary(ca) {
@@ -105,10 +107,12 @@ async function dexOnly(ca) {
     const timer = setTimeout(() => ctrl.abort(), 5000);
     const headers = { Accept: "application/json", "User-Agent": "TrenchTalk-Yap/1.0 (+https://www.trenchtalk.live)" };
     let res = await fetch(`https://api.dexscreener.com/tokens/v1/solana/${encodeURIComponent(ca)}`, { signal: ctrl.signal, headers });
+    DBG.push(`v1 ${res.status}`);
     let data = res.ok ? await res.json().catch(() => null) : null;
     let list = Array.isArray(data) ? data : (Array.isArray(data?.pairs) ? data.pairs : null);
     if (!list) {
       res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(ca)}`, { signal: ctrl.signal, headers });
+      DBG.push(`latest ${res.status}`);
       data = res.ok ? await res.json().catch(() => null) : null;
       list = Array.isArray(data?.pairs) ? data.pairs : null;
     }
@@ -132,7 +136,8 @@ async function dexOnly(ca) {
       `Change: 5m ${pct(ch.m5)}, 1h ${pct(ch.h1)}, 6h ${pct(ch.h6)}, 24h ${pct(ch.h24)}`,
       `Pair age: ${age}`,
     ].join("\n");
-  } catch {
+  } catch (e) {
+    DBG.push(`dex err ${String(e?.message || e).slice(0, 80)}`);
     return `Live data: DexScreener lookup for ${ca} timed out.`;
   }
 }
@@ -202,7 +207,7 @@ export async function onRequestPost({ request, env }) {
     const reply = extractReply(result).trim();
     if (!reply) throw new Error("empty reply");
     const debug = new URL(request.url).searchParams.get("debug") === "1";
-    return json({ reply, ...(ca ? { contract: ca } : {}), ...(debug ? { live } : {}) });
+    return json({ reply, ...(ca ? { contract: ca } : {}), ...(debug ? { live, dbg: DBG } : {}) });
   } catch (err) {
     return json({ error: "ai_unavailable", detail: String(err?.message || err).slice(0, 200), reply: "Chirp… my wings are tied right now. Try again in a moment." }, 502);
   }
