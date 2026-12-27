@@ -205,9 +205,14 @@
   color: #ffffff;
   font-size: clamp(22px, 3vw, 30px);
   font-weight: 850;
-  line-height: 1.1;
+  line-height: 1.12;
   letter-spacing: -0.02em;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .ttv2-featured-copy p {
   margin: 0;
@@ -956,4 +961,1629 @@
   .tt30-ccard-bottom { flex-direction: column; align-items: stretch; gap: 14px; padding-top: 28px; }
   .tt30-ccard-identity { align-items: flex-start; gap: 12px; }
   .tt30-ccard.is-banner .tt30-ccard-cta { align-self: flex-end; }
+}
+
+/* =====================================================================
+   Social Hub v2 · Communities Polish (header, segmented pills, crisp
+   1px hairlines, hover elevation & Social Hub Voice/Live bridge buttons).
+   Preserves Featured hero, full-width banners, mode tabs & + menu rules.
+   ===================================================================== */
+.tt30-hub-head {
+  padding-bottom: 6px;
+}
+.tt30-hub-title h1 {
+  letter-spacing: -.03em;
+}
+.tt30-new {
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), 0 6px 16px -8px rgb(var(--tt-shadow-color) / .35);
+  transition: transform .14s ease, filter .14s ease;
+}
+.tt30-new:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+/* Segmented filter pills (Hot, Biggest, Joined) */
+.tt30-filters {
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  gap: 2px;
+}
+.tt30-filter {
+  border: 0 !important;
+  border-radius: 999px !important;
+  min-height: 34px;
+  padding: 0 14px;
+  font-weight: 700;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.tt30-filter.is-on {
+  background: var(--tt-primary) !important;
+  color: var(--tt-primary-ink) !important;
+  box-shadow: 0 2px 8px -3px rgb(var(--tt-shadow-color) / .35);
+}
+:root[data-tt-theme="midnight"] .tt30-filter.is-on {
+  background: var(--tt-accent) !important;
+  color: var(--tt-accent-ink) !important;
+}
+
+/* Crisper search bar */
+.tt30-search {
+  border: 1px solid var(--tt-border);
+  border-radius: 14px;
+  background: var(--tt-surface);
+  transition: border-color .14s ease, box-shadow .14s ease;
+}
+.tt30-search:focus-within {
+  border-color: var(--tt-primary);
+  box-shadow: 0 0 0 3px var(--tt-accent-soft);
+}
+
+/* Featured Hero + Wide Banner Cards: sharper 1px rim & crisp hover lift */
+.ttv2-featured-hero {
+  border: 1px solid color-mix(in srgb, var(--tt-border-strong) 80%, rgb(255 255 255 / .18));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), 0 16px 36px -22px rgb(0 0 0 / .55);
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1), border-color .16s ease, box-shadow .18s ease;
+}
+.ttv2-featured-hero:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .24), 0 22px 44px -22px rgb(0 0 0 / .62);
+}
+.tt30-ccard.is-banner {
+  border: 1px solid color-mix(in srgb, var(--tt-border) 85%, rgb(255 255 255 / .14));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 10px 26px -18px rgb(0 0 0 / .48);
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1), border-color .16s ease, box-shadow .18s ease;
+}
+.tt30-ccard.is-banner:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--tt-accent) 42%, var(--tt-border-strong));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), 0 18px 36px -20px rgb(0 0 0 / .58);
+}
+
+/* Social Hub bridge buttons inside open Community header */
+.ttv2-social-bridge-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .14s ease;
+}
+.ttv2-social-bridge-btn:hover {
+  background: var(--tt-accent-soft);
+  border-color: var(--tt-primary);
+  color: var(--tt-primary);
+  transform: translateY(-1px);
+}
+:root[data-tt-theme="midnight"] .ttv2-social-bridge-btn:hover {
+  border-color: var(--tt-accent);
+  color: var(--tt-accent);
+}
+.ttv2-social-bridge-btn.is-live:hover {
+  background: color-mix(in srgb, #f43f5e 14%, transparent);
+  border-color: #f43f5e;
+  color: #e11d48;
+}
+:root[data-tt-theme="midnight"] .ttv2-social-bridge-btn.is-live:hover {
+  color: #ff758f;
+}
+
+@media (max-width: 900px) {
+  .ttv2-social-bridge-btn span { display: none; }
+  .ttv2-social-bridge-btn { padding: 0 9px; }
+}
+
+/* Social Hub v2 · DRASTIC MAGAZINE-GRADE COMMUNITIES REDESIGN */
+
+/* Modern Floating Toolbar */
+.ttv2-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  border-radius: 22px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), 0 14px 32px -22px rgb(var(--tt-shadow-color) / .48);
+}
+.ttv2-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.ttv2-toolbar-left h1 {
+  margin: 0;
+  font-family: var(--tt-display);
+  font-size: clamp(24px, 2.4vw, 30px);
+  font-weight: 850;
+  letter-spacing: -.035em;
+  color: var(--tt-text);
+  line-height: 1;
+}
+.ttv2-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+.ttv2-toolbar-search {
+  min-width: 190px;
+  max-width: 280px;
+  flex: 1 1 190px;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  background: var(--tt-surface-2) !important;
+  padding: 0 14px !important;
+}
+.ttv2-launch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 999px !important;
+  background: var(--tt-accent) !important;
+  color: var(--tt-accent-ink) !important;
+  font-family: var(--tt-display);
+  font-weight: 800;
+  font-size: 13.5px;
+  white-space: nowrap;
+  border: 0;
+  cursor: pointer;
+  box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--tt-accent) 72%, transparent);
+  transition: transform .14s ease, opacity .14s ease;
+}
+.ttv2-launch-btn:hover { transform: translateY(-1px); opacity: .94; }
+:root[data-tt-theme="light"] .ttv2-launch-btn {
+  background: var(--tt-primary) !important;
+  color: var(--tt-primary-ink) !important;
+}
+
+/* Cinematic Full-Bleed Featured Hero Spotlight */
+.ttv2-featured-hero {
+  min-height: 308px !important;
+  padding: 24px 28px !important;
+  border-radius: 28px !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .24), 0 26px 54px -26px rgb(0 0 0 / .72) !important;
+}
+.ttv2-featured-overlay {
+  background:
+    linear-gradient(180deg, rgb(6 10 14 / .24) 0%, rgb(6 10 14 / .38) 38%, rgb(6 10 14 / .92) 100%) !important;
+}
+.ttv2-featured-badge {
+  background: var(--tt-accent) !important;
+  color: var(--tt-accent-ink) !important;
+  border: 0 !important;
+  font-weight: 850;
+  letter-spacing: .07em;
+  padding: 6px 13px !important;
+}
+.ttv2-featured-copy h2 {
+  font-family: var(--tt-display);
+  font-size: clamp(28px, 3.3vw, 42px) !important;
+  font-weight: 850 !important;
+  letter-spacing: -.035em !important;
+  line-height: 1.03 !important;
+  text-shadow: 0 4px 22px rgb(0 0 0 / .58);
+}
+.ttv2-featured-copy p {
+  font-size: 15px !important;
+  max-width: 58ch;
+  color: rgb(255 255 255 / .9) !important;
+}
+.ttv2-featured-avatar {
+  border-radius: 22px !important;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / .3), 0 14px 32px rgb(0 0 0 / .54) !important;
+}
+.ttv2-featured-cta {
+  min-height: 48px !important;
+  padding: 0 26px !important;
+  border-radius: 999px !important;
+  background: var(--tt-accent) !important;
+  color: var(--tt-accent-ink) !important;
+  font-family: var(--tt-display);
+  font-size: 14.5px !important;
+  font-weight: 850 !important;
+  border: 0 !important;
+  box-shadow: 0 12px 28px -10px color-mix(in srgb, var(--tt-accent) 78%, transparent) !important;
+}
+
+/* Bold Magazine-Grade Wide Horizontal Community Banner Cards */
+.tt30-ccard.is-banner {
+  min-height: 238px !important;
+  padding: 22px 26px !important;
+  border-radius: 26px !important;
+}
+.tt30-ccard-scrim {
+  background:
+    linear-gradient(180deg, rgb(6 10 14 / .18) 0%, rgb(6 10 14 / .52) 48%, rgb(6 10 14 / .94) 100%) !important;
+}
+.tt30-ccard.is-banner .tt30-ccard-cta {
+  height: 42px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-family: var(--tt-display);
+  font-weight: 800;
+}
+
+/* Immersive Full-Bleed Open-Community Hero Banner (.ttv2-open-hero) */
+.ttv2-open-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 224px;
+  margin: 12px 14px 10px;
+  padding: 18px 22px 20px;
+  border-radius: 26px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--tt-border-strong) 75%, rgb(255 255 255 / .18));
+  background:
+    linear-gradient(135deg, var(--tt-sidebar) 0%, color-mix(in srgb, var(--tt-primary) 82%, #0b1218) 100%);
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 22px 44px -26px rgb(0 0 0 / .62);
+  color: #fff;
+}
+.ttv2-open-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgb(6 10 14 / .36) 0%, rgb(6 10 14 / .48) 44%, rgb(6 10 14 / .92) 100%);
+  pointer-events: none;
+}
+.ttv2-open-hero-top,
+.ttv2-open-hero-bottom {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.ttv2-open-hero-bottom {
+  align-items: flex-end;
+  padding-top: 24px;
+}
+.ttv2-hero-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / .24);
+  background: rgb(0 0 0 / .44);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .14s ease, transform .14s ease;
+}
+.ttv2-hero-back:hover { background: rgb(0 0 0 / .66); transform: translateX(-1px); }
+.ttv2-hero-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ttv2-hero-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / .22);
+  background: rgb(0 0 0 / .42);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .14s ease;
+}
+.ttv2-hero-ghost:hover { background: rgb(0 0 0 / .66); }
+.ttv2-open-hero .tt-cm-icon-button,
+.ttv2-open-hero .tt30-iconbtn {
+  background: rgb(0 0 0 / .42);
+  border-color: rgb(255 255 255 / .22);
+  color: #fff;
+}
+
+.ttv2-open-hero-id {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+.ttv2-open-hero-icon {
+  flex: none;
+  border-radius: 20px !important;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / .28), 0 12px 26px rgb(0 0 0 / .48) !important;
+}
+.ttv2-open-hero-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ttv2-open-hero-copy h1 {
+  margin: 0;
+  font-family: var(--tt-display);
+  font-size: clamp(24px, 2.8vw, 34px);
+  font-weight: 850;
+  letter-spacing: -.03em;
+  line-height: 1.06;
+  color: #fff;
+  text-shadow: 0 3px 16px rgb(0 0 0 / .5);
+}
+.ttv2-open-hero-desc {
+  margin: 0;
+  font-size: 13.5px;
+  color: rgb(255 255 255 / .86);
+  max-width: 56ch;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ttv2-open-hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.ttv2-open-hero-pills span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / .14);
+  border: 1px solid rgb(255 255 255 / .18);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.ttv2-open-hero-pills span.is-ticker {
+  background: color-mix(in srgb, var(--tt-accent) 28%, rgb(0 0 0 / .4));
+  color: var(--tt-accent);
+  border-color: color-mix(in srgb, var(--tt-accent) 55%, transparent);
+}
+
+.ttv2-open-hero-ctas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ttv2-hero-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / .26);
+  background: rgb(0 0 0 / .48);
+  color: #fff;
+  font-family: var(--tt-display);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform .14s ease, background-color .14s ease, border-color .14s ease;
+}
+.ttv2-hero-pill-btn:hover {
+  transform: translateY(-1px);
+  background: rgb(0 0 0 / .7);
+  border-color: var(--tt-accent);
+}
+.ttv2-hero-pill-btn.is-live:hover {
+  border-color: #ff4d6d;
+  color: #ff8fa3;
+}
+.ttv2-hero-join-slot .tt-cm-join {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-family: var(--tt-display);
+  font-weight: 800;
+}
+
+/* Slimmer desktop room sub-bar right under the hero banner */
+.tt30-topbar.is-subroom {
+  min-height: 46px !important;
+  margin: 0 14px 4px;
+  padding: 6px 14px !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--tt-border) !important;
+  background: var(--tt-surface) !important;
+}
+.tt30-topbar.is-subroom > .tt30-iconbtn,
+.tt30-topbar.is-subroom .tt30-topbar-actions {
+  display: none !important;
+}
+
+/* Modernized Mode Bar (exact 4 tabs preserved: Rooms, Feed, Alpha Calls, Raids & Pulse) */
+.ttv2-mode-tabs {
+  display: flex !important;
+  align-items: center;
+  gap: 6px !important;
+  margin: 8px 14px 0;
+  padding: 5px !important;
+  border-radius: 16px !important;
+  border: 1px solid var(--tt-border) !important;
+  background: var(--tt-surface-2) !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ttv2-mode-tabs::-webkit-scrollbar { display: none; }
+.ttv2-mode-tab {
+  border-radius: 12px !important;
+  border: 0 !important;
+  min-height: 38px !important;
+  padding: 0 15px !important;
+  font-family: var(--tt-display);
+  font-weight: 700 !important;
+  white-space: nowrap;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.ttv2-mode-tab.is-active {
+  background: var(--tt-accent) !important;
+  color: var(--tt-accent-ink) !important;
+  font-weight: 800 !important;
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--tt-accent) 70%, transparent) !important;
+}
+:root[data-tt-theme="light"] .ttv2-mode-tab.is-active {
+  background: var(--tt-primary) !important;
+  color: var(--tt-primary-ink) !important;
+}
+
+@media (max-width: 750px) {
+  .ttv2-toolbar {
+    padding: 12px;
+    border-radius: 18px;
+    gap: 10px;
+  }
+  .ttv2-toolbar-left,
+  .ttv2-toolbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ttv2-toolbar-search { max-width: none; }
+  .ttv2-featured-hero { min-height: 248px !important; padding: 18px !important; border-radius: 22px !important; }
+  .tt30-ccard.is-banner { min-height: 214px !important; padding: 16px !important; border-radius: 22px !important; }
+  .ttv2-mode-tabs { margin: 6px 8px 0; }
+}
+
+
+/* === Social Hub v2 Communities Live Badges & Polish === */
+.ttv2-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+.ttv2-live-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ttv2LivePulse 1.5s infinite;
+}
+.ttv2-live-pill.is-live {
+  background: #e5484d;
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(229, 72, 77, 0.35);
+}
+.ttv2-live-pill.is-room {
+  background: color-mix(in srgb, var(--tt-success) 18%, var(--tt-surface));
+  color: var(--tt-success);
+  border: 1px solid color-mix(in srgb, var(--tt-success) 40%, transparent);
+}
+.ttv2-featured-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+@keyframes ttv2LivePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.8); }
+}
+
+
+/* ==========================================================================
+   WAVE 2 SOCIAL HUB V2 PERFECTION: COMMUNITIES POLISH
+   Theme-token driven for Sage, Midnight, Light & all 10 TrenchTalk themes
+   ========================================================================== */
+
+/* --- 1. Discovery Bar: Category Pills + Sort Selector + Skeleton Shimmer --- */
+.ttv2-discovery-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0 16px;
+  flex-wrap: wrap;
+}
+.ttv2-cat-pills {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+  max-width: 100%;
+}
+.ttv2-cat-pills::-webkit-scrollbar { display: none; }
+.ttv2-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface);
+  color: var(--tt-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+.ttv2-cat-pill:hover {
+  color: var(--tt-text);
+  border-color: color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 55%, var(--tt-border));
+  transform: translateY(-1px);
+}
+.ttv2-cat-pill:active { transform: scale(0.97); }
+.ttv2-cat-pill.is-active {
+  background: var(--tt30-acc, var(--tt-primary));
+  border-color: var(--tt30-acc, var(--tt-primary));
+  color: var(--tt-on-primary, #0b140d);
+}
+.ttv2-cat-pill em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.14);
+}
+.ttv2-sort-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--tt-text-muted);
+  flex-shrink: 0;
+}
+.ttv2-sort-select,
+.ttv2-select {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface);
+  color: var(--tt-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ttv2-sort-select:focus,
+.ttv2-select:focus {
+  outline: 2px solid color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 65%, transparent);
+  outline-offset: 1px;
+}
+
+@keyframes ttv2Shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.tt30-ccard.is-skeleton {
+  min-height: 168px;
+  background: linear-gradient(90deg, var(--tt-surface) 25%, var(--tt-surface-2) 50%, var(--tt-surface) 75%);
+  background-size: 200% 100%;
+  animation: ttv2Shimmer 1.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* --- 2. Live Community Activity Strip (Inside Open Community View) --- */
+.ttv2-activity-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.ttv2-activity-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface);
+  box-shadow: 0 6px 20px -14px rgba(0, 0, 0, 0.35);
+}
+.ttv2-activity-item.is-live {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.12) 0%, var(--tt-surface) 60%);
+}
+.ttv2-activity-item.is-room {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: linear-gradient(90deg, rgba(34, 197, 94, 0.12) 0%, var(--tt-surface) 60%);
+}
+.ttv2-activity-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.ttv2-activity-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2px solid var(--tt-border);
+}
+.ttv2-activity-avatar.is-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font-weight: 800;
+  font-size: 14px;
+}
+.ttv2-activity-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ttv2-activity-copy strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--tt-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ttv2-activity-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ttv2-activity-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--tt-text-muted);
+}
+.ttv2-activity-cta {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 0;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.ttv2-activity-cta:hover { transform: translateY(-1px); filter: brightness(1.06); }
+.ttv2-activity-cta.is-live { background: #ef4444; color: #fff; }
+.ttv2-activity-cta.is-room { background: #22c55e; color: #052e16; }
+
+/* --- 3. Pinned Community Announcement Banner --- */
+.ttv2-announcement-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0 4px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 40%, var(--tt-border));
+  background: color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 10%, var(--tt-surface));
+}
+.ttv2-ann-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.ttv2-ann-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--tt30-acc, var(--tt-primary));
+  color: var(--tt-on-primary, #0b140d);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+.ttv2-ann-body p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tt-text);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ttv2-ann-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.ttv2-ann-btn {
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface);
+  color: var(--tt-text-muted);
+  border-radius: 8px;
+  height: 26px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ttv2-ann-btn:hover { color: var(--tt-text); }
+.ttv2-ann-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.ttv2-ann-form .ttv2-input { flex: 1; min-width: 200px; }
+.ttv2-ann-form-actions { display: flex; gap: 6px; }
+
+/* --- 4. Clickable Hero Member Pill & In-Community Search --- */
+.ttv2-hero-member-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 0.15s ease, transform 0.14s ease;
+}
+.ttv2-hero-member-pill:hover {
+  background: rgba(255, 255, 255, 0.24);
+  transform: translateY(-1px);
+}
+
+.ttv2-comm-search {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text-muted);
+  min-width: 170px;
+  max-width: 240px;
+}
+.ttv2-comm-search input {
+  border: 0;
+  background: transparent;
+  color: var(--tt-text);
+  font: inherit;
+  font-size: 12.5px;
+  width: 100%;
+  min-width: 0;
+  outline: none;
+}
+.ttv2-comm-search-clear {
+  border: 0;
+  background: none;
+  color: var(--tt-text-muted);
+  font-size: 15px;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.ttv2-search-results {
+  margin: 8px 0 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface);
+  display: grid;
+  gap: 10px;
+}
+.ttv2-search-groups { display: grid; gap: 10px; }
+.ttv2-search-group { display: grid; gap: 5px; }
+.ttv2-search-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--tt-text-muted);
+}
+.ttv2-search-hit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+}
+.ttv2-search-hit:hover {
+  border-color: var(--tt30-acc, var(--tt-primary));
+}
+.ttv2-search-hit span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- 5. Categorized Rooms & Unread Count Pill Badges --- */
+.ttv2-room-group {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+.ttv2-room-group-label {
+  font-size: 10.5px;
+  font-weight: 850;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--tt-text-muted);
+  padding: 4px 8px 2px;
+}
+.ttv2-unread-pill {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 850;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--tt30-acc, var(--tt-primary));
+  color: var(--tt-on-primary, #0b140d);
+  margin-left: auto;
+}
+.ttv2-count-pill {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tt-surface-2);
+  color: var(--tt-text-muted);
+  margin-left: auto;
+}
+.ttv2-info-drawer-trigger {
+  margin-top: 6px;
+  border-top: 1px solid var(--tt-border) !important;
+  padding-top: 10px !important;
+}
+
+/* --- 6. Rich Alpha Call Cards & Auto-Preview --- */
+.ttv2-btn.is-sm {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+  gap: 5px;
+}
+.ttv2-btn.is-success {
+  background: rgba(22, 163, 74, 0.16);
+  border-color: rgba(22, 163, 74, 0.45);
+  color: #16a34a;
+}
+.ttv2-alpha-hint {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--tt-text-muted);
+}
+.ttv2-alpha-inputs {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 8px;
+}
+.ttv2-alpha-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 45%, var(--tt-border));
+  background: var(--tt-surface-2);
+}
+.ttv2-alpha-preview.is-loading {
+  justify-content: flex-start;
+  font-size: 12.5px;
+  color: var(--tt-text-muted);
+}
+.ttv2-skel-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tt30-acc, var(--tt-primary));
+  animation: pulse 1s infinite;
+}
+.ttv2-alpha-preview-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ttv2-alpha-preview-id img,
+.ttv2-alpha-fallback,
+.ttv2-alpha-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.ttv2-alpha-fallback,
+.ttv2-alpha-logo.is-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  font-weight: 850;
+  font-size: 13px;
+  border: 1px solid var(--tt-border);
+}
+.ttv2-alpha-preview-id strong {
+  display: block;
+  font-size: 14px;
+  color: var(--tt-text);
+}
+.ttv2-alpha-preview-id strong span {
+  font-weight: 600;
+  color: var(--tt-text-muted);
+  font-size: 12.5px;
+}
+.ttv2-alpha-preview-id small {
+  font-size: 12px;
+  color: var(--tt-text-muted);
+}
+.ttv2-alpha-card { gap: 10px; }
+.ttv2-alpha-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ttv2-alpha-id {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.ttv2-alpha-names {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ttv2-alpha-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ttv2-alpha-title-row strong {
+  font-size: 16px;
+  font-weight: 850;
+  color: var(--tt-text);
+}
+.ttv2-alpha-title-row span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tt-text-muted);
+}
+.ttv2-alpha-mc-track {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--tt-text-muted);
+  flex-wrap: wrap;
+}
+.ttv2-alpha-mc-track b { color: var(--tt-text); font-weight: 800; }
+.ttv2-alpha-mc-track b.is-up { color: #16a34a; }
+.ttv2-alpha-mc-track b.is-down { color: #ef4444; }
+.ttv2-mc-arrow { opacity: 0.6; }
+.ttv2-pnl-badge.is-rich {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 11px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.ttv2-pnl-badge.is-rich b { font-weight: 900; font-size: 14px; }
+.ttv2-pnl-badge.is-rich span { font-size: 12px; opacity: 0.92; }
+.ttv2-alpha-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--tt-border);
+}
+.ttv2-alpha-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ttv2-rank-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 900;
+  background: var(--tt-surface);
+  color: var(--tt-text-muted);
+  border: 1px solid var(--tt-border);
+}
+.ttv2-rank-badge.rank-1 { background: rgba(234, 179, 8, 0.2); color: #ca8a04; border-color: rgba(234, 179, 8, 0.45); }
+.ttv2-rank-badge.rank-2 { background: rgba(148, 163, 184, 0.2); color: #64748b; border-color: rgba(148, 163, 184, 0.45); }
+.ttv2-rank-badge.rank-3 { background: rgba(217, 119, 6, 0.2); color: #d97706; border-color: rgba(217, 119, 6, 0.45); }
+
+/* --- 7. Interactive Polls & Upgraded Raids --- */
+.ttv2-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+}
+.ttv2-section-head h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 850;
+  color: var(--tt-text);
+}
+.ttv2-section-head small {
+  font-size: 12px;
+  color: var(--tt-text-muted);
+}
+.ttv2-time-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tt-surface-2);
+  color: var(--tt-text-muted);
+  border: 1px solid var(--tt-border);
+}
+.ttv2-time-pill.is-closed {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.ttv2-poll-options {
+  display: grid;
+  gap: 7px;
+}
+.ttv2-poll-fill {
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ttv2-poll-opt-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+}
+.ttv2-poll-check {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--tt30-acc, var(--tt-primary));
+  color: var(--tt-on-primary, #0b140d);
+  font-size: 11px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.ttv2-poll-opt.is-closed { opacity: 0.85; cursor: default; }
+
+.ttv2-raid-pct {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tt-surface-2);
+  color: var(--tt-text-muted);
+}
+.ttv2-raid-pct.is-done {
+  background: rgba(22, 163, 74, 0.18);
+  color: #16a34a;
+}
+.ttv2-raid-target-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  text-decoration: none;
+  color: var(--tt-text);
+  transition: border-color 0.15s ease;
+}
+.ttv2-raid-target-preview:hover {
+  border-color: var(--tt30-acc, var(--tt-primary));
+}
+.ttv2-raid-target-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--tt-surface);
+  border: 1px solid var(--tt-border);
+  font-weight: 900;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.ttv2-raid-target-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+.ttv2-raid-target-copy strong {
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ttv2-raid-target-copy small {
+  font-size: 11.5px;
+  color: var(--tt-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ttv2-raid-target-open {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--tt30-acc, var(--tt-primary));
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ttv2-progress.is-animated i {
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ttv2-raid-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ttv2-empty-state {
+  text-align: center;
+  padding: 32px 20px;
+  color: var(--tt-text-muted);
+  align-items: center;
+}
+.ttv2-empty-state strong { color: var(--tt-text); font-size: 15px; }
+
+/* --- 8. Community Info & Member Directory Side Sheet (Drawer) --- */
+.ttv2-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  display: flex;
+  justify-content: flex-end;
+}
+.ttv2-info-drawer {
+  width: min(420px, 94vw);
+  height: 100%;
+  background: var(--tt-surface);
+  color: var(--tt-text);
+  border-left: 1px solid var(--tt-border);
+  box-shadow: -16px 0 40px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: ttv2DrawerIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ttv2DrawerIn {
+  from { transform: translateX(100%); opacity: 0.7; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.ttv2-drawer-banner {
+  height: 84px;
+  background: linear-gradient(125deg, #1d3b26 0%, #2f5a3a 48%, #0f2417 100%);
+  background-size: cover;
+  background-position: center;
+  position: relative;
+  flex-shrink: 0;
+}
+.ttv2-drawer-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.ttv2-drawer-body {
+  padding: 0 18px 24px;
+  overflow-y: auto;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.ttv2-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+}
+.ttv2-drawer-icon {
+  border-radius: 16px !important;
+  box-shadow: 0 0 0 4px var(--tt-surface);
+  background: var(--tt-surface);
+  flex-shrink: 0;
+}
+.ttv2-drawer-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 850;
+  color: var(--tt-text);
+  line-height: 1.2;
+}
+.ttv2-drawer-head small {
+  font-size: 12px;
+  color: var(--tt-text-muted);
+}
+.ttv2-drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ttv2-drawer-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tt-border);
+}
+.ttv2-drawer-section h3 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--tt-text-muted);
+}
+.ttv2-drawer-section p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--tt-text);
+}
+.ttv2-rules-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--tt-text-muted);
+  line-height: 1.45;
+}
+.ttv2-member-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ttv2-member-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text-muted);
+}
+.ttv2-member-search input {
+  border: 0;
+  background: transparent;
+  color: var(--tt-text);
+  font: inherit;
+  font-size: 13px;
+  width: 100%;
+  min-width: 0;
+  outline: none;
+}
+
+/* --- 9. Mobile Responsive Polish (390px zero overflow) --- */
+@media (max-width: 750px) {
+  .ttv2-discovery-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .ttv2-sort-wrap {
+    justify-content: space-between;
+  }
+  .ttv2-alpha-inputs {
+    grid-template-columns: 1fr;
+  }
+  .ttv2-comm-search {
+    margin-left: 0;
+    width: 100%;
+    max-width: none;
+    order: 5;
+  }
+  .ttv2-mode-tabs {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ttv2-activity-item {
+    padding: 9px 11px;
+    gap: 8px;
+  }
+  .ttv2-activity-cta {
+    padding: 0 11px;
+    font-size: 12px;
+  }
+  .ttv2-announcement-bar {
+    padding: 8px 10px;
+  }
+  .ttv2-alpha-top {
+    flex-wrap: wrap;
+  }
+}
+
+/* --- Wave 2 QA Visual Polish Fixes --- */
+/* Full-width wide horizontal community banner cards on Discovery */
+.tt30-hub .tt30-grid {
+  grid-template-columns: 1fr !important;
+  gap: 14px;
+}
+
+/* Crisp light contrast on dark hero scrim for Owner badge & CommunityMenu across Sage/Light/Midnight */
+.ttv2-open-hero .tt-cm-menu-trigger,
+.ttv2-open-hero .tt-cm-menu-trigger span,
+.ttv2-open-hero .ttv2-hero-join-slot,
+.ttv2-open-hero .ttv2-hero-join-slot .tt-cm-owner-pill,
+.ttv2-open-hero .ttv2-hero-join-slot .tt-cm-joined {
+  color: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+.ttv2-open-hero .ttv2-hero-join-slot .tt-cm-owner-pill {
+  background: rgba(255, 255, 255, 0.14) !important;
+  backdrop-filter: blur(8px);
+}
+
+/* Keep .tt25-jump compact circular button & hidden when not active */
+.tt-chat { position: relative; }
+.tt25-jump {
+  position: absolute;
+  right: 16px;
+  bottom: 84px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-surface);
+  color: var(--tt-text);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 6;
+}
+.tt25-jump.is-on {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* Mobile Featured Hero & Mode Tabs polish */
+@media (max-width: 750px) {
+  .ttv2-featured-hero {
+    padding: 16px !important;
+  }
+  .ttv2-featured-top {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ttv2-featured-badge,
+  .ttv2-live-pill {
+    font-size: 10.5px !important;
+    padding: 3px 8px !important;
+  }
+  .ttv2-mode-tabs {
+    display: flex;
+    flex-wrap: wrap !important;
+    gap: 6px;
+    padding: 6px !important;
+  }
+  .ttv2-mode-tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 10px !important;
+    font-size: 12.5px !important;
+    height: 34px !important;
+  }
+}
+
+.ttv2-open-hero-top button,
+.ttv2-open-hero-top button span,
+.ttv2-hero-join-slot > *,
+.ttv2-hero-join-slot button,
+.ttv2-hero-join-slot span {
+  color: rgba(255, 255, 255, 0.95) !important;
+}
+.ttv2-open-hero-top .tt-cm-menu button,
+.ttv2-open-hero-top .tt-cm-menu span {
+  color: var(--tt-text) !important;
+}
+
+/* Wave 5: Monochrome theme high-contrast primary overrides */
+:root[data-tt-theme="mono"] .ttv2-btn.is-primary,
+:root[data-tt-theme="mono"] .tt30-tab.is-active {
+  background: var(--tt-primary) !important;
+  color: var(--tt-primary-ink) !important;
+  border-color: var(--tt-primary) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ttv2-live-dot,
+  .ttv2-live-pill,
+  .ttv2-raid-progress-fill,
+  .ttv2-poll-bar-fill,
+  .ttv2-card,
+  .ttv2-btn {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ============================================================================
+   Wave 8: Tactile Micro-Interactions, Focus-Visible Rings & Slim Scrollbars
+   ============================================================================ */
+
+.ttv2-btn:active,
+.ttv2-mode-tab:active,
+.ttv2-poll-opt:active,
+.ttv2-raid-cta:active,
+.ttv2-quick-btn:active,
+.tt30-tab:active,
+.ttv2-room-row:active {
+  transform: scale(0.97);
+}
+
+.ttv2-shell :is(button, a, input, textarea, select):focus-visible,
+.ttv2-drawer :is(button, a, input, textarea, select):focus-visible,
+.tt-cm-create-modal :is(button, input, textarea, select):focus-visible {
+  outline: 2px solid var(--tt-primary, var(--tt-accent));
+  outline-offset: 2px;
+}
+
+.ttv2-drawer-body,
+.ttv2-rooms-rail,
+.ttv2-chat-stream,
+.tt-cm-create-modal > .tt-cm-form {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--tt-text) 22%, transparent) transparent;
+}
+.ttv2-drawer-body::-webkit-scrollbar,
+.ttv2-rooms-rail::-webkit-scrollbar,
+.ttv2-chat-stream::-webkit-scrollbar,
+.tt-cm-create-modal > .tt-cm-form::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.ttv2-drawer-body::-webkit-scrollbar-track,
+.ttv2-rooms-rail::-webkit-scrollbar-track,
+.ttv2-chat-stream::-webkit-scrollbar-track,
+.tt-cm-create-modal > .tt-cm-form::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ttv2-drawer-body::-webkit-scrollbar-thumb,
+.ttv2-rooms-rail::-webkit-scrollbar-thumb,
+.ttv2-chat-stream::-webkit-scrollbar-thumb,
+.tt-cm-create-modal > .tt-cm-form::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--tt-text) 22%, transparent);
+  border-radius: 999px;
+}
+.ttv2-drawer-body::-webkit-scrollbar-thumb:hover,
+.ttv2-rooms-rail::-webkit-scrollbar-thumb:hover,
+.ttv2-chat-stream::-webkit-scrollbar-thumb:hover,
+.tt-cm-create-modal > .tt-cm-form::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--tt-text) 36%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ttv2-btn:active,
+  .ttv2-mode-tab:active,
+  .ttv2-poll-opt:active,
+  .ttv2-raid-cta:active,
+  .ttv2-quick-btn:active,
+  .tt30-tab:active,
+  .ttv2-room-row:active {
+    transform: none !important;
+  }
 }

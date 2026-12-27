@@ -809,6 +809,21 @@ service cloud.firestore {
         && (!changedKeys().hasAny(['lastMessage']) || isStr(incoming().lastMessage, 200))
         && (!changedKeys().hasAny(['lastSenderUid']) || incoming().lastSenderUid == request.auth.uid);
 
+      // Participants: pin or unpin a message in a DM or group conversation.
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participants
+        && incoming().participants == resource.data.participants
+        && changedKeys().hasOnly(['pinnedMessage', 'updatedAt'])
+        && incoming().updatedAt == request.time
+        && (incoming().pinnedMessage == null || (
+          incoming().pinnedMessage is map
+          && incoming().pinnedMessage.keys().hasOnly(['id', 'text', 'senderName', 'createdAt'])
+          && isStr(incoming().pinnedMessage.id, 64)
+          && isStr(incoming().pinnedMessage.text, 200)
+          && isStr(incoming().pinnedMessage.senderName, 60)
+          && incoming().pinnedMessage.createdAt is number
+        ));
+
       // Group creator (owner): rename group, update picture/description, add/kick members, invite, or transfer ownership.
       allow update: if signedIn()
         && resource.data.get('isGroup', false) == true
@@ -1313,6 +1328,15 @@ service cloud.firestore {
         && changedKeys().hasOnly(['lastActivityAt'])
         && incoming().lastActivityAt == request.time;
 
+      // Pin or clear community announcement banner (pinMessages or manageCommunity).
+      allow update: if signedIn()
+        && changedKeys().hasOnly(['pinnedAnnouncement', 'pinnedAnnouncementAt', 'updatedAt'])
+        && isStr(incoming().pinnedAnnouncement, 280)
+        && (incoming().pinnedAnnouncementAt == null || incoming().pinnedAnnouncementAt == request.time)
+        && incoming().updatedAt == request.time
+        && (baseX(eng(resource.data, mdoc(request.auth.uid), request.auth.uid), 'pinMessages')
+          || baseX(eng(resource.data, mdoc(request.auth.uid), request.auth.uid), 'manageCommunity'));
+
       // Transfer ownership: only the current owner can hand ownerUid to an existing member.
       allow update: if isUser(ownerOf(resource.data))
         && changedKeys().hasOnly(['ownerUid', 'updatedAt'])
@@ -1629,12 +1653,16 @@ service cloud.firestore {
         allow create: if isMemberOf(communityId) && notRestricted()
           && incoming().authorUid == request.auth.uid
           && isStr(incoming().text, 2000);
-        allow update: if isMemberOf(communityId) && (
-          isUser(resource.data.authorUid)
-          || baseX(meX(), 'pinMessages')
-          || baseX(meX(), 'manageMessages')
-          || changedKeys().hasOnly(['likeCount', 'commentCount'])
-        );
+        allow update: if isMemberOf(communityId)
+          && incoming().authorUid == resource.data.authorUid
+          && (
+            isUser(resource.data.authorUid)
+            || baseX(meX(), 'pinMessages')
+            || baseX(meX(), 'manageMessages')
+            || (changedKeys().hasOnly(['likeCount', 'commentCount'])
+                && incoming().get('likeCount', 0) is number
+                && incoming().get('commentCount', 0) is number)
+          );
         allow delete: if isUser(resource.data.authorUid) || isStaff() || baseX(meX(), 'manageMessages');
 
         match /likes/{likeUid} {
@@ -1679,13 +1707,21 @@ service cloud.firestore {
       match /polls/{pollId} {
         allow read: if canReadCommunity(communityId);
         allow create: if isMemberOf(communityId) && notRestricted()
-          && incoming().createdBy == request.auth.uid;
-        allow update: if isMemberOf(communityId);
+          && incoming().createdBy == request.auth.uid
+          && isStr(incoming().question, 180)
+          && incoming().options is list && incoming().options.size() >= 2 && incoming().options.size() <= 6;
+        allow update: if isMemberOf(communityId)
+          && incoming().createdBy == resource.data.createdBy
+          && (isUser(resource.data.createdBy) || isStaff() || baseX(meX(), 'manageMessages'));
         allow delete: if isUser(resource.data.createdBy) || isStaff() || baseX(meX(), 'manageMessages');
 
         match /votes/{voteUid} {
           allow read: if canReadCommunity(communityId);
-          allow create, update: if isUser(voteUid) && isMemberOf(communityId);
+          allow create, update: if isUser(voteUid) && isMemberOf(communityId)
+            && incoming().uid == request.auth.uid
+            && incoming().optionIndex is int
+            && incoming().optionIndex >= 0
+            && incoming().optionIndex <= 5;
         }
       }
     }
@@ -1756,6 +1792,169 @@ service cloud.firestore {
     }
     match /pushSweep/{docId} {
       allow read, write: if false;
+    }
+
+    // ---------------- Social Hub v2: 1:1 Voice/Video Calls ----------------
+    // Only the caller and callee can read/update/signal a call doc.
+    match /socialCalls/{callId} {
+      function isCallParty(d) {
+        return signedIn() && (d.callerUid == request.auth.uid || d.calleeUid == request.auth.uid);
+      }
+      allow get: if signedIn() && (resource == null || isCallParty(resource.data));
+      allow list: if isCallParty(resource.data);
+      allow create: if notRestricted()
+        && incoming().callerUid == request.auth.uid
+        && incoming().calleeUid is string
+        && incoming().calleeUid != request.auth.uid
+        && incoming().mode in ['voice', 'video']
+        && incoming().status == 'ringing'
+        && incoming().createdAt == request.time;
+      allow update: if isCallParty(resource.data)
+        && incoming().callerUid == resource.data.callerUid
+        && incoming().calleeUid == resource.data.calleeUid
+        && incoming().status in ['ringing', 'accepted', 'declined', 'ended', 'missed'];
+      allow delete: if isCallParty(resource.data) || isStaff();
+
+      match /offerCandidates/{candId} {
+        allow read, create, delete: if isCallParty(get(/databases/$(database)/documents/socialCalls/$(callId)).data);
+      }
+      match /answerCandidates/{candId} {
+        allow read, create, delete: if isCallParty(get(/databases/$(database)/documents/socialCalls/$(callId)).data);
+      }
+    }
+
+    // ---------------- Social Hub v2: Public Voice & Video Rooms ----------------
+    match /socialRooms/{roomId} {
+      function isRoomHostOrCoHost(rData) {
+        return rData.hostUid == request.auth.uid
+          || (rData.get('coHostUids', []) is list && request.auth.uid in rData.get('coHostUids', []));
+      }
+      allow read: if signedIn();
+      allow create: if notRestricted()
+        && incoming().hostUid == request.auth.uid
+        && incoming().type in ['voice', 'video']
+        && incoming().status == 'open'
+        && isStr(incoming().title, 80)
+        && incoming().createdAt == request.time;
+      allow update: if signedIn()
+        && (isRoomHostOrCoHost(resource.data) || isStaff()
+          || (notRestricted()
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSfx', 'updatedAt'])
+              && incoming().lastSfx is map
+              && incoming().lastSfx.keys().hasOnly(['id', 'by', 'at'])
+              && isStr(incoming().lastSfx.id, 32)
+              && isStr(incoming().lastSfx.by, 60)
+              && incoming().lastSfx.at is number))
+        && incoming().hostUid == resource.data.hostUid
+        && incoming().status in ['open', 'ended']
+        && (incoming().status == resource.data.status || resource.data.hostUid == request.auth.uid || isStaff())
+        && (!('coHostUids' in incoming()) || (incoming().coHostUids is list && incoming().coHostUids.size() <= 10))
+        && (resource.data.hostUid == request.auth.uid || isStaff() || incoming().get('coHostUids', []) == resource.data.get('coHostUids', []));
+      allow delete: if signedIn() && (resource.data.hostUid == request.auth.uid || isStaff());
+
+      match /participants/{uid} {
+        allow read: if signedIn();
+        allow create: if notRestricted() && isUser(uid);
+        allow update: if notRestricted() && (
+          isUser(uid)
+          || isRoomHostOrCoHost(get(/databases/$(database)/documents/socialRooms/$(roomId)).data)
+          || isStaff()
+        );
+        allow delete: if isUser(uid) || isStaff();
+      }
+      match /pollVotes/{uid} {
+        allow read: if signedIn();
+        allow create, update: if notRestricted() && isUser(uid)
+          && incoming().uid == request.auth.uid
+          && incoming().pollId is string
+          && incoming().optionIndex is int
+          && incoming().optionIndex >= 0
+          && incoming().optionIndex <= 3;
+        allow delete: if isUser(uid) || isRoomHostOrCoHost(get(/databases/$(database)/documents/socialRooms/$(roomId)).data) || isStaff();
+      }
+      match /signals/{signalId} {
+        allow read: if signedIn() && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+        allow create: if notRestricted()
+          && incoming().fromUid == request.auth.uid
+          && incoming().toUid is string
+          && incoming().kind in ['offer', 'answer', 'ice'];
+        allow delete: if signedIn() && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      }
+      match /messages/{msgId} {
+        allow read: if signedIn();
+        allow create: if notRestricted()
+          && incoming().uid == request.auth.uid
+          && isStr(incoming().text, 400)
+          && incoming().text.size() > 0
+          && incoming().createdAt == request.time;
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isStaff());
+      }
+    }
+
+    // ---------------- Social Hub v2: Live Streams ----------------
+    match /liveStreams/{streamId} {
+      allow read: if signedIn();
+      allow create: if notRestricted()
+        && incoming().hostUid == request.auth.uid
+        && incoming().type in ['trading', 'irl', 'alpha', 'audio', 'screen']
+        && incoming().status == 'live'
+        && isStr(incoming().title, 90)
+        && incoming().createdAt == request.time;
+      allow update: if signedIn()
+        && (resource.data.hostUid == request.auth.uid || isStaff())
+        && incoming().hostUid == resource.data.hostUid
+        && incoming().status in ['live', 'ended']
+        && (!('title' in incoming()) || isStr(incoming().title, 90))
+        && (!('calloutText' in incoming()) || isStr(incoming().calloutText, 140))
+        && (!('slowModeSec' in incoming()) || incoming().slowModeSec in [0, 5, 15]);
+      allow delete: if signedIn() && (resource.data.hostUid == request.auth.uid || isStaff());
+
+      match /viewers/{uid} {
+        allow read: if signedIn();
+        allow create, update: if notRestricted() && isUser(uid);
+        allow delete: if isUser(uid) || isStaff();
+      }
+      match /signals/{signalId} {
+        allow read: if signedIn() && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+        allow create: if notRestricted()
+          && incoming().fromUid == request.auth.uid
+          && incoming().toUid is string
+          && incoming().kind in ['join', 'offer', 'answer', 'ice'];
+        allow delete: if signedIn() && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      }
+      match /messages/{msgId} {
+        allow read: if signedIn();
+        allow create: if notRestricted()
+          && incoming().uid == request.auth.uid
+          && isStr(incoming().text, 360)
+          && incoming().text.size() > 0
+          && incoming().createdAt == request.time
+          && (!(request.auth.uid in get(/databases/$(database)/documents/liveStreams/$(streamId)).data.get('mutedUids', {}))
+            || get(/databases/$(database)/documents/liveStreams/$(streamId)).data.get('mutedUids', {})[request.auth.uid] < request.time.toMillis());
+        allow delete: if signedIn()
+          && (resource.data.uid == request.auth.uid
+            || get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid == request.auth.uid
+            || isStaff());
+      }
+      match /pollVotes/{uid} {
+        allow read: if signedIn();
+        allow create, update: if notRestricted()
+          && isUser(uid)
+          && incoming().uid == request.auth.uid
+          && incoming().pollId is string
+          && incoming().optionIndex is int
+          && incoming().optionIndex >= 0
+          && incoming().optionIndex < 4;
+        allow delete: if isUser(uid) || isStaff();
+      }
+      match /reactions/{reactionId} {
+        allow read: if signedIn();
+        allow create: if notRestricted()
+          && incoming().uid == request.auth.uid
+          && incoming().emoji in ['🔥', '🚀', '💚', '😂', '💎']
+          && incoming().createdAt == request.time;
+        allow delete: if isStaff();
+      }
     }
   }
 }

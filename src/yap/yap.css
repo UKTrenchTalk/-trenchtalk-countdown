@@ -22,7 +22,7 @@
   :root.tt-dm-chat-open .yap-launch-mobile { display: none; }
 }
 
-.yap-layer { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; align-items: flex-end; pointer-events: none; }
+.yap-layer { position: fixed; inset: 0; z-index: var(--tt-z-yap, 140); display: flex; justify-content: flex-end; align-items: flex-end; pointer-events: none; }
 .yap-backdrop { position: absolute; inset: 0; border: 0; padding: 0; background: rgb(0 0 0 / .28); pointer-events: auto; animation: yap-fade .18s ease; }
 .yap-panel {
   pointer-events: auto; position: relative;
@@ -103,7 +103,7 @@
 
 /* Auto-Mod popup */
 .yap-mod {
-  position: fixed; z-index: 200;
+  position: fixed; z-index: var(--tt-z-toast, 300);
   left: 50%; top: calc(18px + env(safe-area-inset-top)); transform: translateX(-50%);
   display: flex; align-items: flex-start; gap: 12px;
   width: min(440px, calc(100vw - 24px)); padding: 14px 12px 14px 14px;
@@ -127,4 +127,24 @@
 .yap-mod-close:hover { background: var(--tt-hover); }
 @media (prefers-reduced-motion: reduce) {
   .yap-panel, .yap-backdrop, .yap-mod, .yap-typing i, .yap-mod-avatar { animation: none !important; }
+}
+
+/* All-10-Themes high-contrast Yap avatar & Mono primary overrides */
+.yap-head-avatar, .yap-intro-avatar, .yap-msg-avatar, .yap-mod-avatar {
+  color: var(--tt-primary);
+}
+:root[data-tt-theme="midnight"] .yap-head-avatar,
+:root[data-tt-theme="midnight"] .yap-intro-avatar,
+:root[data-tt-theme="midnight"] .yap-msg-avatar,
+:root[data-tt-theme="midnight"] .yap-mod-avatar {
+  color: var(--tt-accent);
+}
+:root[data-tt-theme="mono"] .yap-head-avatar,
+:root[data-tt-theme="mono"] .yap-intro-avatar,
+:root[data-tt-theme="mono"] .yap-msg-avatar,
+:root[data-tt-theme="mono"] .yap-mod-avatar,
+:root[data-tt-theme="mono"] .yap-send,
+:root[data-tt-theme="mono"] .yap-msg.is-user .yap-bubble {
+  background: var(--tt-primary);
+  color: var(--tt-primary-ink);
 }

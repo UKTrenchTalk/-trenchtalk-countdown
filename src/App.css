@@ -35,6 +35,19 @@
   --tt-danger-soft: color-mix(in srgb, var(--tt-danger) 12%, transparent);
   --tt-success: #2f9e5b;
   --tt-badge: #e5484d;
+
+  /* Cross-Hub Z-Index Architecture (base < sticky < tabbar < docks < yap < overlays < modals < toasts) */
+  --tt-z-base: 1;
+  --tt-z-sticky: 30;
+  --tt-z-topbar: 40;
+  --tt-z-tabbar: 45;
+  --tt-z-drawer-backdrop: 65;
+  --tt-z-drawer: 70;
+  --tt-z-docks: 110;
+  --tt-z-yap: 140;
+  --tt-z-overlay: 180;
+  --tt-z-modal: 220;
+  --tt-z-toast: 300;
 }
 
 /* Sage (default) */

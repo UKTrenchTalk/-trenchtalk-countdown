@@ -9,6 +9,8 @@ import CommunityView, { CommunityIcon } from "./CommunityView.jsx";
 import { MentionDot } from "../mentions/MentionPicker.jsx";
 import { createCommunity, joinCommunity, listCommunities, listMyCommunities, pruneMyCommunities, searchCommunities } from "./communityService.js";
 import { watchFeaturedConfig } from "./communityV2Service.js";
+import { watchActiveStreams } from "../social/webrtcStreams.js";
+import { watchOpenRooms } from "../social/webrtcRooms.js";
 import "./communities.css";
 import "./communities21.css";
 import "./communities30.css";
@@ -98,7 +100,22 @@ export function CommunityCard({ community, joined, onOpen, onJoin, busy }) {
 }
 
 /** Featured Community Hero Banner — full-bleed banner, gradient overlay, avatar, title, tagline, bottom-right Join/Open CTA. */
-function FeaturedHeroBanner({ community, taglineOverride, joined, onOpen, onJoin, busy }) {
+function getCommunityLiveActivity(community, activeStreams, openRooms) {
+  if (!community) return { liveCount: 0, roomCount: 0 };
+  const name = (community.name || "").trim().toLowerCase();
+  const sym = (community.tokenSymbol || community.token?.symbol || "").trim().replace(/^\$+/, "").toUpperCase();
+  const matches = (item) => {
+    const t = (item.title || "").toLowerCase();
+    const tick = (item.coinTicker || "").trim().replace(/^\$+/, "").toUpperCase();
+    return (name && name.length >= 3 && t.includes(name)) || (sym && tick && tick === sym);
+  };
+  return {
+    liveCount: (activeStreams || []).filter(matches).length,
+    roomCount: (openRooms || []).filter(matches).length,
+  };
+}
+
+function FeaturedHeroBanner({ community, taglineOverride, joined, onOpen, onJoin, busy, liveActivity }) {
   if (!community) return null;
   const open = (event) => {
     if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
@@ -106,14 +123,14 @@ function FeaturedHeroBanner({ community, taglineOverride, joined, onOpen, onJoin
   };
   const rooms = community.channels && typeof community.channels === "object" ? Object.keys(community.channels).length : 0;
   const ctaLabel = joined
-    ? "Open Community"
+    ? "Enter Community"
     : community.accessMode === "application"
       ? "Apply to Join"
       : community.accessMode === "paywall"
         ? "Unlock Access"
         : community.visibility === "private"
           ? "View Community"
-          : "Join Community";
+          : "Enter Community";
   const bannerStyle = community.bannerUrl
     ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` }
     : { backgroundImage: "linear-gradient(120deg, #1d2538 0%, #2a1f3d 48%, #101827 100%)" };
@@ -122,16 +139,20 @@ function FeaturedHeroBanner({ community, taglineOverride, joined, onOpen, onJoin
     <article className="ttv2-featured-hero" style={bannerStyle} role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Featured community: ${community.name}`}>
       <div className="ttv2-featured-overlay" />
       <div className="ttv2-featured-top">
-        <span className="ttv2-featured-badge">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
-          FEATURED COMMUNITY
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span className="ttv2-featured-badge">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+            FEATURED COMMUNITY
+          </span>
+          {liveActivity?.liveCount > 0 && <span className="ttv2-live-pill is-live"><i />LIVE NOW</span>}
+          {liveActivity?.roomCount > 0 && <span className="ttv2-live-pill is-room"><i />OPEN ROOM</span>}
+        </div>
         <AccessBadge community={community} />
       </div>
 
       <div className="ttv2-featured-bottom">
         <div className="ttv2-featured-identity">
-          <CommunityIcon community={community} size={64} className="ttv2-featured-avatar" />
+          <CommunityIcon community={community} size={76} className="ttv2-featured-avatar" />
           <div className="ttv2-featured-copy">
             <h2>{community.name}</h2>
             <p>{taglineOverride || community.description || "Join the featured TrenchTalk community for live alpha, calls, and rooms."}</p>
@@ -161,7 +182,7 @@ function FeaturedHeroBanner({ community, taglineOverride, joined, onOpen, onJoin
 /** TC-97: every community card is a full-banner hero like the Featured card — banner fills the card behind a dark scrim,
  *  rounded avatar, white title/handle/description, frosted meta pills and a lime Join/Open button. */
 const CARD_FALLBACK_BANNER = "linear-gradient(125deg, #1d3b26 0%, #2f5a3a 48%, #0f2417 100%)";
-function HubCard({ community, joined, onOpen, onJoin, busy }) {
+function HubCard({ community, joined, onOpen, onJoin, busy, liveActivity }) {
   const open = (event) => {
     if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault(); onOpen(community.id);
@@ -194,6 +215,8 @@ function HubCard({ community, joined, onOpen, onJoin, busy }) {
             </div>
             <p className="tt30-ccard-desc">{community.description || "No description yet."}</p>
             <div className="tt30-ccard-meta">
+          {liveActivity?.liveCount > 0 && <span className="ttv2-live-pill is-live"><i />LIVE</span>}
+          {liveActivity?.roomCount > 0 && <span className="ttv2-live-pill is-room"><i />ROOM</span>}
               <span><Icon name="users" size={13} /> {(community.memberCount || 0).toLocaleString()} members</span>
               {live ? <span className="is-live"><i aria-hidden="true" /> Live</span> : null}
               {rooms > 0 && <span># {rooms} rooms</span>}
@@ -293,8 +316,41 @@ const TABS = [
   ["mine", "Joined"],
 ];
 
-export default function CommunitiesPage({ user, profile, communityId, onSelect, onOpenProfile, notifications = [], onMessages, createRequested = false, onCreateHandled }) {
+const CATEGORY_PILLS = [
+  { id: "all", label: "All", keywords: [] },
+  { id: "alpha", label: "Alpha & Calls", keywords: ["alpha", "call", "calls", "gem", "gems", "whale", "signal", "signals", "trench", "trenches"] },
+  { id: "memecoins", label: "Memecoins", keywords: ["meme", "memecoin", "memecoins", "pump", "sol", "solana", "degen", "pepe", "doge", "bonk", "coin"] },
+  { id: "builders", label: "Builders", keywords: ["build", "builder", "builders", "dev", "devs", "code", "ship", "founder", "tech", "ai", "hq"] },
+  { id: "trading", label: "Trading", keywords: ["trade", "trading", "chart", "charts", "perp", "perps", "scalp", "ta", "market", "defi", "nft"] },
+  { id: "joined", label: "Joined", keywords: [] },
+];
+
+const SORT_OPTIONS = [
+  { id: "trending", label: "Trending" },
+  { id: "members", label: "Most Members" },
+  { id: "live", label: "Live Now" },
+  { id: "newest", label: "Newest" },
+];
+
+function matchesCategory(community, catId, joinedIds) {
+  if (!catId || catId === "all") return true;
+  if (catId === "joined") return joinedIds.has(community.id);
+  const cat = CATEGORY_PILLS.find(c => c.id === catId);
+  if (!cat || !cat.keywords.length) return true;
+  const hay = [
+    community.name,
+    community.id,
+    community.description,
+    community.tokenSymbol,
+    ...(community.tags || []),
+  ].filter(Boolean).join(" ").toLowerCase();
+  return cat.keywords.some(kw => hay.includes(kw));
+}
+
+export default function CommunitiesPage({ user, profile, communityId, onSelect, onOpenProfile, onOpenCoin, notifications = [], onMessages, onOpenRoom, onOpenLive, createRequested = false, onCreateHandled }) {
   const [tab, setTab] = useState("trending");
+  const [category, setCategory] = useState("all");
+  const [sortBy, setSortBy] = useState("trending");
   const [tag, setTag] = useState("");
   const [items, setItems] = useState(() => readCommCache("trending:_")?.items ?? null);
   const [cursor, setCursor] = useState(null);
@@ -306,6 +362,8 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
   const [joinedIds, setJoinedIds] = useState(() => new Set());
   const [creating, setCreating] = useState(false);
   const [featuredCfg, setFeaturedCfg] = useState(null);
+  const [activeStreams, setActiveStreams] = useState([]);
+  const [openRooms, setOpenRooms] = useState([]);
   const [featuredDoc, setFeaturedDoc] = useState(() => readFeaturedCache("trenchtalkhq"));
   useEffect(() => { if (createRequested) { setCreating(true); onCreateHandled?.(); } }, [createRequested]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busyId, setBusyId] = useState("");
@@ -315,6 +373,8 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
 
   // Watch Admin-selected Featured Community config
   useEffect(() => watchFeaturedConfig(setFeaturedCfg), []);
+  useEffect(() => watchActiveStreams(setActiveStreams), []);
+  useEffect(() => watchOpenRooms(setOpenRooms), []);
 
   useEffect(() => {
     const fid = featuredCfg?.featuredCommunityId || "trenchtalkhq";
@@ -409,46 +469,108 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
     return m;
   }, [notifications]);
 
-  if (communityId) return <CommunityView key={communityId} user={user} profile={profile} communityId={communityId} notifications={notifications} onBack={() => onSelect(null)} onOpenProfile={onOpenProfile} />;
-
-  const list = results ?? items;
+  const rawList = category === "joined" && !results ? mine : (results ?? items);
   const jump = mine.filter((c, i, all) => c && c.id && all.findIndex(x => x?.id === c.id) === i);
 
   // Pick Featured Community: Admin-selected -> trenchtalkhq -> first/largest item
-  const showFeatured = !results && tab !== "mine" && !tag;
+  const showFeatured = !results && tab !== "mine" && !tag && category === "all";
   const featuredCommunity = showFeatured
     ? (featuredDoc || (items && items.length > 0 ? items[0] : null))
     : null;
-  const gridList = showFeatured && featuredCommunity && Array.isArray(list)
-    ? list.filter(c => c.id !== featuredCommunity.id)
-    : list;
+
+  const gridList = useMemo(() => {
+    if (!Array.isArray(rawList)) return rawList;
+    let filtered = rawList.filter(c => matchesCategory(c, category, joinedIds));
+    if (showFeatured && featuredCommunity) {
+      filtered = filtered.filter(c => c.id !== featuredCommunity.id);
+    }
+    const sorted = [...filtered];
+    if (sortBy === "members") {
+      sorted.sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0));
+    } else if (sortBy === "live") {
+      sorted.sort((a, b) => {
+        const la = getCommunityLiveActivity(a, activeStreams, openRooms);
+        const lb = getCommunityLiveActivity(b, activeStreams, openRooms);
+        const sa = la.liveCount * 10 + la.roomCount * 5;
+        const sb = lb.liveCount * 10 + lb.roomCount * 5;
+        return sb - sa || (b.memberCount || 0) - (a.memberCount || 0);
+      });
+    } else if (sortBy === "newest") {
+      sorted.sort((a, b) => {
+        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+        return tb - ta;
+      });
+    }
+    return sorted;
+  }, [rawList, category, joinedIds, showFeatured, featuredCommunity, sortBy, activeStreams, openRooms]);
+
+  if (communityId) return <CommunityView key={communityId} user={user} profile={profile} communityId={communityId} notifications={notifications} onBack={() => onSelect(null)} onOpenProfile={onOpenProfile} onOpenCoin={onOpenCoin} onOpenRoom={onOpenRoom} onOpenLive={onOpenLive} />;
 
   return (
     <section className="tt-standard-page tt-cm-page tt30-hub">
-      <header className="tt30-hub-head">
-        <div className="tt30-hub-title">
-          <span className="tt30-kicker"><i className="tt30-live-dot" aria-hidden="true" /> ALPHA ROOMS</span>
+      <div className="ttv2-toolbar">
+        <div className="ttv2-toolbar-left">
           <h1>Communities</h1>
-          <p>Rooms, feeds, alpha calls, and bots for your coin and your people.</p>
+          {!results && <div className="tt30-filters" role="tablist" aria-label="Browse communities">
+            {TABS.map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id} className={`tt30-filter ${tab === id ? "is-on" : ""}`} onClick={() => { setTab(id); setTag(""); }}>
+                <TabSvg id={id} />
+                <span>{label}</span>
+                {id === "mine" && joinedIds.size > 0 && <em>{joinedIds.size}</em>}
+              </button>
+            ))}
+          </div>}
         </div>
-        <button type="button" className="tt30-new" onClick={() => setCreating(true)}><Icon name="plus" size={16} stroke={2.6} /> New</button>
-      </header>
-
-      <div className="tt30-hub-tools">
-        <label className="tt30-search">
-          <Icon name="search" size={16} />
-          <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search communities or c/url…" aria-label="Search communities" />
-        </label>
-        {!results && <div className="tt30-filters" role="tablist" aria-label="Browse communities">
-          {TABS.map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} className={`tt30-filter ${tab === id ? "is-on" : ""}`} onClick={() => { setTab(id); setTag(""); }}>
-              <TabSvg id={id} />
-              <span>{label}</span>
-              {id === "mine" && joinedIds.size > 0 && <em>{joinedIds.size}</em>}
-            </button>
-          ))}
-        </div>}
+        <div className="ttv2-toolbar-right">
+          <label className="tt30-search ttv2-toolbar-search">
+            <Icon name="search" size={16} />
+            <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search communities…" aria-label="Search communities" />
+          </label>
+          <button type="button" className="tt30-new ttv2-launch-btn" onClick={() => setCreating(true)}>
+            <Icon name="plus" size={16} stroke={2.6} />
+            <span>Launch Community</span>
+          </button>
+        </div>
       </div>
+
+      {!results && (
+        <div className="ttv2-discovery-bar">
+          <div className="ttv2-cat-pills" role="tablist" aria-label="Community categories">
+            {CATEGORY_PILLS.map(pill => {
+              const active = category === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`ttv2-cat-pill ${active ? "is-active" : ""}`}
+                  onClick={() => {
+                    setCategory(pill.id);
+                    if (pill.id === "joined") setTab("mine");
+                    else if (tab === "mine") setTab("trending");
+                  }}
+                >
+                  <span>{pill.label}</span>
+                  {pill.id === "joined" && joinedIds.size > 0 && <em>{joinedIds.size}</em>}
+                </button>
+              );
+            })}
+          </div>
+          <label className="ttv2-sort-wrap">
+            <span>Sort</span>
+            <select
+              className="ttv2-sort-select"
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value)}
+              aria-label="Sort communities"
+            >
+              {SORT_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
 
       {!results && jump.length > 0 && <div className="tt30-jump" aria-label="Your communities">
         <span className="tt30-jump-label">Your rooms</span>
@@ -471,6 +593,7 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
             onOpen={onSelect}
             onJoin={quickJoin}
             busy={busyId === featuredCommunity.id}
+            liveActivity={getCommunityLiveActivity(featuredCommunity, activeStreams, openRooms)}
           />
           <div className="ttv2-divider" role="separator" aria-label="Public Communities">
             <span>Public Communities</span>
@@ -489,7 +612,7 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
         <div className="tt30-grid">{[0, 1, 2, 3].map(i => <div key={i} className="tt30-ccard is-skeleton" />)}</div>
       ) : gridList.length === 0 ? (
         <div className="tt-cm-empty">
-          <h3>{results ? "No communities match that" : tab === "mine" ? "You haven't joined any communities yet" : "No other public communities yet"}</h3>
+          <h3>{results ? "No communities match that" : tab === "mine" ? "You haven't joined any communities yet" : featuredCommunity ? "No other public communities yet" : "No public communities yet"}</h3>
           <p>{results ? "Try another name, or start it yourself." : tab === "mine" ? "Find one in Hot, or start your own for your coin." : "Start a new community for your coin, group or calls."}</p>
           <div className="tt-cm-empty-actions">
             <button type="button" className="tt-button-primary" onClick={() => setCreating(true)}>Create a community</button>
@@ -497,7 +620,7 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
           </div>
         </div>
       ) : (
-        <div className="tt30-grid">{gridList.map(community => <HubCard key={community.id} community={community} joined={joinedIds.has(community.id)} onOpen={onSelect} onJoin={quickJoin} busy={busyId === community.id} />)}</div>
+        <div className="tt30-grid">{gridList.map(community => <HubCard key={community.id} community={community} joined={joinedIds.has(community.id)} onOpen={onSelect} onJoin={quickJoin} busy={busyId === community.id} liveActivity={getCommunityLiveActivity(community, activeStreams, openRooms)} />)}</div>
       )}
       {!results && tab !== "mine" && !done && items?.length > 0 && <button type="button" className="tt-cm-more" disabled={loadingMore} onClick={more}>{loadingMore ? "Loading…" : "Show more"}</button>}
 

@@ -8,14 +8,15 @@ import { useEffect, useMemo, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase.js";
 import Icon from "../components/Icon.jsx";
+import { MessageCoinCards, fetchCoinMeta, fmtCompact, fmtUsd } from "../components/MessageCoinCard.jsx";
 import { uploadPostImage } from "./communityService.js";
 import {
-  addFeedComment, createAlphaCall, createFeedPost, createRaid,
-  deleteAlphaCall, deleteFeedComment, deleteFeedPost, deleteRaid,
+  addFeedComment, createAlphaCall, createFeedPost, createPoll, createRaid,
+  deleteAlphaCall, deleteFeedComment, deleteFeedPost, deletePoll, deleteRaid,
   engageRaid, fetchLivePricesBatch, listFriendsForInvite,
   sendCommunityInviteToDm, submitApplication, toggleFeedLike,
   togglePinFeedPost, votePoll, voteSentiment, watchAlphaCalls,
-  watchFeedComments, watchFeedLiked, watchFeedPosts, watchPollVotes,
+  watchFeedComments, watchFeedLiked, watchFeedPosts, watchPolls, watchPollVotes,
   watchRaids, watchSentiment
 } from "./communityV2Service.js";
 import { formatUsdCompact } from "./communityBots.js";
@@ -101,7 +102,7 @@ export function SentimentMeterWidget({ communityId, user, isMember, compact = fa
   );
 }
 
-function FeedPostCard({ communityId, post, user, isMember, canMod, onOpenProfile }) {
+function FeedPostCard({ communityId, post, user, isMember, canMod, onOpenProfile, onOpenCoin }) {
   const [liked, setLiked] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState([]);
@@ -141,6 +142,7 @@ function FeedPostCard({ communityId, post, user, isMember, canMod, onOpenProfile
       </div>
 
       {post.text && <p className="ttv2-feed-post-text">{post.text}</p>}
+      {post.text && <MessageCoinCards text={post.text} onOpenCoin={onOpenCoin} />}
 
       {post.imageUrls?.length > 0 && (
         <div className="ttv2-feed-imgs">
@@ -212,7 +214,7 @@ function FeedPostCard({ communityId, post, user, isMember, canMod, onOpenProfile
   );
 }
 
-export function CommunityFeedTab({ communityId, user, isMember, canMod, onOpenProfile }) {
+export function CommunityFeedTab({ communityId, user, isMember, canMod, onOpenProfile, onOpenCoin }) {
   const [posts, setPosts] = useState(null);
   const [text, setText] = useState("");
   const [images, setImages] = useState([]);
@@ -280,27 +282,98 @@ export function CommunityFeedTab({ communityId, user, isMember, canMod, onOpenPr
         </div>
       )}
       {(posts || []).map(p => (
-        <FeedPostCard key={p.id} communityId={communityId} post={p} user={user} isMember={isMember} canMod={canMod} onOpenProfile={onOpenProfile} />
+        <FeedPostCard key={p.id} communityId={communityId} post={p} user={user} isMember={isMember} canMod={canMod} onOpenProfile={onOpenProfile} onOpenCoin={onOpenCoin} />
       ))}
     </div>
   );
 }
 
-export function AlphaCallsTab({ communityId, user, isMember, canMod, onOpenProfile }) {
+function fmtRelativeTime(ts) {
+  const ms = ts?.toMillis ? ts.toMillis() : (typeof ts === "number" ? ts : 0);
+  if (!ms) return "";
+  const diff = Math.max(0, Date.now() - ms);
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
+function fmtPollRemaining(endsAt) {
+  if (!endsAt) return { label: "Open", closed: false };
+  const ms = typeof endsAt === "number" ? endsAt : (endsAt?.toMillis ? endsAt.toMillis() : 0);
+  if (!ms) return { label: "Open", closed: false };
+  const left = ms - Date.now();
+  if (left <= 0) return { label: "Closed", closed: true };
+  const mins = Math.ceil(left / 60000);
+  if (mins < 60) return { label: `${mins}m left`, closed: false };
+  const hrs = Math.ceil(mins / 60);
+  if (hrs < 48) return { label: `${hrs}h left`, closed: false };
+  return { label: `${Math.ceil(hrs / 24)}d left`, closed: false };
+}
+
+function parseRaidPreview(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.replace(/^www\./, "");
+    const xMatch = rawUrl.match(/(?:x\.com|twitter\.com)\/([A-Za-z0-9_]+)\/status(?:es)?\/(\d+)/i);
+    if (xMatch) {
+      return { host: "x.com", handle: `@${xMatch[1]}`, label: `Post by @${xMatch[1]}`, isX: true };
+    }
+    return { host, handle: "", label: u.pathname && u.pathname !== "/" ? `${host}${u.pathname.slice(0, 34)}` : host, isX: false };
+  } catch {
+    return { host: "link", handle: "", label: String(rawUrl || "").slice(0, 44), isX: false };
+  }
+}
+
+export function AlphaCallsTab({ communityId, user, isMember, canMod, onOpenProfile, onOpenCoin }) {
   const [calls, setCalls] = useState([]);
   const [livePrices, setLivePrices] = useState({});
   const [ca, setCa] = useState("");
   const [note, setNote] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [copiedId, setCopiedId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => watchAlphaCalls(communityId, setCalls), [communityId]);
 
+  // Auto-preview Solana CA on paste / type using cached MessageCoinCard DexScreener fetcher
   useEffect(() => {
-    const addrs = calls.map(c => c.address).filter(Boolean);
-    if (!addrs.length) return;
+    const trimmed = ca.trim();
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(trimmed)) {
+      setPreview(null);
+      setPreviewLoading(false);
+      return undefined;
+    }
     let alive = true;
-    const load = () => fetchLivePricesBatch(addrs).then(map => { if (alive) setLivePrices(map); });
+    setPreviewLoading(true);
+    const timer = setTimeout(() => {
+      fetchCoinMeta(trimmed)
+        .then(meta => { if (alive) { setPreview(meta); setPreviewLoading(false); } })
+        .catch(() => { if (alive) { setPreview(null); setPreviewLoading(false); } });
+    }, 220);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [ca]);
+
+  // Live DexScreener MC & price refresh (uses batch + cached fetchCoinMeta)
+  useEffect(() => {
+    const addrs = [...new Set(calls.map(c => c.address).filter(Boolean))];
+    if (!addrs.length) return undefined;
+    let alive = true;
+    const load = async () => {
+      const batch = await fetchLivePricesBatch(addrs).catch(() => ({}));
+      const missing = addrs.filter(a => !batch[a]);
+      if (missing.length) {
+        const fetched = await Promise.all(missing.slice(0, 8).map(a => fetchCoinMeta(a).then(m => [a, m]).catch(() => [a, null])));
+        for (const [addr, m] of fetched) {
+          if (m) batch[addr] = { priceUsd: m.priceUsd, mcap: m.marketCap, change24h: m.change24h, imageUrl: m.imageUrl, pairUrl: m.pairUrl };
+        }
+      }
+      if (alive) setLivePrices(prev => ({ ...prev, ...batch }));
+    };
     load();
     const timer = setInterval(load, 25000);
     return () => { alive = false; clearInterval(timer); };
@@ -308,25 +381,30 @@ export function AlphaCallsTab({ communityId, user, isMember, canMod, onOpenProfi
 
   const enriched = useMemo(() => calls.map(c => {
     const live = livePrices[c.address];
-    const currentPrice = live?.priceUsd || c.entryPriceUsd || 0;
-    const currentMcap = live?.mcap || c.entryMcap || 0;
-    const pct = c.entryPriceUsd > 0 ? ((currentPrice - c.entryPriceUsd) / c.entryPriceUsd) * 100 : 0;
-    return { ...c, currentPrice, currentMcap, pct };
+    const currentPrice = live?.priceUsd || c.currentPriceUsd || c.entryPriceUsd || 0;
+    const entryMcap = Number(c.entryMcap) || 0;
+    const currentMcap = live?.mcap || c.currentMcap || entryMcap;
+    const mult = entryMcap > 0 && currentMcap > 0
+      ? currentMcap / entryMcap
+      : (c.entryPriceUsd > 0 && currentPrice > 0 ? currentPrice / c.entryPriceUsd : 1);
+    const pct = (mult - 1) * 100;
+    return { ...c, currentPrice, currentMcap, entryMcap, mult, pct, imageUrl: c.imageUrl || live?.imageUrl || "" };
   }), [calls, livePrices]);
 
   const leaderboard = useMemo(() => {
     const byUid = new Map();
     for (const c of enriched) {
-      const cur = byUid.get(c.callerUid) || { uid: c.callerUid, count: 0, sumPct: 0, bestPct: -Infinity };
+      const cur = byUid.get(c.callerUid) || { uid: c.callerUid, count: 0, sumPct: 0, sumMult: 0, bestMult: 0 };
       cur.count++;
       cur.sumPct += c.pct;
-      if (c.pct > cur.bestPct) cur.bestPct = c.pct;
+      cur.sumMult += c.mult;
+      if (c.mult > cur.bestMult) cur.bestMult = c.mult;
       byUid.set(c.callerUid, cur);
     }
     return [...byUid.values()]
-      .map(x => ({ ...x, avgPct: x.sumPct / x.count }))
+      .map(x => ({ ...x, avgPct: x.sumPct / x.count, avgMult: x.sumMult / x.count }))
       .sort((a, b) => b.avgPct - a.avgPct)
-      .slice(0, 8);
+      .slice(0, 6);
   }, [enriched]);
 
   async function submitCall(e) {
@@ -335,41 +413,108 @@ export function AlphaCallsTab({ communityId, user, isMember, canMod, onOpenProfi
     setBusy(true); setError("");
     try {
       await createAlphaCall(user, communityId, { ca, note });
-      setCa(""); setNote("");
-    } catch (err) { setError(err?.message || "Couldn't log alpha call."); }
-    finally { setBusy(false); }
+      setCa(""); setNote(""); setPreview(null);
+    } catch (err) {
+      setError(err?.message || "Couldn't post alpha call.");
+    } finally { setBusy(false); }
+  }
+
+  function copyCa(id, address) {
+    if (!address) return;
+    navigator.clipboard?.writeText(address).catch(() => {});
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(cur => (cur === id ? "" : cur)), 1500);
+  }
+
+  function handleOpenCoin(c) {
+    if (onOpenCoin) {
+      onOpenCoin({
+        source: "dexscreener",
+        chainId: "solana",
+        mint: c.address,
+        symbol: c.symbol,
+        name: c.name,
+        imageUrl: c.imageUrl,
+        market: {
+          priceUsd: c.currentPrice,
+          marketCap: c.currentMcap,
+        },
+      });
+    } else if (c.pairUrl) {
+      window.open(c.pairUrl, "_blank", "noopener,noreferrer");
+    }
   }
 
   return (
     <div className="ttv2-panel">
       {isMember && (
-        <form className="ttv2-card" onSubmit={submitCall}>
-          <strong style={{ fontSize: 15 }}>Drop an Alpha Call</strong>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            <input className="ttv2-input" value={ca} onChange={e => setCa(e.target.value)} placeholder="Token CA or $TICKER" required />
-            <input className="ttv2-input" value={note} onChange={e => setNote(e.target.value)} placeholder="Thesis / target (optional)" maxLength={280} />
+        <form className="ttv2-card ttv2-alpha-composer" onSubmit={submitCall}>
+          <div className="ttv2-row">
+            <strong style={{ fontSize: 15 }}>Post Alpha Call</strong>
+            <span className="ttv2-alpha-hint">Paste CA for instant live preview</span>
           </div>
+          <div className="ttv2-alpha-inputs">
+            <input
+              className="ttv2-input"
+              value={ca}
+              onChange={e => setCa(e.target.value)}
+              placeholder="Paste Solana contract address (CA)…"
+              required
+            />
+            <input
+              className="ttv2-input"
+              value={note}
+              onChange={e => setNote(e.target.value)}
+              placeholder="Thesis / target (optional)"
+              maxLength={240}
+            />
+          </div>
+          {previewLoading && (
+            <div className="ttv2-alpha-preview is-loading">
+              <span className="ttv2-skel-dot" /> Looking up token on DexScreener…
+            </div>
+          )}
+          {!previewLoading && preview && (
+            <div className="ttv2-alpha-preview">
+              <div className="ttv2-alpha-preview-id">
+                {preview.imageUrl
+                  ? <img src={preview.imageUrl} alt="" />
+                  : <span className="ttv2-alpha-fallback">{(preview.symbol || "?").slice(0, 2).toUpperCase()}</span>}
+                <div>
+                  <strong>${preview.symbol} <span>{preview.name}</span></strong>
+                  <small>Price {fmtUsd(preview.priceUsd)} · MCap {fmtCompact(preview.marketCap)} · Liq {fmtCompact(preview.liquidity)}</small>
+                </div>
+              </div>
+              <span className={`ttv2-pnl-badge ${preview.change24h >= 0 ? "is-up" : "is-down"}`}>
+                {preview.change24h >= 0 ? "+" : ""}{preview.change24h.toFixed(1)}% 24h
+              </span>
+            </div>
+          )}
           {error && <p className="tt-cm-error" role="alert">{error}</p>}
           <div className="ttv2-row">
-            <small style={{ color: "var(--tt-text-muted)" }}>Records live DexScreener entry price &amp; mcap automatically.</small>
-            <button type="submit" className="ttv2-btn is-primary" disabled={busy || !ca.trim()}>{busy ? "Fetching…" : "Post Alpha Call"}</button>
+            <small style={{ color: "var(--tt-text-muted)" }}>Or type <code>/call &lt;CA&gt;</code> in any room chat.</small>
+            <button type="submit" className="ttv2-btn is-primary" disabled={busy || !ca.trim()}>
+              {busy ? "Logging call…" : preview ? `Call $${preview.symbol}` : "Log Alpha Call"}
+            </button>
           </div>
         </form>
       )}
 
       {leaderboard.length > 0 && (
         <div className="ttv2-card">
-          <strong style={{ fontSize: 15 }}>Top Callers Leaderboard</strong>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div className="ttv2-row">
+            <strong style={{ fontSize: 15 }}>Top Alpha Callers</strong>
+            <small style={{ color: "var(--tt-text-muted)" }}>Live PnL · {enriched.length} call{enriched.length === 1 ? "" : "s"}</small>
+          </div>
+          <div className="ttv2-leaderboard">
             {leaderboard.map((row, idx) => (
-              <div key={row.uid} className="ttv2-leaderboard-row">
+              <div key={row.uid || `caller-${idx}`} className="ttv2-leaderboard-row">
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <strong style={{ width: 22, color: "var(--tt-text-muted)" }}>#{idx + 1}</strong>
-                  <AuthorLine uid={row.uid} onOpenProfile={onOpenProfile} />
-                  <small style={{ color: "var(--tt-text-muted)" }}>{row.count} call{row.count === 1 ? "" : "s"}</small>
+                  <span className={`ttv2-rank-badge rank-${idx + 1}`}>#{idx + 1}</span>
+                  <AuthorLine uid={row.uid} onOpenProfile={onOpenProfile} extra={<small style={{ color: "var(--tt-text-muted)" }}>{row.count} call{row.count === 1 ? "" : "s"}</small>} />
                 </div>
                 <span className={`ttv2-pnl-badge ${row.avgPct >= 0 ? "is-up" : "is-down"}`}>
-                  Avg {row.avgPct >= 0 ? "+" : ""}{row.avgPct.toFixed(1)}%
+                  {row.avgMult >= 1.05 ? `${row.avgMult.toFixed(1)}× · ` : ""}{row.avgPct >= 0 ? "+" : ""}{row.avgPct.toFixed(1)}%
                 </span>
               </div>
             ))}
@@ -378,75 +523,268 @@ export function AlphaCallsTab({ communityId, user, isMember, canMod, onOpenProfi
       )}
 
       {enriched.length === 0 ? (
-        <div className="ttv2-card" style={{ textAlign: "center", padding: 30, color: "var(--tt-text-muted)" }}>
+        <div className="ttv2-card ttv2-empty-state">
           <strong>No alpha calls logged yet</strong>
-          <span>Use the form above or type <code>/call &lt;CA&gt;</code> in any chat room.</span>
+          <span>Paste a Solana CA above or type <code>/call &lt;CA&gt;</code> in any chat room to start tracking live multipliers.</span>
         </div>
-      ) : enriched.map(c => (
-        <div key={c.id} className="ttv2-card">
-          <div className="ttv2-row">
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              {c.imageUrl && <img src={c.imageUrl} alt="" style={{ width: 34, height: 34, borderRadius: 10, objectFit: "cover" }} />}
-              <div>
-                <strong style={{ fontSize: 16 }}>{"$" + c.symbol} <small style={{ fontWeight: 600, color: "var(--tt-text-muted)" }}>{c.name}</small></strong>
-                <div style={{ fontSize: 12, color: "var(--tt-text-muted)" }}>
-                  Entry {formatUsdCompact(c.entryMcap)} MCap → Now {formatUsdCompact(c.currentMcap)} MCap
+      ) : enriched.map(c => {
+        const up = c.pct >= 0;
+        const multLabel = c.mult >= 10 ? `${c.mult.toFixed(0)}×` : `${c.mult.toFixed(2).replace(/\.00$/, "")}×`;
+        const pctLabel = `${up ? "+" : ""}${Math.abs(c.pct) >= 100 ? Math.round(c.pct) : c.pct.toFixed(1)}%`;
+        const copied = copiedId === c.id;
+        return (
+          <article key={c.id} className="ttv2-card ttv2-alpha-card">
+            <div className="ttv2-alpha-top">
+              <div className="ttv2-alpha-id">
+                {c.imageUrl
+                  ? <img src={c.imageUrl} alt="" className="ttv2-alpha-logo" loading="lazy" />
+                  : <span className="ttv2-alpha-logo is-fallback">{(c.symbol || "?").slice(0, 2).toUpperCase()}</span>}
+                <div className="ttv2-alpha-names">
+                  <div className="ttv2-alpha-title-row">
+                    <strong>${c.symbol}</strong>
+                    <span>{c.name}</span>
+                  </div>
+                  <div className="ttv2-alpha-mc-track">
+                    <span>Called <b>{formatUsdCompact(c.entryMcap)}</b></span>
+                    <span className="ttv2-mc-arrow" aria-hidden="true">→</span>
+                    <span>Now <b className={up ? "is-up" : "is-down"}>{formatUsdCompact(c.currentMcap)}</b></span>
+                  </div>
                 </div>
               </div>
+              <div className={`ttv2-pnl-badge is-rich ${up ? "is-up" : "is-down"}`}>
+                <b>{multLabel}</b>
+                <span>{pctLabel}</span>
+              </div>
             </div>
-            <span className={`ttv2-pnl-badge ${c.pct >= 0 ? "is-up" : "is-down"}`}>
-              {c.pct >= 0 ? "+" : ""}{c.pct.toFixed(1)}%
-            </span>
-          </div>
-          {c.note && <p className="ttv2-feed-post-text">{c.note}</p>}
-          <div className="ttv2-row">
-            <AuthorLine uid={c.callerUid} onOpenProfile={onOpenProfile} />
-            <div className="ttv2-row" style={{ gap: 6 }}>
-              <a className="ttv2-btn" href={c.pairUrl} target="_blank" rel="noreferrer" style={{ textDecoration: "none", height: 30, fontSize: 12 }}>DexScreener ↗</a>
-              {(canMod || c.callerUid === user?.uid) && (
-                <button type="button" className="ttv2-btn is-danger" style={{ height: 30, fontSize: 12 }} onClick={() => deleteAlphaCall(communityId, c.id)}>Delete</button>
-              )}
+
+            {c.note && <p className="ttv2-feed-post-text">{c.note}</p>}
+
+            <div className="ttv2-alpha-foot">
+              <AuthorLine uid={c.callerUid} onOpenProfile={onOpenProfile} extra={fmtRelativeTime(c.createdAt) ? <small style={{ color: "var(--tt-text-muted)", fontSize: 11.5 }}>· {fmtRelativeTime(c.createdAt)}</small> : null} />
+              <div className="ttv2-alpha-actions">
+                {c.address && (
+                  <button type="button" className={`ttv2-btn is-sm ${copied ? "is-success" : ""}`} onClick={() => copyCa(c.id, c.address)} title="Copy contract address">
+                    <Icon name={copied ? "check" : "copy"} size={13} />
+                    <span>{copied ? "Copied ✓" : `${c.address.slice(0, 4)}…${c.address.slice(-4)}`}</span>
+                  </button>
+                )}
+                <button type="button" className="ttv2-btn is-sm is-primary" onClick={() => handleOpenCoin(c)}>
+                  <span>Open Coin</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+                {(canMod || c.callerUid === user?.uid) && (
+                  <button type="button" className="ttv2-btn is-sm is-danger" onClick={() => deleteAlphaCall(communityId, c.id)} aria-label="Delete alpha call">
+                    Delete
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      ))}
+          </article>
+        );
+      })}
     </div>
+  );
+}
+
+function LivePollCard({ communityId, poll, user, isMember, canMod, onOpenProfile }) {
+  const [votes, setVotes] = useState({});
+  const [votingIdx, setVotingIdx] = useState(-1);
+
+  useEffect(() => watchPollVotes(communityId, poll.id, setVotes), [communityId, poll.id]);
+
+  const vals = Object.values(votes);
+  const total = vals.length;
+  const myChoice = user?.uid !== undefined ? votes[user.uid] : undefined;
+  const { label: timeLabel, closed } = fmtPollRemaining(poll.endsAt);
+
+  async function pick(idx) {
+    if (!isMember || closed || votingIdx >= 0) return;
+    setVotingIdx(idx);
+    try { await votePoll(user, communityId, poll.id, idx); }
+    finally { setVotingIdx(-1); }
+  }
+
+  return (
+    <article className="ttv2-card ttv2-poll-card">
+      <div className="ttv2-row" style={{ alignItems: "flex-start" }}>
+        <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <span className="ttv2-bot-tag">POLL</span>
+            <span className={`ttv2-time-pill ${closed ? "is-closed" : ""}`}>{timeLabel}</span>
+          </div>
+          <strong style={{ fontSize: 15.5, lineHeight: 1.3 }}>{poll.question}</strong>
+        </div>
+        {(canMod || poll.createdBy === user?.uid) && (
+          <button type="button" className="ttv2-btn is-sm is-danger" onClick={() => deletePoll(communityId, poll.id)}>Delete</button>
+        )}
+      </div>
+
+      <div className="ttv2-poll-options">
+        {(poll.options || []).map((opt, idx) => {
+          const count = vals.filter(v => v === idx).length;
+          const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+          const picked = myChoice === idx;
+          return (
+            <button
+              key={idx}
+              type="button"
+              disabled={!isMember || closed}
+              className={`ttv2-poll-opt ${picked ? "is-picked" : ""} ${closed ? "is-closed" : ""}`}
+              onClick={() => pick(idx)}
+            >
+              <i className="ttv2-poll-fill" style={{ width: `${pct}%` }} />
+              <span className="ttv2-poll-opt-label">
+                {picked && <span className="ttv2-poll-check" aria-label="Your vote">✓</span>}
+                <span>{opt}</span>
+              </span>
+              <em>{pct}% <small>({count})</small></em>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="ttv2-row" style={{ fontSize: 12, color: "var(--tt-text-muted)" }}>
+        <AuthorLine uid={poll.createdBy} onOpenProfile={onOpenProfile} />
+        <span><strong>{total}</strong> total vote{total === 1 ? "" : "s"}</span>
+      </div>
+    </article>
   );
 }
 
 export function RaidsPulseTab({ communityId, user, isMember, canMod, onOpenProfile }) {
   const [raids, setRaids] = useState([]);
+  const [polls, setPolls] = useState([]);
   const [url, setUrl] = useState("");
-  const [target, setTarget] = useState("25");
+  const [target, setTarget] = useState("50");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [copiedRaidId, setCopiedRaidId] = useState("");
+
+  // Poll composer state
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollQ, setPollQ] = useState("");
+  const [pollOpts, setPollOpts] = useState(["", ""]);
+  const [pollHrs, setPollHrs] = useState("24");
+  const [pollBusy, setPollBusy] = useState(false);
+  const [pollErr, setPollErr] = useState("");
 
   useEffect(() => watchRaids(communityId, setRaids), [communityId]);
+  useEffect(() => watchPolls(communityId, setPolls), [communityId]);
 
   async function launch(e) {
     e.preventDefault();
     if (!url.trim() || busy) return;
     setBusy(true); setError("");
     try {
-      await createRaid(user, communityId, { url, target: Number(target) || 25, note });
+      await createRaid(user, communityId, { url, target: Number(target) || 50, note });
       setUrl(""); setNote("");
     } catch (err) { setError(err?.message || "Couldn't launch raid."); }
     finally { setBusy(false); }
+  }
+
+  async function submitPoll(e) {
+    e.preventDefault();
+    if (!pollQ.trim() || pollBusy) return;
+    setPollBusy(true); setPollErr("");
+    try {
+      await createPoll(user, communityId, { question: pollQ, options: pollOpts, durationHours: Number(pollHrs) || 24 });
+      setPollQ(""); setPollOpts(["", ""]); setPollOpen(false);
+    } catch (err) { setPollErr(err?.message || "Couldn't create poll."); }
+    finally { setPollBusy(false); }
+  }
+
+  function copyRaidText(r) {
+    const text = r.note || r.url || "";
+    if (!text) return;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedRaidId(r.id);
+    setTimeout(() => setCopiedRaidId(cur => (cur === r.id ? "" : cur)), 1500);
   }
 
   return (
     <div className="ttv2-panel">
       <SentimentMeterWidget communityId={communityId} user={user} isMember={isMember} />
 
+      {/* Interactive Polls Section */}
+      <div className="ttv2-section-head">
+        <div>
+          <h3>Community Polls</h3>
+          <small>{polls.length} active poll{polls.length === 1 ? "" : "s"}</small>
+        </div>
+        {isMember && (
+          <button type="button" className="ttv2-btn is-sm" onClick={() => setPollOpen(v => !v)}>
+            {pollOpen ? "Close" : "+ New Poll"}
+          </button>
+        )}
+      </div>
+
+      {isMember && pollOpen && (
+        <form className="ttv2-card" onSubmit={submitPoll}>
+          <strong style={{ fontSize: 15 }}>Create Community Poll</strong>
+          <input className="ttv2-input" value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Ask the community a question…" maxLength={180} required />
+          <div style={{ display: "grid", gap: 6 }}>
+            {pollOpts.map((opt, idx) => (
+              <div key={idx} style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="ttv2-input"
+                  style={{ flex: 1 }}
+                  value={opt}
+                  onChange={e => setPollOpts(list => list.map((v, i) => (i === idx ? e.target.value : v)))}
+                  placeholder={`Option ${idx + 1}`}
+                  maxLength={80}
+                  required={idx < 2}
+                />
+                {pollOpts.length > 2 && (
+                  <button type="button" className="ttv2-btn is-sm" onClick={() => setPollOpts(list => list.filter((_, i) => i !== idx))} aria-label="Remove option">×</button>
+                )}
+              </div>
+            ))}
+          </div>
+          {pollErr && <p className="tt-cm-error" role="alert">{pollErr}</p>}
+          <div className="ttv2-row" style={{ flexWrap: "wrap", gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {pollOpts.length < 6 && (
+                <button type="button" className="ttv2-btn is-sm" onClick={() => setPollOpts(list => [...list, ""])}>+ Option</button>
+              )}
+              <select className="ttv2-select" value={pollHrs} onChange={e => setPollHrs(e.target.value)} aria-label="Poll duration">
+                <option value="12">12 hours</option>
+                <option value="24">24 hours</option>
+                <option value="48">48 hours</option>
+                <option value="168">7 days</option>
+              </select>
+            </div>
+            <button type="submit" className="ttv2-btn is-primary is-sm" disabled={pollBusy || !pollQ.trim()}>
+              {pollBusy ? "Publishing…" : "Publish Poll"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {polls.length > 0 && (
+        <div style={{ display: "grid", gap: 12 }}>
+          {polls.map(p => (
+            <LivePollCard key={p.id} communityId={communityId} poll={p} user={user} isMember={isMember} canMod={canMod} onOpenProfile={onOpenProfile} />
+          ))}
+        </div>
+      )}
+
+      {/* Coordinated Raids Section */}
+      <div className="ttv2-section-head">
+        <div>
+          <h3>Coordinated Raids</h3>
+          <small>{raids.length} active raid{raids.length === 1 ? "" : "s"}</small>
+        </div>
+      </div>
+
       {isMember && (
         <form className="ttv2-card" onSubmit={launch}>
           <strong style={{ fontSize: 15 }}>Launch Coordinated Raid</strong>
           <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 8 }}>
             <input className="ttv2-input" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://x.com/..." required />
-            <input className="ttv2-input" type="number" min="5" max="10000" value={target} onChange={e => setTarget(e.target.value)} placeholder="Target" />
+            <input className="ttv2-input" type="number" min="5" max="10000" value={target} onChange={e => setTarget(e.target.value)} placeholder="Goal (e.g. 50)" />
           </div>
-          <input className="ttv2-input" value={note} onChange={e => setNote(e.target.value)} placeholder="Raid instructions (e.g. Like, RT & comment $TICKER)" maxLength={200} />
+          <input className="ttv2-input" value={note} onChange={e => setNote(e.target.value)} placeholder="Raid copy / instructions (e.g. Like, RT & comment $TICKER)" maxLength={200} />
           {error && <p className="tt-cm-error" role="alert">{error}</p>}
           <div className="ttv2-row">
             <small style={{ color: "var(--tt-text-muted)" }}>Or use <code>/raid &lt;url&gt; &lt;target&gt;</code> right in chat.</small>
@@ -456,47 +794,82 @@ export function RaidsPulseTab({ communityId, user, isMember, canMod, onOpenProfi
       )}
 
       {raids.length === 0 ? (
-        <div className="ttv2-card" style={{ textAlign: "center", padding: 30, color: "var(--tt-text-muted)" }}>
+        <div className="ttv2-card ttv2-empty-state">
           <strong>No active raids</strong>
-          <span>Rally your community on X posts with live progress tracking.</span>
+          <span>Rally your community on X posts with live participation tracking.</span>
         </div>
       ) : raids.map(r => {
-        const pct = Math.min(100, Math.round(((r.engageCount || 0) / (r.target || 25)) * 100));
+        const count = r.engageCount || 0;
+        const goal = r.target || 25;
+        const pct = Math.min(100, Math.round((count / goal) * 100));
         const engaged = (r.engagedUids || []).includes(user?.uid);
+        const targetInfo = parseRaidPreview(r.url);
+        const copied = copiedRaidId === r.id;
         return (
-          <div key={r.id} className="ttv2-card">
+          <article key={r.id} className="ttv2-card ttv2-raid-card">
             <div className="ttv2-row">
-              <strong style={{ fontSize: 15 }}>Active Raid · {r.engageCount || 0}/{r.target || 25} ({pct}%)</strong>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span className="ttv2-bot-tag">RAID</span>
+                <strong style={{ fontSize: 15 }}>{count} / {goal} raiders</strong>
+                <span className={`ttv2-raid-pct ${pct >= 100 ? "is-done" : ""}`}>{pct >= 100 ? "Goal Hit ✓" : `${pct}%`}</span>
+              </div>
               {(canMod || r.createdBy === user?.uid) && (
-                <button type="button" className="ttv2-btn is-danger" style={{ height: 28, fontSize: 12 }} onClick={() => deleteRaid(communityId, r.id)}>End</button>
+                <button type="button" className="ttv2-btn is-sm is-danger" onClick={() => deleteRaid(communityId, r.id)}>End</button>
               )}
             </div>
+
+            <a className="ttv2-raid-target-preview" href={r.url} target="_blank" rel="noreferrer">
+              <span className="ttv2-raid-target-badge">{targetInfo.isX ? "𝕏" : "↗"}</span>
+              <span className="ttv2-raid-target-copy">
+                <strong>{targetInfo.label}</strong>
+                <small>{r.url}</small>
+              </span>
+              <span className="ttv2-raid-target-open">Open Target ↗</span>
+            </a>
+
             {r.note && <p className="ttv2-feed-post-text">{r.note}</p>}
-            <div className="ttv2-progress"><i style={{ width: `${pct}%` }} /></div>
+
+            <div className="ttv2-progress is-animated" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <i style={{ width: `${pct}%` }} />
+            </div>
+
             <div className="ttv2-row" style={{ flexWrap: "wrap", gap: 8 }}>
               <AuthorLine uid={r.createdBy} onOpenProfile={onOpenProfile} />
-              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <div className="ttv2-raid-actions">
+                {r.note && (
+                  <button type="button" className={`ttv2-btn is-sm ${copied ? "is-success" : ""}`} onClick={() => copyRaidText(r)}>
+                    <Icon name={copied ? "check" : "copy"} size={13} />
+                    <span>{copied ? "Copied ✓" : "Copy Raid Text"}</span>
+                  </button>
+                )}
                 {extractXTweetId(r.url) && (
                   <>
-                    <button type="button" className="ttv2-btn" style={{ height: 32, fontSize: 12.5, padding: "0 11px" }} onClick={async () => {
+                    <button type="button" className="ttv2-btn is-sm" onClick={async () => {
                       openRaidMiniPopup(buildXRaidIntent(r.url, "like"));
                       if (isMember && !engaged) await engageRaid(user, communityId, r.id).catch(() => {});
                     }}>Like</button>
-                    <button type="button" className="ttv2-btn" style={{ height: 32, fontSize: 12.5, padding: "0 11px" }} onClick={async () => {
+                    <button type="button" className="ttv2-btn is-sm" onClick={async () => {
                       openRaidMiniPopup(buildXRaidIntent(r.url, "retweet"));
                       if (isMember && !engaged) await engageRaid(user, communityId, r.id).catch(() => {});
                     }}>Repost</button>
                   </>
                 )}
-                <button type="button" className={`ttv2-btn ${engaged ? "" : "is-primary"}`} onClick={async () => {
-                  openRaidMiniPopup(buildXRaidIntent(r.url, "reply", r.note));
-                  if (isMember && !engaged) await engageRaid(user, communityId, r.id).catch(() => {});
-                }}>
-                  {engaged ? "Raided ✓ · Reply" : "Raid Reply"}
+                <button
+                  type="button"
+                  className={`ttv2-btn is-sm ${engaged ? "is-success" : "is-primary"}`}
+                  onClick={async () => {
+                    if (isMember && !engaged) {
+                      await engageRaid(user, communityId, r.id).catch(() => {});
+                    } else if (!engaged) {
+                      openRaidMiniPopup(buildXRaidIntent(r.url, "reply", r.note));
+                    }
+                  }}
+                >
+                  {engaged ? "I Raided ✓" : "I Raided ✓"}
                 </button>
               </div>
             </div>
-          </div>
+          </article>
         );
       })}
     </div>
@@ -585,7 +958,7 @@ export function BotEmbedCard({ communityId, botData, user, isMember }) {
               <button key={idx} type="button" disabled={!isMember} className={`ttv2-poll-opt ${myChoice === idx ? "is-picked" : ""}`}
                 onClick={() => votePoll(user, communityId, botData.pollId, idx)}>
                 <i className="ttv2-poll-fill" style={{ width: `${pct}%` }} />
-                <span>{opt}</span>
+                <span className="ttv2-poll-opt-label">{myChoice === idx && <span className="ttv2-poll-check">✓</span>}<span>{opt}</span></span>
                 <em>{pct}% ({count})</em>
               </button>
             );

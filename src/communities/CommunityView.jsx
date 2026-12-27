@@ -35,7 +35,9 @@ import "./communities21.css";
 import "./communities12.css";
 import "./communities30.css";
 import "./communitiesV2.css";
-import { watchMyApplication } from "./communityV2Service.js";
+import { setCommunityAnnouncement, watchAlphaCalls, watchFeedPosts, watchMyApplication } from "./communityV2Service.js";
+import { watchActiveStreams } from "../social/webrtcStreams.js";
+import { watchOpenRooms } from "../social/webrtcRooms.js";
 import { postWelcomeMessage } from "./communityBots.js";
 import { AlphaCallsTab, ApplyModal, CommunityFeedTab, InviteToDmModal, PaywallGateCard, RaidsPulseTab, SentimentMeterWidget } from "./CommunityFeaturesV2.jsx";
 import MobileHomePanel, { ChannelSheet, useChannelMarks, useIsPhone } from "./MobileCommunityHub.jsx";
@@ -356,7 +358,7 @@ function AgeGate({ channel, onBack }) {
 }
 
 /* ---------- feed ---------- */
-function Feed({ channelId, onOpenProfile, onBack }) {
+function Feed({ channelId, onOpenProfile, onOpenCoin, onBack }) {
   const ctx = useCommunity();
   const { community, struct, member, canRead, adult } = ctx;
   const channel = struct.channels[channelId];
@@ -408,7 +410,7 @@ function Feed({ channelId, onOpenProfile, onBack }) {
         <button type="button" className="tt-chat-pins-toggle" onClick={() => setPinsOpen(value => !value)} aria-expanded={pinsOpen}>📌 {pinned.length} pinned {pinned.length === 1 ? "message" : "messages"} <span aria-hidden="true">{pinsOpen ? "▴" : "▾"}</span></button>
         {pinsOpen && <div className="tt-chat-pins-list">{pinned.map(post => <PostCard key={`pin-${post.id}`} post={post} perms={perms} channel={channel} onOpenProfile={onOpenProfile} />)}</div>}
       </div>}
-      <ChatChannel channelId={channelId} channel={channel} perms={perms} visible={visible} onOpenProfile={onOpenProfile} />
+      <ChatChannel channelId={channelId} channel={channel} perms={perms} visible={visible} onOpenProfile={onOpenProfile} onOpenCoin={onOpenCoin} />
     </div>
   );
   return (
@@ -476,17 +478,35 @@ function MembersView({ onOpenProfile, onManage }) {
     return [owner, ...buckets.values(), rest].filter(group => group.rows.length);
   }, [rows, struct, community.ownerUid]);
   const canManage = base.has("manageRoles") || base.has("kickMembers") || base.has("banMembers") || base.has("timeoutMembers");
+  const [memberQuery, setMemberQuery] = useState("");
+  const filteredGroups = useMemo(() => {
+    const q = memberQuery.trim().toLowerCase();
+    if (!q) return groups;
+    return groups.map(g => ({
+      ...g,
+      rows: g.rows.filter(row => {
+        const hay = [row.displayName, row.username, row.nick, row.uid, row.id, g.role?.name].filter(Boolean).join(" ").toLowerCase();
+        return hay.includes(q);
+      }),
+    })).filter(g => g.rows.length > 0);
+  }, [groups, memberQuery]);
   return (
     <div className="tt-cm-members">
-      {canManage && <button type="button" className="tt-cm-small-button tt-cm-members-manage" onClick={onManage}>Manage members</button>}
-      {rows === null ? <div className="tt-cm-skel-line" /> : groups.map(group => (
+      <div className="ttv2-member-search-row">
+        <label className="ttv2-member-search">
+          <Icon name="search" size={14} />
+          <input type="search" value={memberQuery} onChange={e => setMemberQuery(e.target.value)} placeholder="Search members or roles…" aria-label="Search members" />
+        </label>
+        {canManage && <button type="button" className="tt-cm-small-button tt-cm-members-manage" onClick={onManage}>Manage</button>}
+      </div>
+      {rows === null ? <div className="tt-cm-skel-line" /> : filteredGroups.map(group => (
         <section key={group.id}>
           <h4 style={group.role.color ? { color: group.role.color } : undefined}><RoleIcon role={group.role} size={12} /> {group.role.name} — {group.rows.length}</h4>
           {group.rows.map(row => <MemberLine key={row.id} row={row} onOpenProfile={onOpenProfile} onUpdated={next => next && setRows(list => (list || []).map(item => item.id === row.id ? { ...item, ...next } : item))} />)}
         </section>
       ))}
-      {rows?.length === 0 && <p className="tt-cm-muted">No members yet. Share c/{community.id} to grow it.</p>}
-      {!done && rows && <button type="button" className="tt-cm-more" onClick={() => load(cursor)}>Load more</button>}
+      {rows && filteredGroups.length === 0 && <p className="tt-cm-muted">{memberQuery ? "No matching members found." : `No members yet. Share c/${community.id} to grow it.`}</p>}
+      {!done && rows && !memberQuery && <button type="button" className="tt-cm-more" onClick={() => load(cursor)}>Load more</button>}
     </div>
   );
 }
@@ -590,7 +610,7 @@ function CommunityMenu({ onPick, prefs }) {
   const manager = ["manageCommunity", "manageRoles", "kickMembers", "banMembers", "viewAuditLog", "timeoutMembers", "manageNicknames"].some(perm => base.has(perm));
   const pick = (key) => { setOpen(false); onPick(key); };
   function invite() {
-    const link = `https://trenchtalk.live/?page=communities&c=${encodeURIComponent(community.id)}`;
+    const link = `${window.location.origin}/?c=${encodeURIComponent(community.id)}`;
     navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }).catch(() => window.prompt("Copy the invite link", link));
   }
   const items = [
@@ -731,7 +751,7 @@ function ChannelTree({ active, onSelect, onSettings, onCategorySettings, onCreat
 }
 
 /* ---------- page ---------- */
-export default function CommunityView({ user, profile, communityId, onBack, onOpenProfile, mobileHome = false, notifications = [] }) {
+export default function CommunityView({ user, profile, communityId, onBack, onOpenProfile, onOpenCoin, mobileHome = false, notifications = [], onOpenRoom, onOpenLive }) {
   const [community, setCommunity] = useState(undefined);
   const [member, setMember] = useState(undefined);
   const [banned, setBanned] = useState(false);
@@ -755,6 +775,23 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   const [infoSheet, setInfoSheet] = useState(false);
   const [pins, setPins] = useState([]);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [activeStreams, setActiveStreams] = useState([]);
+  const [openRooms, setOpenRooms] = useState([]);
+  const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
+  useEffect(() => {
+    if (!infoDrawerOpen) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setInfoDrawerOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [infoDrawerOpen]);
+  const [commSearch, setCommSearch] = useState("");
+  const [searchFeed, setSearchFeed] = useState([]);
+  const [searchCalls, setSearchCalls] = useState([]);
+  const [searchMsgs, setSearchMsgs] = useState([]);
+  const [annDismissed, setAnnDismissed] = useState(false);
+  const [editingAnn, setEditingAnn] = useState(false);
+  const [annDraft, setAnnDraft] = useState("");
+  const [annSaving, setAnnSaving] = useState(false);
   useKeyboardInsetVar(isPhone && (mobileHome ? chatMode : true));
   useEffect(() => registerNativeBack(() => { if (chatMode && window.matchMedia("(max-width: 750px)").matches) { setChatMode(false); return true; } return false; }), [chatMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const chanDrag = useSheetDrag(() => setSheet(false));
@@ -794,6 +831,19 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   useEffect(() => watchBan(communityId, user.uid, setBanned), [communityId, user.uid]);
   useEffect(() => watchMyApplication(communityId, user.uid, setMyApp), [communityId, user.uid]);
   useEffect(() => watchRequest(communityId, user.uid, setRequested), [communityId, user.uid]);
+  useEffect(() => watchActiveStreams(setActiveStreams), []);
+  useEffect(() => watchOpenRooms(setOpenRooms), []);
+  useEffect(() => { setAnnDismissed(false); setEditingAnn(false); setCommSearch(""); setInfoDrawerOpen(false); }, [communityId]);
+  useEffect(() => {
+    if (!commSearch.trim()) return undefined;
+    const unsubFeed = watchFeedPosts(communityId, setSearchFeed);
+    const unsubCalls = watchAlphaCalls(communityId, setSearchCalls);
+    let alive = true;
+    if (active) {
+      listPosts(communityId, active, null).then(p => { if (alive) setSearchMsgs(p?.items || []); }).catch(() => {});
+    }
+    return () => { alive = false; unsubFeed(); unsubCalls(); };
+  }, [communityId, commSearch, active]);
   useEffect(() => (member ? watchMembershipPrefs(user.uid, communityId, setPrefs) : (setPrefs(null), undefined)), [communityId, user.uid, Boolean(member)]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => watchAgeGate(user.uid, setAdultFlag), [user.uid]);
 
@@ -876,7 +926,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   const close = (fn) => () => { setInfoSheet(false); fn(); };
   const openMembers = () => { setInfoSheet(false); if (isPhone) setMembersSheet(true); else { setView("members"); setSheet(false); } };
   const invite = () => {
-    const link = `https://trenchtalk.live/?page=communities&c=${encodeURIComponent(community.id)}`;
+    const link = `${window.location.origin}/?c=${encodeURIComponent(community.id)}`;
     if (isPhone && navigator.share) { navigator.share({ title: community.name, url: link }).catch(() => {}); return; }
     navigator.clipboard?.writeText(link).then(() => { setCopiedInvite(true); setTimeout(() => setCopiedInvite(false), 1600); }).catch(() => window.prompt("Copy the invite link", link));
   };
@@ -895,7 +945,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
             <RoomMark channel={ch} size={14} />
           </button>;
         })}
-        <button type="button" role="tab" aria-selected={view === "members"} className={`tt30-room-pill is-members ${view === "members" ? "is-active" : ""}`} onClick={openMembers}><Icon name="users" size={15} /><span>Members</span></button>
+        <button type="button" className="tt30-room-pill is-members" onClick={() => setInfoDrawerOpen(true)}><Icon name="users" size={15} /><span>Info &amp; Members</span></button>
         {canManageRooms && <button type="button" className="tt30-room-pill is-add" onClick={() => setModal({ kind: "channel" })}><Icon name="plus" size={15} stroke={2.6} /><span>Room</span></button>}
       </div> : <p className="tt30-rooms-locked">🔒 Join to unlock the rooms</p>}
     </nav>
@@ -923,14 +973,16 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
           : <p className="tt30-muted">Nothing pinned in this room yet.</p>}
       </section>}
       <section className="tt30-card">
-        <div className="tt30-card-head"><h3 className="tt30-card-title">Members</h3><button type="button" className="tt30-link" onClick={openMembers}>View all ›</button></div>
+        <div className="tt30-card-head"><h3 className="tt30-card-title">Members</h3><button type="button" className="tt30-link" onClick={() => setInfoDrawerOpen(true)}>View all ›</button></div>
         <p className="tt30-members-line"><b>{memberCount}</b> trencher{community.memberCount === 1 ? "" : "s"} in c/{community.id}</p>
         {myRoles.length > 0 && <p className="tt-cm-myroles">{myRoles.slice(0, 4).map(id => <span key={id} className="tt-cm-rolechip" style={struct.roles[id].color ? { "--role-color": struct.roles[id].color } : undefined}><i aria-hidden="true" /><RoleIcon role={struct.roles[id]} size={12} />{struct.roles[id].name}</span>)}</p>}
       </section>
       <section className="tt30-card">
         <h3 className="tt30-card-title">Quick actions</h3>
         <div className="tt30-actions">
-          {base.has("createInvite") && <button type="button" className="tt30-action is-accent" onClick={invite}><Icon name="send" size={15} />{copiedInvite ? "Link copied ✓" : "Invite link"}</button>}
+          {onOpenRoom && <button type="button" className="tt30-action is-accent" onClick={close(() => onOpenRoom({ title: community.name, coinTicker: community.token?.symbol || "", tag: "Community" }))}><Icon name="headphones" size={15} />Voice Room</button>}
+          {onOpenLive && <button type="button" className="tt30-action" onClick={close(() => onOpenLive({ title: community.name, coinTicker: community.token?.symbol || "" }))}><Icon name="live" size={15} />Go Live</button>}
+          {base.has("createInvite") && <button type="button" className="tt30-action" onClick={invite}><Icon name="send" size={15} />{copiedInvite ? "Link copied ✓" : "Invite link"}</button>}
           {member && <button type="button" className="tt30-action" onClick={close(() => setModal({ kind: "inviteDm" }))}><Icon name="users" size={15} />Invite to DM</button>}
           {canManageRooms && <button type="button" className="tt30-action" onClick={close(() => setModal({ kind: "channel" }))}><Icon name="plus" size={15} />Create room</button>}
           {canManageRooms && <button type="button" className="tt30-action" onClick={close(() => setSheet(true))}><Icon name="more" size={15} />Manage rooms</button>}
@@ -940,6 +992,140 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
       </section>
     </div>
   );
+
+  const communityActivity = (() => {
+    if (!community) return { streams: [], rooms: [] };
+    const name = (community.name || "").trim().toLowerCase();
+    const sym = (community.tokenSymbol || community.token?.symbol || "").trim().replace(/^\$+/, "").toUpperCase();
+    const matches = (item) => {
+      const t = (item.title || "").toLowerCase();
+      const tick = (item.coinTicker || "").trim().replace(/^\$+/, "").toUpperCase();
+      const cid = (item.communityId || "").toLowerCase();
+      return (cid && cid === community.id.toLowerCase()) || (name.length >= 3 && t.includes(name)) || (sym && tick && tick === sym);
+    };
+    return {
+      streams: (activeStreams || []).filter(matches),
+      rooms: (openRooms || []).filter(matches),
+    };
+  })();
+
+  const groupedRooms = (() => {
+    const treeGroups = channelTree(struct) || [];
+    const visIds = new Set(visibleChannels.map(([id]) => id));
+    const groups = [];
+    for (const g of treeGroups) {
+      const vis = (g.channels || []).filter(([id]) => visIds.has(id));
+      if (vis.length) {
+        groups.push({ id: g.id || "general", name: (g.name || "GENERAL").toUpperCase(), channels: vis });
+      }
+    }
+    if (!groups.length && roomList.length) {
+      groups.push({ id: "general", name: "GENERAL", channels: roomList });
+    }
+    return groups;
+  })();
+
+  const liveSearchResults = (() => {
+    const q = commSearch.trim().toLowerCase();
+    if (!q) return null;
+    const feedHits = (searchFeed || []).filter(p => (p.text || "").toLowerCase().includes(q)).slice(0, 5);
+    const callHits = (searchCalls || []).filter(c => [c.symbol, c.name, c.address, c.note].filter(Boolean).join(" ").toLowerCase().includes(q)).slice(0, 5);
+    const msgHits = (searchMsgs || []).filter(m => [m.text, m.title].filter(Boolean).join(" ").toLowerCase().includes(q)).slice(0, 5);
+    return { feedHits, callHits, msgHits, total: feedHits.length + callHits.length + msgHits.length };
+  })();
+
+  async function saveAnnouncement(e) {
+    e.preventDefault();
+    if (annSaving) return;
+    setAnnSaving(true);
+    try {
+      await setCommunityAnnouncement(community.id, annDraft);
+      setEditingAnn(false);
+      setAnnDismissed(false);
+    } catch (err) {
+      setError(err?.message || "Couldn't update announcement.");
+    } finally { setAnnSaving(false); }
+  }
+
+  const liveStrip = (communityActivity.streams.length > 0 || communityActivity.rooms.length > 0) ? (
+    <div className="ttv2-activity-strip" role="region" aria-label="Live community activity">
+      {communityActivity.streams.map(s => (
+        <div key={`s-${s.id}`} className="ttv2-activity-item is-live">
+          <div className="ttv2-activity-left">
+            {s.hostAvatar
+              ? <img src={s.hostAvatar} alt="" className="ttv2-activity-avatar" />
+              : <span className="ttv2-activity-avatar is-fallback">{(s.hostName || "L").slice(0, 1).toUpperCase()}</span>}
+            <div className="ttv2-activity-copy">
+              <div className="ttv2-activity-tags">
+                <span className="ttv2-live-pill is-live"><i />LIVE NOW</span>
+                <span className="ttv2-activity-count">{s.viewerCount || 1} watching</span>
+              </div>
+              <strong>{s.title || `${community.name} Live`}</strong>
+            </div>
+          </div>
+          {onOpenLive && (
+            <button type="button" className="ttv2-activity-cta is-live" onClick={() => onOpenLive({ streamId: s.id, title: s.title, coinTicker: s.coinTicker || community.token?.symbol || "" })}>
+              Watch Live
+            </button>
+          )}
+        </div>
+      ))}
+      {communityActivity.rooms.map(r => (
+        <div key={`r-${r.id}`} className="ttv2-activity-item is-room">
+          <div className="ttv2-activity-left">
+            {r.hostAvatar
+              ? <img src={r.hostAvatar} alt="" className="ttv2-activity-avatar" />
+              : <span className="ttv2-activity-avatar is-fallback">{(r.hostName || "R").slice(0, 1).toUpperCase()}</span>}
+            <div className="ttv2-activity-copy">
+              <div className="ttv2-activity-tags">
+                <span className="ttv2-live-pill is-room"><i />OPEN ROOM</span>
+                <span className="ttv2-activity-count">{r.participantCount || r.speakerCount || 1} on stage</span>
+              </div>
+              <strong>{r.title || `${community.name} Voice Room`}</strong>
+            </div>
+          </div>
+          {onOpenRoom && (
+            <button type="button" className="ttv2-activity-cta is-room" onClick={() => onOpenRoom({ roomId: r.id, title: r.title, coinTicker: r.coinTicker || community.token?.symbol || "", tag: "Community" })}>
+              Join Stage
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  ) : null;
+
+  const announcementBanner = (community.pinnedAnnouncement && !annDismissed) || editingAnn ? (
+    <div className="ttv2-announcement-bar" role="note" aria-label="Pinned announcement">
+      {editingAnn ? (
+        <form className="ttv2-ann-form" onSubmit={saveAnnouncement}>
+          <input className="ttv2-input" value={annDraft} onChange={e => setAnnDraft(e.target.value)} placeholder="Write a pinned announcement for the whole community…" maxLength={280} autoFocus />
+          <div className="ttv2-ann-form-actions">
+            <button type="button" className="ttv2-btn is-sm" onClick={() => setEditingAnn(false)}>Cancel</button>
+            {community.pinnedAnnouncement && (
+              <button type="button" className="ttv2-btn is-sm is-danger" disabled={annSaving} onClick={async () => {
+                setAnnSaving(true);
+                try { await setCommunityAnnouncement(community.id, ""); setEditingAnn(false); } finally { setAnnSaving(false); }
+              }}>Unpin</button>
+            )}
+            <button type="submit" className="ttv2-btn is-sm is-primary" disabled={annSaving}>{annSaving ? "Saving…" : "Pin"}</button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <div className="ttv2-ann-body">
+            <span className="ttv2-ann-pill"><Icon name="bookmark" size={12} /> PINNED</span>
+            <p>{community.pinnedAnnouncement}</p>
+          </div>
+          <div className="ttv2-ann-actions">
+            {manager && (
+              <button type="button" className="ttv2-ann-btn" onClick={() => { setAnnDraft(community.pinnedAnnouncement || ""); setEditingAnn(true); }}>Edit</button>
+            )}
+            <button type="button" className="ttv2-ann-btn" aria-label="Dismiss announcement" onClick={() => setAnnDismissed(true)}>×</button>
+          </div>
+        </>
+      )}
+    </div>
+  ) : null;
 
   return (
     <CommunityCtx.Provider value={ctx}>
@@ -951,7 +1137,67 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
           onMenu={(id) => setMenuChannel(id)} onServerMenu={() => setSheet(true)}
           onMembers={() => setMembersSheet(true)} unreadFor={(id) => notifications.filter(n => !n.read && n.communityId === community.id && n.channel === id && (n.createdAt?.toMillis?.() || 0) > (marks.reads[`${community.id}/${id}`] || 0)).length} />}
         {mobileHome && <button type="button" className="tt-public-back tt-cm-back" onClick={onBack}><Icon name="back" size={16} /> Communities</button>}
-        {!mobileHome && <div className="tt30-topbar">
+        {!mobileHome && !isPhone && (
+          <header
+            className="ttv2-open-hero"
+            style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined}
+          >
+            <div className="ttv2-open-hero-scrim" />
+            <div className="ttv2-open-hero-top">
+              <button type="button" className="ttv2-hero-back" aria-label="Back to communities" onClick={onBack}>
+                <Icon name="back" size={18} stroke={2.4} />
+                <span>Communities</span>
+              </button>
+              <div className="ttv2-hero-top-actions">
+                {base.has("createInvite") && <button type="button" className="ttv2-hero-ghost" onClick={invite}><Icon name="send" size={14} />{copiedInvite ? "Copied ✓" : "Invite"}</button>}
+                {member && <button type="button" className="ttv2-hero-ghost" onClick={() => setModal({ kind: "inviteDm" })}><Icon name="users" size={14} />Invite DM</button>}
+                {manager && <button type="button" className="ttv2-hero-ghost" onClick={() => { setAnnDraft(community.pinnedAnnouncement || ""); setEditingAnn(true); }}><Icon name="bookmark" size={14} />Pin Notice</button>}
+                <button type="button" className="ttv2-hero-ghost" onClick={() => setInfoDrawerOpen(true)} aria-label="Community info and members"><Icon name="users" size={14} />Info &amp; Members</button>
+                {manager && <button type="button" className="ttv2-hero-ghost" onClick={() => setModal({ kind: "settings" })}><Icon name="settings" size={14} />Settings</button>}
+                <CommunityMenu onPick={onMenu} prefs={prefs} />
+              </div>
+            </div>
+            <div className="ttv2-open-hero-bottom">
+              <div className="ttv2-open-hero-id">
+                <CommunityIcon community={community} size={74} className="ttv2-open-hero-icon" />
+                <div className="ttv2-open-hero-copy">
+                  <h1>{community.name}</h1>
+                  {community.description && <p className="ttv2-open-hero-desc">{community.description}</p>}
+                  <div className="ttv2-open-hero-pills">
+                    <span>c/{community.id}</span>
+                    <button type="button" className="ttv2-hero-member-pill" onClick={() => setInfoDrawerOpen(true)} title="View Community Info & Members"><Icon name="users" size={12} /> {memberCount} member{community.memberCount === 1 ? "" : "s"}</button>
+                    <span>{community.visibility === "private" ? "Private" : "Public"}</span>
+                    {community.token?.symbol && <span className="is-ticker">{"$" + community.token.symbol}</span>}
+                  </div>
+                </div>
+              </div>
+              <div className="ttv2-open-hero-ctas">
+                {onOpenRoom && (
+                  <button
+                    type="button"
+                    className="ttv2-hero-pill-btn"
+                    title="Start a Voice Room for this community"
+                    onClick={() => onOpenRoom({ title: community.name, coinTicker: community.token?.symbol || "", tag: "Community" })}
+                  >
+                    <Icon name="headphones" size={15} /><span>Voice Room</span>
+                  </button>
+                )}
+                {onOpenLive && (
+                  <button
+                    type="button"
+                    className="ttv2-hero-pill-btn is-live"
+                    title="Go Live for this community"
+                    onClick={() => onOpenLive({ title: community.name, coinTicker: community.token?.symbol || "" })}
+                  >
+                    <Icon name="live" size={15} /><span>Go Live</span>
+                  </button>
+                )}
+                <span className="ttv2-hero-join-slot">{action}</span>
+              </div>
+            </div>
+          </header>
+        )}
+        {!mobileHome && <div className={`tt30-topbar ${!isPhone ? "is-subroom" : ""}`}>
           <button type="button" className="tt30-iconbtn" aria-label="Back to communities" onClick={onBack}><Icon name="back" size={20} /></button>
           {isPhone ? <>
             <button type="button" className="tt30-topbar-id" onClick={() => setInfoSheet(true)} aria-haspopup="dialog">
@@ -968,6 +1214,26 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
               {view === "channel" && channel && canManageRooms && <button type="button" className="tt-cm-icon-button" aria-label="Edit channel" title="Edit channel" onClick={() => setModal({ kind: "channelSettings", id: active })}>⚙</button>}
             </div>
             <div className="tt30-topbar-actions">
+              {onOpenRoom && (
+                <button
+                  type="button"
+                  className="tt30-hero-btn ttv2-social-bridge-btn"
+                  title="Start a Voice Room for this community"
+                  onClick={() => onOpenRoom({ title: community.name, coinTicker: community.token?.symbol || "", tag: "Community" })}
+                >
+                  <Icon name="headphones" size={15} /><span>Voice Room</span>
+                </button>
+              )}
+              {onOpenLive && (
+                <button
+                  type="button"
+                  className="tt30-hero-btn ttv2-social-bridge-btn is-live"
+                  title="Go Live for this community"
+                  onClick={() => onOpenLive({ title: community.name, coinTicker: community.token?.symbol || "" })}
+                >
+                  <Icon name="live" size={15} /><span>Go Live</span>
+                </button>
+              )}
               {action}
               {base.has("createInvite") && <button type="button" className="tt30-hero-btn" onClick={invite}><Icon name="send" size={15} />{copiedInvite ? "Copied ✓" : "Invite link"}</button>}
               {member && <button type="button" className="tt30-hero-btn" onClick={() => setModal({ kind: "inviteDm" })}><Icon name="users" size={15} />Invite DM</button>}
@@ -995,6 +1261,8 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
           {error && <p className="tt-cm-error" role="alert">{error}</p>}
         </header>}
 
+        {!mobileHome && liveStrip}
+        {!mobileHome && announcementBanner}
         {!mobileHome && isPhone && roomBar}
         <div className="tt-cm-layout">
           {mobileHome && <nav className="tt-cm-channels" aria-label="Channels">
@@ -1041,7 +1309,63 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
                 Raids &amp; Pulse
               </button>
+              <label className="ttv2-comm-search">
+                <Icon name="search" size={14} />
+                <input
+                  type="search"
+                  value={commSearch}
+                  onChange={e => setCommSearch(e.target.value)}
+                  placeholder="Search community…"
+                  aria-label="Search in community"
+                />
+                {commSearch && <button type="button" className="ttv2-comm-search-clear" onClick={() => setCommSearch("")} aria-label="Clear search">×</button>}
+              </label>
             </div>
+            {liveSearchResults && (
+              <div className="ttv2-search-results" role="region" aria-label="Community search results">
+                <div className="ttv2-row">
+                  <strong style={{ fontSize: 13.5 }}>Search results for "{commSearch.trim()}" ({liveSearchResults.total})</strong>
+                  <button type="button" className="ttv2-btn is-sm" onClick={() => setCommSearch("")}>Close</button>
+                </div>
+                {liveSearchResults.total === 0 ? (
+                  <p style={{ margin: 0, fontSize: 13, color: "var(--tt-text-muted)" }}>No matching feed posts, alpha calls, or room messages found.</p>
+                ) : (
+                  <div className="ttv2-search-groups">
+                    {liveSearchResults.callHits.length > 0 && (
+                      <div className="ttv2-search-group">
+                        <span className="ttv2-search-label">Alpha Calls</span>
+                        {liveSearchResults.callHits.map(c => (
+                          <button key={c.id} type="button" className="ttv2-search-hit" onClick={() => { setView("calls"); setCommSearch(""); }}>
+                            <strong>${c.symbol}</strong>
+                            <span>{c.note || c.name || c.address}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {liveSearchResults.feedHits.length > 0 && (
+                      <div className="ttv2-search-group">
+                        <span className="ttv2-search-label">Feed Posts</span>
+                        {liveSearchResults.feedHits.map(p => (
+                          <button key={p.id} type="button" className="ttv2-search-hit" onClick={() => { setView("feed"); setCommSearch(""); }}>
+                            <span>{(p.text || "").slice(0, 110)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {liveSearchResults.msgHits.length > 0 && (
+                      <div className="ttv2-search-group">
+                        <span className="ttv2-search-label">Room Messages</span>
+                        {liveSearchResults.msgHits.map(m => (
+                          <button key={m.id} type="button" className="ttv2-search-hit" onClick={() => { setView("channel"); setCommSearch(""); setTimeout(() => revealPost(m.id), 120); }}>
+                            <span>{(m.text || m.title || "").slice(0, 110)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             {(!canRead && !member && community.accessMode === "paywall") || view === "paywall" ? (
               <PaywallGateCard community={community} onUnlock={(kind) => { if (kind === "wallet_copied") setError("Payment wallet address copied to clipboard!"); else run(() => requestToJoin(user, community.id)); }} />
             ) : !canRead && !member && community.accessMode === "application" ? (
@@ -1052,13 +1376,13 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 {myApp ? <span className="ttv2-btn">Application submitted · Pending review</span> : <button type="button" className="ttv2-btn is-primary" onClick={() => setModal({ kind: "apply" })}>Apply to Join</button>}
               </div>
             ) : view === "feed" ? (
-              <CommunityFeedTab communityId={community.id} user={user} isMember={Boolean(member)} canMod={base.has("manageMessages") || base.has("pinMessages")} onOpenProfile={onOpenProfile} />
+              <CommunityFeedTab communityId={community.id} user={user} isMember={Boolean(member)} canMod={base.has("manageMessages") || base.has("pinMessages")} onOpenProfile={onOpenProfile} onOpenCoin={onOpenCoin} />
             ) : view === "calls" ? (
-              <AlphaCallsTab communityId={community.id} user={user} isMember={Boolean(member)} canMod={base.has("manageMessages")} onOpenProfile={onOpenProfile} />
+              <AlphaCallsTab communityId={community.id} user={user} isMember={Boolean(member)} canMod={base.has("manageMessages")} onOpenProfile={onOpenProfile} onOpenCoin={onOpenCoin} />
             ) : view === "raids" ? (
               <RaidsPulseTab communityId={community.id} user={user} isMember={Boolean(member)} canMod={base.has("manageMessages")} onOpenProfile={onOpenProfile} />
             ) : view === "members" ? (canRead ? <MembersView onOpenProfile={onOpenProfile} onManage={() => setModal({ kind: "settings", tab: "members" })} /> : <div className="tt-cm-locked"><h3>Members are private</h3><p>Join to see who's here.</p></div>)
-              : active ? <Feed key={active} channelId={active} onOpenProfile={onOpenProfile} onBack={() => { const first = visibleChannels.find(([, ch]) => ch.content !== "nsfw"); if (first) setActive(first[0]); }} />
+              : active ? <Feed key={active} channelId={active} onOpenProfile={onOpenProfile} onOpenCoin={onOpenCoin} onBack={() => { const first = visibleChannels.find(([, ch]) => ch.content !== "nsfw"); if (first) setActive(first[0]); }} />
                 : canRead ? <div className="tt-cm-empty"><h3>No channels you can see</h3><p>{base.has("manageChannels") ? "Create a channel to get started." : "Ask a mod for access."}</p>{base.has("manageChannels") && <button type="button" className="tt-button-primary" onClick={() => setModal({ kind: "channel" })}>Create channel</button>}</div>
                   : <Feed channelId="" onOpenProfile={onOpenProfile} />}
           </div>
@@ -1074,17 +1398,26 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
               <div className="tt30-roomlist" role="tablist" aria-label="Rooms">
                 <div className="tt30-roomlist-head"><span>Rooms</span>{canManageRooms && <button type="button" className="tt30-link" onClick={() => setModal({ kind: "channel" })}>+ Room</button>}</div>
                 {canRead ? <>
-                  {roomList.map(([id, ch]) => {
-                    const on = view === "channel" && active === id; const n = roomUnread(id);
-                    return <button key={id} type="button" role="tab" aria-selected={on} className={`tt30-roomrow ${on ? "is-active" : ""}`} onClick={() => selectChannel(id)}>
-                      <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
-                      {n > 0 && !on && <em className="tt30-room-dot" aria-label={`${n} new`} />}
-                      {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
-                      {(ch.deny?.viewChannels || []).includes("everyone") && <svg className="tt31-private" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
-                      <RoomMark channel={ch} size={14} />
-                    </button>;
-                  })}
-                  <button type="button" role="tab" aria-selected={view === "members"} className={`tt30-roomrow ${view === "members" ? "is-active" : ""}`} onClick={openMembers}><span className="tt30-rname">Members</span><Icon name="users" size={14} /></button>
+                  {groupedRooms.map(group => (
+                    <div key={group.id} className="ttv2-room-group">
+                      <div className="ttv2-room-group-label">{group.name}</div>
+                      {group.channels.map(([id, ch]) => {
+                        const on = view === "channel" && active === id; const n = roomUnread(id);
+                        return <button key={id} type="button" role="tab" aria-selected={on} className={`tt30-roomrow ${on ? "is-active" : ""}`} onClick={() => selectChannel(id)}>
+                          <RoomMark channel={ch} size={14} />
+                          <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
+                          {n > 0 && !on && <em className="ttv2-unread-pill" aria-label={`${n} unread`}>{n > 99 ? "99+" : n}</em>}
+                          {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
+                          {(ch.deny?.viewChannels || []).includes("everyone") && <svg className="tt31-private" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
+                        </button>;
+                      })}
+                    </div>
+                  ))}
+                  <button type="button" className="tt30-roomrow ttv2-info-drawer-trigger" onClick={() => setInfoDrawerOpen(true)}>
+                    <Icon name="users" size={14} />
+                    <span className="tt30-rname">Community Info &amp; Members</span>
+                    <em className="ttv2-count-pill">{memberCount}</em>
+                  </button>
                 </> : <p className="tt30-rooms-locked">🔒 Join to unlock the rooms</p>}
               </div>
             </section>
@@ -1127,6 +1460,78 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
             <div className="tt30-sheet-menu"><CommunityMenu onPick={(key) => { setInfoSheet(false); onMenu(key); }} prefs={prefs} /></div>
           </div>
         </div>}
+
+        {infoDrawerOpen && (
+          <div className="ttv2-drawer-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setInfoDrawerOpen(false); }}>
+            <aside className="ttv2-info-drawer" role="dialog" aria-modal="true" aria-label={`${community.name} info and members`}>
+              <div className="ttv2-drawer-banner" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined}>
+                <button type="button" className="ttv2-drawer-close" aria-label="Close" onClick={() => setInfoDrawerOpen(false)}>
+                  <Icon name="close" size={18} />
+                </button>
+              </div>
+              <div className="ttv2-drawer-body">
+                <div className="ttv2-drawer-head">
+                  <CommunityIcon community={community} size={60} className="ttv2-drawer-icon" />
+                  <div>
+                    <h2>{community.name}</h2>
+                    <small>c/{community.id} · {memberCount} member{community.memberCount === 1 ? "" : "s"} · {community.visibility === "private" ? "Private" : "Public"}</small>
+                  </div>
+                </div>
+
+                <div className="ttv2-drawer-actions">
+                  {base.has("createInvite") && (
+                    <button type="button" className="ttv2-btn is-primary is-sm" style={{ flex: 1 }} onClick={invite}>
+                      <Icon name={copiedInvite ? "check" : "copy"} size={14} />
+                      <span>{copiedInvite ? "Invite Link Copied ✓" : "Copy Invite Link"}</span>
+                    </button>
+                  )}
+                  {member && (
+                    <button type="button" className="ttv2-btn is-sm" onClick={() => { setInfoDrawerOpen(false); setModal({ kind: "inviteDm" }); }}>
+                      <Icon name="send" size={14} />
+                      <span>Invite DM</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="ttv2-drawer-section">
+                  <h3>About</h3>
+                  <p>{community.description || "Welcome to this TrenchTalk community."}</p>
+                  {community.tags?.length > 0 && (
+                    <div className="tt30-tags">{community.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>
+                  )}
+                </div>
+
+                <div className="ttv2-drawer-section">
+                  <h3>Community Rules</h3>
+                  {Array.isArray(community.rules) && community.rules.length > 0 ? (
+                    <ol className="ttv2-rules-list">{community.rules.map((r, i) => <li key={i}>{typeof r === "string" ? r : r.title || r.text}</li>)}</ol>
+                  ) : (
+                    <ol className="ttv2-rules-list">
+                      <li>Be respectful to fellow trenchers — zero slurs or harassment.</li>
+                      <li>Verify contract addresses before aping; alpha calls are not financial advice.</li>
+                      <li>No scam links, wallet drainers, or unauthorized spam.</li>
+                    </ol>
+                  )}
+                </div>
+
+                <div className="ttv2-drawer-section">
+                  <div className="ttv2-row" style={{ marginBottom: 8 }}>
+                    <h3 style={{ margin: 0 }}>Members Directory</h3>
+                    <span className="ttv2-count-pill">{memberCount}</span>
+                  </div>
+                  {canRead ? (
+                    <MembersView
+                      onOpenProfile={(uid) => { setInfoDrawerOpen(false); onOpenProfile?.(uid); }}
+                      onManage={() => { setInfoDrawerOpen(false); setModal({ kind: "settings", tab: "members" }); }}
+                    />
+                  ) : (
+                    <div className="tt-cm-locked"><h3>Members are private</h3><p>Join to see who is in this community.</p></div>
+                  )}
+                </div>
+              </div>
+            </aside>
+          </div>
+        )}
 
         {modal?.kind === "settings" && <CommunitySettingsModal initialTab={modal.tab} onClose={() => setModal(null)} onDeleted={onBack} />}
         {modal?.kind === "channel" && <CreateChannelModal categoryId={modal.categoryId || ""} onClose={() => setModal(null)} onCreated={(id) => { setActive(id); setView("channel"); }} />}

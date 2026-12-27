@@ -9,7 +9,7 @@ import SwipeRow from "./SwipeToReply.jsx"; // TC-55: swipe right on a message to
 import { forwardRef, lazy, memo, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy,
-  query, serverTimestamp, setDoc, startAfter, updateDoc, increment, writeBatch, arrayUnion
+  query, serverTimestamp, setDoc, startAfter, updateDoc, where, increment, writeBatch, arrayUnion
 } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { pushFor } from "../notifications/notifyServer.js"; // out16
@@ -17,7 +17,7 @@ import Icon from "./Icon.jsx";
 import { isIncognito } from "../privacy/incognito.js"; // TC-102
 import ImageViewer from "./ImageViewer.jsx";
 import MessageMenu from "./MessageMenu.jsx";
-import { cloudinaryVariant, imageDims, prepareImage, withDims } from "./imageTools.js";
+import { cloudinaryVariant, imageDims, prepareImage, stripHash, withDims } from "./imageTools.js";
 import { UserAvatar, UserName, getCachedProfile, useLiveProfile, profileName, subscribeProfile } from "../profiles/liveProfiles.jsx";
 import { presenceLabel, isOnline } from "../presence25.js";
 import { cleanText, limits, retryMessage, safeUrl } from "../security/guard.js";
@@ -34,6 +34,8 @@ const InviteCard = lazy(() => import("./ChatExtras.jsx").then(m => ({ default: m
 import { REACTION_LABELS } from "./ReactionIcons.jsx";
 import { uploadProfileImage } from "../Services/cloudinaryService.js";
 import { checkWithYapMod, isYapModError } from "../yap/yapMod.js"; // TC-121
+import { VoiceNoteBubble, VoiceRecorderBar, isVoiceMessage, encodeVoiceMeta } from "./VoiceNoteBubble.jsx";
+import { MessageCoinCards } from "./MessageCoinCard.jsx";
 
 const MAX_MESSAGE_LENGTH = 2000;
 
@@ -47,7 +49,7 @@ const EMOJIS = ["👍", "❤️", "😂", "🔥", "👀", "🎉"];
 const QUICK_REACTIONS = ["👍", "😂", "🔥"];
 const LONG_PRESS_MS = 500;
 const PICKER_EMOJIS = ["😂", "🤣", "😭", "💀", "🔥", "🚀", "📈", "📉", "💎", "🙌", "👀", "🫡", "😎", "🤝", "❤️", "👍", "🎉", "🤡", "🐸", "🌙"];
-const GROUP_WINDOW_MS = 5 * 60 * 1000;
+const GROUP_WINDOW_MS = 2 * 60 * 1000;
 const FILE_ACCEPT = "video/*,.pdf,.doc,.docx,.txt,.csv,.zip,.ppt,.pptx,.xls,.xlsx,image/*";
 
 function toMillis(value) {
@@ -239,7 +241,7 @@ function typingLabel(names) {
   return <><b>{names[0]}</b>, <b>{names[1]}</b> and <b>{others} other{others === 1 ? "" : "s"}</b> are typing…</>;
 }
 
-const MessageRow = memo(function MessageRow({ message, mine, start, end, status, showStatusLabel, editing, quotedUid, peerUid, meUid, peer, me, actions, group, seenBy = "" }) {
+const MessageRow = memo(function MessageRow({ message, mine, start, end, status, showStatusLabel, editing, quotedUid, peerUid, meUid, peer, me, actions, group, seenBy = "", isPinned = false, isSearchMatch = false, isSearchActive = false }) {
   if (message.type === "system") {
     return <div className="ttdm-system-row" data-id={message.id}><span>{message.text}</span></div>;
   }
@@ -254,6 +256,7 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
   const isRichCard = isTransfer || isInvite;
   const senderUid = message.senderUid || (mine ? meUid : peerUid);
   const isImage = message.type === "image" && (safeUrl(message.attachment?.url) || message.localUrl) && !message.deleted;
+  const isVoice = isVoiceMessage(message);
   const hasText = Boolean(message.text) && !message.deleted;
   const reactions = message.reactions ? Object.entries(message.reactions).filter(([, ids]) => ids?.length) : [];
   const fallback = mine ? me : { ...peer, displayName: message.senderName || peer.displayName, avatarUrl: message.senderAvatarUrl || peer.avatarUrl };
@@ -263,8 +266,8 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
     {mine && !message.deleted && <Ticks state={status} />}
   </span>;
   const onlyMedia = isImage && !hasText && !message.replyTo;
-  return <SwipeRow as="article" onReply={() => actions.reply(message)} disabled={Boolean(message.deleted || message.optimistic || editing)}
-    className={`ttdm-row ${mine ? "mine" : "theirs"} ${start ? "is-start" : ""} ${end ? "is-end" : ""} ${message.optimistic ? "is-pending" : ""} ${message._fresh ? "is-new" : ""} ${isRichCard ? "has-card" : ""}`}
+  return <SwipeRow as="article" data-msg-id={message.id} onReply={() => actions.reply(message)} disabled={Boolean(message.deleted || message.optimistic || editing)}
+    className={`ttdm-row ${mine ? "mine" : "theirs"} ${start ? "is-start" : ""} ${end ? "is-end" : ""} ${message.optimistic ? "is-pending" : ""} ${message._fresh ? "is-new" : ""} ${isRichCard ? "has-card" : ""} ${isSearchMatch ? "is-search-match" : ""} ${isSearchActive ? "is-search-active" : ""}`}
     onContextMenu={event => actions.menu(event, message)}
     onTouchStart={event => actions.press(event, message)}
     onTouchMove={actions.cancelPress}
@@ -276,16 +279,20 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
     <div className="ttdm-col">
       {group && !mine && start && <small className="ttdm-sender-name"><LiveName uid={senderUid} fallback={{ displayName: message.senderName || "Member" }} /></small>}
       <div className={`ttdm-bubble ${onlyMedia ? "is-media" : ""} ${message.deleted ? "is-deleted" : ""} ${isImage ? "has-media" : ""} ${isRichCard ? "is-transfer" : ""}`}>
-        {message.replyTo && <div className="ttdm-reply-quote"><Icon name="reply" size={12} /><b>{quotedUid ? <LiveName uid={quotedUid} fallback={{ displayName: message.replyTo.senderName }} /> : message.replyTo.senderName}</b><span>{message.replyTo.text}</span></div>}
+        {message.replyTo && <button type="button" className="ttdm-reply-quote" title="Jump to original message" onClick={(e) => { e.stopPropagation(); actions.jumpToMessage?.(message.replyTo.id); }}><Icon name="reply" size={12} /><b>{quotedUid ? <LiveName uid={quotedUid} fallback={{ displayName: message.replyTo.senderName }} /> : message.replyTo.senderName}</b><span>{message.replyTo.text}</span></button>}
         {message.deleted ? <p className="ttdm-deleted">This message was deleted.</p> : editing ? <EditBox message={message} onSave={actions.saveEdit} onCancel={actions.cancelEdit} /> : <>
           {isImage && <ChatImage message={message} onOpen={actions.openImage} />}
-          {!isImage && message.type === "video" && safeUrl(message.attachment?.url) && <video className="ttdm-video" src={message.attachment.url} controls preload="metadata" playsInline />}
-          {!isImage && message.type !== "video" && safeUrl(message.attachment?.url) && <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noopener noreferrer" download><span><Icon name="paperclip" size={18} /></span><div><b>{message.attachment.name}</b><small>{((message.attachment.size || 0) / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}
+          {!isImage && isVoice && <VoiceNoteBubble message={message} mine={mine} />}
+          {!isImage && !isVoice && message.type === "video" && safeUrl(message.attachment?.url) && <video className="ttdm-video" src={message.attachment.url} controls preload="metadata" playsInline />}
+          {!isImage && !isVoice && message.type !== "video" && safeUrl(message.attachment?.url) && <a className="ttdm-file-card" href={message.attachment.url} target="_blank" rel="noopener noreferrer" download><span><Icon name="paperclip" size={18} /></span><div><b>{message.attachment.name}</b><small>{((message.attachment.size || 0) / 1024 / 1024).toFixed(2)} MB · Download</small></div></a>}
           {isTransfer
             ? <Suspense fallback={null}><TransferCard message={message} mine={mine} meUid={meUid} myName={me?.displayName || "Member"} onToast={actions.toast} /></Suspense>
             : isInvite
             ? <Suspense fallback={null}><InviteCard message={inviteMessage} mine={mine} me={me} meUid={meUid} onJoinGroup={actions.openGroup} onToast={actions.toast} /></Suspense>
-            : hasText && <p className="ttdm-text">{renderMentions(message.text, me?.username)}{meta}</p>}
+            : hasText && <>
+                <p className="ttdm-text">{renderMentions(message.text, me?.username)}{meta}</p>
+                <MessageCoinCards text={message.text} onOpenCoin={actions.openCoin} />
+              </>}
         </>}
         {(!hasText || message.deleted) && !editing && meta}
       </div>
@@ -297,7 +304,8 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
     {!message.deleted && !message.optimistic && <div className="ttdm-hover-actions" role="toolbar" aria-label="Message actions">
       {QUICK_REACTIONS.map(emoji => <button type="button" key={emoji} title={REACTION_LABELS[emoji] || `React ${emoji}`} aria-label={REACTION_LABELS[emoji] || `React ${emoji}`} onClick={() => actions.react(message, emoji)}>{emoji}</button>)}
       <button type="button" title="Reply" aria-label="Reply" onClick={() => actions.reply(message)}><Icon name="reply" size={16} /></button>
-      {mine && !isImage && !isRichCard && <button type="button" title="Edit" aria-label="Edit" onClick={() => actions.edit(message)}><Icon name="pen" size={15} /></button>}
+      <button type="button" className={isPinned ? "is-pinned" : ""} title={isPinned ? "Unpin message" : "Pin message"} aria-label={isPinned ? "Unpin message" : "Pin message"} onClick={() => actions.pin?.(message)}><Icon name="pin" size={15} /></button>
+      {mine && !isImage && !isVoice && !isRichCard && <button type="button" title="Edit" aria-label="Edit" onClick={() => actions.edit(message)}><Icon name="pen" size={15} /></button>}
       {mine && <button type="button" className="danger" title="Delete" aria-label="Delete" onClick={() => actions.remove(message)}><Icon name="trash" size={15} /></button>}
       <button type="button" title="More" aria-label="More actions" onClick={event => actions.menu(event, message)}><Icon name="more" size={18} stroke={3} /></button>
     </div>}
@@ -305,9 +313,10 @@ const MessageRow = memo(function MessageRow({ message, mine, start, end, status,
 });
 
 // The message box owns its own text. Typing re-renders only this small component, never the conversation.
-const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, sending, uploading, hasReply, hasPhotos, onSend, onTyping, onPickPhotos, onAttach, onSendMoney, onEscape, peer, peerUid }, ref) {
+const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, sending, uploading, hasReply, hasPhotos, onSend, onTyping, onPickPhotos, onAttach, onSendMoney, onSendVoice, onVoiceError, onEscape, peer, peerUid }, ref) {
   const [text, setText] = useState("");
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [recording, setRecording] = useState(false);
   const areaRef = useRef(null);
   const photoRef = useRef(null);
   const fileRef = useRef(null);
@@ -327,7 +336,7 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
     el.style.height = `${next}px`;
     heightRef.current = next;
   }, [text, resetKey]);
-  useEffect(() => { setEmojiOpen(false); }, [resetKey]);
+  useEffect(() => { setEmojiOpen(false); setRecording(false); }, [resetKey]);
 
   const change = (value) => { setText(value); onTyping(value); };
   const mention = useMentionPicker({ value: text, onChange: change, inputRef: areaRef, members: useMemo(() => (peer?.username ? [{ uid: peerUid, ...peer }] : []), [peer, peerUid]) });
@@ -347,7 +356,12 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
     if (event.key === "Escape") { onEscape(); setEmojiOpen(false); }
   };
   const onPaste = (event) => {
-    const files = [...(event.clipboardData?.files || [])].filter(f => f.type.startsWith("image/"));
+    const direct = [...(event.clipboardData?.files || [])].filter(f => f.type.startsWith("image/"));
+    const fromItems = direct.length ? [] : [...(event.clipboardData?.items || [])]
+      .filter(it => it.kind === "file" && it.type.startsWith("image/"))
+      .map(it => it.getAsFile())
+      .filter(Boolean);
+    const files = direct.length ? direct : fromItems;
     if (files.length) { event.preventDefault(); onPickPhotos(files); }
   };
   const insertEmoji = (emoji) => {
@@ -355,6 +369,20 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
     setEmojiOpen(false);
     areaRef.current?.focus();
   };
+
+  if (recording) {
+    return (
+      <div className={`ttdm-composer is-recording ${hasReply ? "has-reply" : ""}`}>
+        <VoiceRecorderBar
+          onCancel={() => setRecording(false)}
+          onSend={(payload) => { setRecording(false); onSendVoice?.(payload); }}
+          onError={(msg) => { setRecording(false); onVoiceError?.(msg); }}
+        />
+      </div>
+    );
+  }
+
+  const canSend = Boolean(text.trim() || hasPhotos);
 
   return <form className={`ttdm-composer ${hasReply ? "has-reply" : ""}`} onSubmit={submit}>
     {/* Photos: image/* with no "capture", so phones open the photo gallery / Photo Picker (not the Files app). */}
@@ -382,7 +410,19 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
       {emojiOpen && <div className="ttdm-emoji-picker" role="dialog" aria-label="Pick an emoji">{PICKER_EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}</div>}
     </div>
     {mention.picker}
-    <button className="ttdm-send" type="submit" aria-label="Send message" aria-disabled={(!text.trim() && !hasPhotos) || sending} onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}><Icon name="send" size={18} stroke={2.1} /></button>
+    {!canSend && onSendVoice && (
+      <button
+        type="button"
+        className="ttdm-mic-btn"
+        aria-label="Record voice note"
+        title="Record voice note"
+        disabled={uploading || sending}
+        onClick={() => { setEmojiOpen(false); setRecording(true); }}
+      >
+        <Icon name="mic" size={18} stroke={2.1} />
+      </button>
+    )}
+    <button className="ttdm-send" type="submit" aria-label="Send message" aria-disabled={!canSend || sending} onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}><Icon name="send" size={18} stroke={2.1} /></button>
   </form>;
 }));
 
@@ -480,7 +520,7 @@ function NewGroupModal({ me, profile, friends, onClose, onCreated }) {
   </div>;
 }
 
-export default function Messages({ user, profile, contacts = [], preferences = null, onOpenProfile, focusUid = "", focusKey = 0 }) {
+export default function Messages({ user, profile, contacts = [], preferences = null, onOpenProfile, onOpenCoin, onStartCall, onStartGroupCall, focusUid = "", focusKey = 0 }) {
   const shellRef = useRef(null);
   const [activeUid, setActiveUid] = useState("");
   const [conversationReady, setConversationReady] = useState(false);
@@ -492,6 +532,8 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [inboxFilter, setInboxFilter] = useState("all");
+  const [infoOpen, setInfoOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1200);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
   const [photos, setPhotos] = useState([]); // [{ id, file, url }] waiting in the tray
@@ -534,6 +576,15 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const [groupInfoOpen, setGroupInfoOpen] = useState(false);
   const [sendMoneyOpen, setSendMoneyOpen] = useState(false);
   const [payToast, setPayToast] = useState("");
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState("");
+  const [chatSearchIdx, setChatSearchIdx] = useState(0);
+  const chatSearchInputRef = useRef(null);
+  const [pinnedMessage, setPinnedMessage] = useState(null);
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const dragDepthRef = useRef(0);
+  const [firstUnreadId, setFirstUnreadId] = useState("");
+  const unreadCapturedRef = useRef(false);
   const showPayToast = useCallback((msg) => {
     setPayToast(msg);
     setTimeout(() => setPayToast((cur) => (cur === msg ? "" : cur)), 4200);
@@ -553,9 +604,16 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const viewing = Boolean(activeUid && pageVisible && (!isPhone || mobileChatOpen));
   const viewingRef = useRef(viewing);
   viewingRef.current = viewing;
+  const unreadConvCount = useMemo(() => contacts.filter(c => Number(c.unreadCount) > 0).length, [contacts]);
   const filteredContacts = useMemo(() => contacts
-    .filter(c => { const live = getCachedProfile(c.uid) || {}; return `${live.displayName || c.displayName || ""} ${live.username || c.username || ""} ${c.displayName || ""}`.toLowerCase().includes(searchTerm.trim().toLowerCase()); })
-    .sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt)), [contacts, searchTerm]);
+    .filter(c => {
+      if (inboxFilter === "dms" && c.isGroup) return false;
+      if (inboxFilter === "groups" && !c.isGroup) return false;
+      if (inboxFilter === "unread" && !(Number(c.unreadCount) > 0)) return false;
+      const live = getCachedProfile(c.uid) || {};
+      return `${live.displayName || c.displayName || ""} ${live.username || c.username || ""} ${c.displayName || ""}`.toLowerCase().includes(searchTerm.trim().toLowerCase());
+    })
+    .sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt)), [contacts, searchTerm, inboxFilter]);
 
   // Phones: size the open chat to the *visual* viewport, so the keyboard never covers the message box and the
   // bar never floats or sticks (iOS scrolls the layout viewport; Android resizes it). rAF-throttled.
@@ -601,6 +659,17 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     setEditingId("");
     setReplyTo(null);
     setViewer(null);
+    setChatSearchOpen(false);
+    setChatSearchQuery("");
+    setChatSearchIdx(0);
+    setFirstUnreadId("");
+    unreadCapturedRef.current = false;
+    try {
+      const savedPin = conversationId ? localStorage.getItem(`tt_pinned_${conversationId}`) : null;
+      setPinnedMessage(savedPin ? JSON.parse(savedPin) : null);
+    } catch {
+      setPinnedMessage(null);
+    }
     bump();
   }, [conversationId, bump]);
   useEffect(() => () => { localUrlsRef.current.forEach(u => URL.revokeObjectURL(u)); }, []);
@@ -619,6 +688,13 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       const participants = convData.participants || [];
       setGroupMembers(convData.isGroup ? participants : []);
       setGroupMeta(convData.isGroup ? { createdBy: convData.createdBy || "", name: convData.name || "", avatarUrl: convData.avatarUrl || "", description: convData.description || "" } : { createdBy: "", name: "", avatarUrl: "", description: "" });
+      if (convData.pinnedMessage !== undefined) {
+        setPinnedMessage(convData.pinnedMessage || null);
+        try {
+          if (convData.pinnedMessage) localStorage.setItem(`tt_pinned_${conversationId}`, JSON.stringify(convData.pinnedMessage));
+          else localStorage.removeItem(`tt_pinned_${conversationId}`);
+        } catch {}
+      }
       if (!participants.includes(user.uid) || (!convData.isGroup && !participants.includes(activeUid))) {
         setConversationReady(false);
         setError("You do not have access to this conversation.");
@@ -679,6 +755,12 @@ export default function Messages({ user, profile, contacts = [], preferences = n
         loadedRef.current = true;
         oldestSnapRef.current = snapshot.docs[snapshot.docs.length - 1] || null;
         setOlder({ loading: false, done: snapshot.docs.length < PAGE });
+        if (!unreadCapturedRef.current) {
+          unreadCapturedRef.current = true;
+          const ordered = [...storeRef.current.values()].sort(byTime);
+          const firstUnread = ordered.find(m => !m.optimistic && !m.deleted && m.senderUid !== user.uid && !(m.readBy || []).includes(user.uid));
+          if (firstUnread) setFirstUnreadId(firstUnread.id);
+        }
       }
       if (changed || first) bump();
       markRead();
@@ -1105,6 +1187,132 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     finally { setUploading(false); }
   }
 
+  async function sendVoiceNote({ blob, duration, waveform, mimeType }) {
+    if (!blob || !activeUid) return;
+    const attachGate = limits.attachment.hit(user?.uid);
+    if (!attachGate.ok) { setError(retryMessage(attachGate.retryIn, "uploading")); return; }
+    setUploading(true); setError("");
+    const ext = mimeType?.includes("mp4") ? "m4a" : mimeType?.includes("ogg") ? "ogg" : "webm";
+    const fileName = `voice-note-${duration}s.${ext}`;
+    const file = new File([blob], fileName, { type: mimeType || "audio/webm" });
+    const rawLocal = URL.createObjectURL(blob);
+    localUrlsRef.current.push(rawLocal);
+    const localUrl = encodeVoiceMeta(rawLocal, duration, waveform);
+    const tempId = `opt-voice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optMsg = {
+      id: tempId,
+      senderUid: user.uid,
+      senderName: senderName(),
+      senderAvatarUrl: profile?.avatarUrl || "",
+      text: "",
+      type: "file",
+      attachment: { name: fileName, size: file.size, contentType: file.type, url: localUrl },
+      localUrl,
+      createdAt: Date.now(),
+      readBy: [user.uid],
+      optimistic: true,
+      _fresh: true,
+    };
+    storeRef.current.set(tempId, optMsg);
+    setFirstUnreadId("");
+    bump();
+    scrollToBottom(true);
+    try {
+      const id = await ensureConversation();
+      const uploaded = await uploadToCloudinary(file, "auto");
+      const finalUrl = encodeVoiceMeta(uploaded.secure_url, duration, waveform);
+      await dmGap();
+      const batch = writeBatch(db);
+      addRateStamp(batch, db, user.uid, "dm");
+      const messageRef = doc(collection(db, "conversations", id, "messages"));
+      batch.set(messageRef, {
+        senderUid: user.uid,
+        senderName: senderName(),
+        senderAvatarUrl: profile?.avatarUrl || "",
+        text: "",
+        type: "file",
+        attachment: {
+          name: fileName,
+          size: file.size,
+          contentType: file.type || "audio/webm",
+          url: finalUrl,
+          publicId: uploaded.public_id,
+          resourceType: uploaded.resource_type,
+          format: uploaded.format || ext,
+        },
+        createdAt: serverTimestamp(),
+        readBy: [user.uid],
+      });
+      await batch.commit();
+      storeRef.current.delete(tempId);
+      bump();
+      await updateInboxes(id, "🎤 Voice note");
+      notifyMembers({ conversationId: id, messageId: messageRef.id });
+    } catch (err) {
+      storeRef.current.delete(tempId);
+      bump();
+      console.error("Voice note upload failed:", err);
+      setError(err.message || "Could not send voice note.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function togglePinMessage(message) {
+    if (!conversationId) return;
+    const unpinning = !message || (pinnedMessage && pinnedMessage.id === message.id);
+    const next = unpinning ? null : {
+      id: message.id,
+      text: cleanText(
+        message.text || (isVoiceMessage(message) ? "🎤 Voice note" : message.type === "image" ? "📷 Photo" : message.attachment?.name || "Message"),
+        160
+      ),
+      senderName: cleanText(message.senderName || (message.senderUid === user.uid ? senderName() : profileName(liveActive)) || "Member", 60),
+      createdAt: msgTime(message) || Date.now(),
+    };
+    setPinnedMessage(next);
+    try {
+      if (next) localStorage.setItem(`tt_pinned_${conversationId}`, JSON.stringify(next));
+      else localStorage.removeItem(`tt_pinned_${conversationId}`);
+    } catch {}
+    showPayToast(next ? "Message pinned" : "Message unpinned");
+    try {
+      await updateDoc(doc(db, "conversations", conversationId), { pinnedMessage: next, updatedAt: serverTimestamp() });
+    } catch {
+      // Live Firestore rules may not yet include pinnedMessage; localStorage mirror keeps pin functional cleanly.
+    }
+  }
+
+  function onChatDragEnter(e) {
+    if (!activeContact || !e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setDraggingFiles(true);
+  }
+  function onChatDragOver(e) {
+    if (!activeContact || !e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  }
+  function onChatDragLeave(e) {
+    if (!activeContact) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDraggingFiles(false);
+  }
+  function onChatDrop(e) {
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setDraggingFiles(false);
+    if (!activeContact) return;
+    const files = [...(e.dataTransfer?.files || [])];
+    if (!files.length) return;
+    const imgs = files.filter(f => f.type?.startsWith("image/"));
+    if (imgs.length) addPhotos(imgs);
+    const other = files.find(f => !f.type?.startsWith("image/"));
+    if (other) sendFile(other);
+  }
+
   function addPhotos(files) {
     const images = files.filter(f => f && f.type?.startsWith("image/"));
     if (!images.length) { setError("Only photos can be added here."); return; }
@@ -1228,8 +1436,10 @@ export default function Messages({ user, profile, contacts = [], preferences = n
 
   // Stable callbacks for the memoised rows / composer (they read the latest state through this ref).
   const live = useRef({});
-  live.current = { sendAll, sendFile, addPhotos, openMessageMenu, startMessagePress, cancelMessagePress, react, chooseReply, removeMessage, saveEdit, replyTo, onOpenProfile, openProfile };
-  const onComposerSend = useCallback((text) => live.current.sendAll(text), []);
+  live.current = { sendAll, sendFile, sendVoiceNote, togglePinMessage, addPhotos, openMessageMenu, startMessagePress, cancelMessagePress, react, chooseReply, removeMessage, saveEdit, replyTo, onOpenProfile, openProfile, onOpenCoin };
+  const onComposerSend = useCallback((text) => { setFirstUnreadId(""); live.current.sendAll(text); }, []);
+  const onComposerVoice = useCallback((payload) => live.current.sendVoiceNote(payload), []);
+  const onComposerVoiceError = useCallback((msg) => setError(msg || "Could not record voice note."), []);
   const onComposerAttach = useCallback((file) => live.current.sendFile(file), []);
   const onComposerPhotos = useCallback((files) => live.current.addPhotos(files), []);
   const onComposerEscape = useCallback(() => { if (live.current.replyTo) setReplyTo(null); }, []);
@@ -1244,6 +1454,18 @@ export default function Messages({ user, profile, contacts = [], preferences = n
     saveEdit: (m, v) => live.current.saveEdit(m, v),
     remove: (m) => live.current.removeMessage(m),
     openImage: (id, rect) => setViewer({ id, rect }),
+    jumpToMessage: (id) => {
+      if (!id || !scrollRef.current) return;
+      const el = scrollRef.current.querySelector(`[data-msg-id="${CSS.escape(String(id))}"]`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.remove("is-flash");
+      void el.offsetWidth;
+      el.classList.add("is-flash");
+      setTimeout(() => el.classList.remove("is-flash"), 1600);
+    },
+    pin: (m) => live.current.togglePinMessage?.(m),
+    openCoin: (coin) => live.current.onOpenCoin?.(coin),
     openProfile: onOpenProfile ? (uid) => live.current.openProfile?.(uid) : undefined, // TC-106
     toast: showPayToast, openGroup: (gid) => { pendingActiveRef.current = gid; setActiveUid(gid); setMobileChatOpen(true); setError(""); }
   }), [Boolean(onOpenProfile)]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1264,7 +1486,51 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const myName = profile?.displayName || "You", myUser = profile?.username || "", myAvatar = profile?.avatarUrl || "";
   const me = useMemo(() => ({ displayName: myName, username: myUser, avatarUrl: myAvatar }), [myName, myUser, myAvatar]);
 
-  // Build the chat timeline: day separators + consecutive messages from the same person grouped into a stack.
+  // In-conversation search: filter loaded messages live and jump between matches.
+  const searchMatches = useMemo(() => {
+    const q = chatSearchQuery.trim().toLowerCase();
+    if (!chatSearchOpen || !q) return [];
+    const ids = [];
+    for (const m of messages) {
+      if (m.deleted || m.optimistic) continue;
+      const hay = `${m.text || ""} ${m.attachment?.name || ""}`.toLowerCase();
+      if (hay.includes(q)) ids.push(m.id);
+    }
+    return ids;
+  }, [chatSearchOpen, chatSearchQuery, messages]);
+
+  const searchMatchSet = useMemo(() => new Set(searchMatches), [searchMatches]);
+  const activeSearchMsgId = searchMatches.length ? searchMatches[Math.min(chatSearchIdx, searchMatches.length - 1)] : "";
+
+  useEffect(() => {
+    if (!searchMatches.length) { setChatSearchIdx(0); return; }
+    const clamped = Math.min(chatSearchIdx, searchMatches.length - 1);
+    if (clamped !== chatSearchIdx) setChatSearchIdx(clamped);
+    actions.jumpToMessage(searchMatches[clamped]);
+  }, [searchMatches.length, chatSearchIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const stepSearch = useCallback((delta) => {
+    if (!searchMatches.length) return;
+    setChatSearchIdx((i) => (i + delta + searchMatches.length) % searchMatches.length);
+  }, [searchMatches.length]);
+
+  useEffect(() => {
+    if (!activeContact) return undefined;
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setChatSearchOpen(true);
+        requestAnimationFrame(() => chatSearchInputRef.current?.focus());
+      } else if (e.key === "Escape" && chatSearchOpen) {
+        setChatSearchOpen(false);
+        setChatSearchQuery("");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeContact, chatSearchOpen]);
+
+  // Build the chat timeline: day separators + unread divider + consecutive messages grouped into a stack.
   const timeline = useMemo(() => {
     const out = [];
     const byId = new Map(messages.map(m => [m.id, m]));
@@ -1286,6 +1552,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       const dayKey = new Date(ms).toDateString();
       const prevSameDay = prev && new Date(msgTime(prev) || Date.now()).toDateString() === dayKey;
       if (!prevSameDay) out.push({ kind: "day", key: `day-${dayKey}`, label: dayLabel(ms) });
+      if (firstUnreadId && m.id === firstUnreadId) out.push({ kind: "unread", key: `unread-${m.id}` });
       const joinsPrev = Boolean(prev && prevSameDay && prev.senderUid === m.senderUid && ms - msgTime(prev) < GROUP_WINDOW_MS && !m.replyTo);
       const nextMs = next ? msgTime(next) || Date.now() : 0;
       const joinsNext = Boolean(next && new Date(nextMs).toDateString() === dayKey && next.senderUid === m.senderUid && nextMs - ms < GROUP_WINDOW_MS && !next.replyTo);
@@ -1294,24 +1561,137 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       out.push({ kind: "message", key: m.id, message: m, mine, start: !joinsPrev, end: !joinsNext, status, showStatusLabel: mine && m.id === lastMineId, quotedUid: m.replyTo ? byId.get(m.replyTo.id)?.senderUid || "" : "", seenBy: (seenUnder.get(m.id) || []).join(",") });
     }
     return out;
-  }, [messages, user.uid, activeUid, isGroup]);
+  }, [messages, user.uid, activeUid, isGroup, firstUnreadId]);
 
-  const viewerImages = useMemo(() => viewer ? messages
-    .filter(m => m.type === "image" && !m.deleted && !m.optimistic && safeUrl(m.attachment?.url))
-    .map(m => ({ id: m.id, url: m.attachment.url, name: m.attachment.name, senderName: m.senderUid === user.uid ? "You" : (getCachedProfile(m.senderUid)?.displayName || m.senderName || peer.displayName), when: fullStamp(m.createdAt) })) : [], [viewer, messages, user.uid, peer.displayName]);
+  const [pastMedia, setPastMedia] = useState([]);
+  const [brokenMediaIds, setBrokenMediaIds] = useState(() => new Set());
+  useEffect(() => {
+    setPastMedia([]);
+    setBrokenMediaIds(new Set());
+  }, [conversationId]);
+  useEffect(() => {
+    if (!conversationId || !user?.uid || !conversationReady || !infoOpen) return undefined;
+    let alive = true;
+    (async () => {
+      try {
+        const snap = await getDocs(
+          query(
+            collection(db, "conversations", conversationId, "messages"),
+            where("type", "==", "image"),
+            limit(50)
+          )
+        );
+        if (!alive) return;
+        const rows = snap.docs
+          .map(d => ({ id: d.id, ...d.data() }))
+          .filter(m => !m.deleted && safeUrl(m.attachment?.url || m.imageUrl || m.mediaUrl || m.url))
+          .sort((a, b) => (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0));
+        setPastMedia(rows);
+      } catch {
+        // Non-fatal: fall back to loaded messages window.
+      }
+    })();
+    return () => { alive = false; };
+  }, [conversationId, user?.uid, conversationReady, infoOpen]);
 
-  return <section ref={shellRef} className={`ttdm-shell tt44 ${mobileChatOpen && activeContact ? "is-chat-open" : ""}`}>
+  const allMediaMsgs = useMemo(() => {
+    const byId = new Map();
+    const pickUrl = (m) => m.attachment?.url || m.imageUrl || m.mediaUrl || m.url || "";
+    for (const m of [...pastMedia, ...messages]) {
+      const url = pickUrl(m);
+      if (m.type === "image" && !m.deleted && !m.optimistic && safeUrl(url)) {
+        byId.set(m.id, { ...m, _mediaUrl: url });
+      }
+    }
+    return [...byId.values()].sort((a, b) => (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0));
+  }, [pastMedia, messages]);
+
+  const sharedMedia = useMemo(() => allMediaMsgs
+    .filter(m => !brokenMediaIds.has(m.id))
+    .map(m => ({ id: m.id, url: m._mediaUrl, name: m.attachment?.name || "Image" })), [allMediaMsgs, brokenMediaIds]);
+  const viewerImages = useMemo(() => viewer ? allMediaMsgs
+    .filter(m => !brokenMediaIds.has(m.id))
+    .map(m => ({ id: m.id, url: m._mediaUrl, name: m.attachment?.name || "Image", senderName: m.senderUid === user.uid ? "You" : (getCachedProfile(m.senderUid)?.displayName || m.senderName || peer.displayName), when: fullStamp(m.createdAt) })) : [], [viewer, allMediaMsgs, brokenMediaIds, user.uid, peer.displayName]);
+  const sharedLinks = useMemo(() => {
+    const seen = new Set();
+    const out = [];
+    const rx = /https?:\/\/[^\s<>()]+/gi;
+    for (let i = messages.length - 1; i >= 0 && out.length < 10; i -= 1) {
+      const m = messages[i];
+      if (!m || m.deleted || !m.text) continue;
+      const hits = m.text.match(rx);
+      if (!hits) continue;
+      for (const raw of hits) {
+        const clean = raw.replace(/[.,!?;:)]+$/, "");
+        if (seen.has(clean)) continue;
+        seen.add(clean);
+        let host = clean;
+        try { host = new URL(clean).hostname.replace(/^www\./, ""); } catch {}
+        out.push({ id: `${m.id}-${out.length}`, url: clean, host, when: listTime(m.createdAt) });
+        if (out.length >= 10) break;
+      }
+    }
+    return out;
+  }, [messages]);
+  const quickJumpContacts = useMemo(() => contacts.slice(0, 12), [contacts]);
+
+  return <section ref={shellRef} className={`ttdm-shell tt44 ttdm-v3 ${mobileChatOpen && activeContact ? "is-chat-open" : ""} ${infoOpen && activeContact ? "has-info" : ""}`}>
     <aside className="ttdm-sidebar" aria-label="Conversations">
       <div className="ttdm-sidebar-head">
-        <div><span className="tt-eyebrow">YOUR INBOX</span><h1>Messages</h1></div>
-        <div className="ttdm-head-actions"><button type="button" className="ttdm-new-group" onClick={() => setGroupOpen(true)} title="Create a group chat"><GroupSvg size={15} /><span>New group</span></button><span className="ttdm-count" title={`${contacts.length} conversations`}>{contacts.length}</span></div>
+        <div className="ttdm-head-title-row"><h1>Messages</h1><span className="ttdm-count" title={`${contacts.length} conversations`}>{contacts.length}</span></div>
+        <div className="ttdm-head-actions"><button type="button" className="ttdm-new-group is-icon" onClick={() => setGroupOpen(true)} title="Create a group chat" aria-label="Create a group chat"><Icon name="plus" size={16} stroke={2.4} /><span>Group</span></button></div>
       </div>
+      {quickJumpContacts.length > 0 && (
+        <div className="ttdm-quick-strip" aria-label="Quick jump">
+          {quickJumpContacts.map((c) => {
+            const isSel = activeUid === c.uid;
+            const hasUnread = Number(c.unreadCount) > 0;
+            return (
+              <button
+                key={c.uid}
+                type="button"
+                className={`ttdm-qjump ${isSel ? "is-active" : ""} ${hasUnread ? "is-unread" : ""}`}
+                title={c.isGroup ? (c.displayName || "Group") : (getCachedProfile(c.uid)?.displayName || c.displayName || "Member")}
+                onClick={() => { setActiveUid(c.uid); setMobileChatOpen(true); setError(""); }}
+              >
+                <span className="ttdm-qjump-ring">
+                  {c.isGroup ? <GroupBadge name={c.displayName} avatarUrl={c.avatarUrl} /> : <Avatar contact={c} />}
+                  {!c.isGroup && <PresenceDot uid={c.uid} />}
+                </span>
+                <span className="ttdm-qjump-name">
+                  {c.isGroup ? (c.displayName || "Group") : (getCachedProfile(c.uid)?.displayName || c.displayName || c.username || "User")}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <label className="ttdm-search">
         <Icon name="search" size={16} />
         <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Find or start a conversation" aria-label="Search conversations" />
         {searchTerm && <button type="button" className="ttdm-search-clear" aria-label="Clear search" onClick={() => setSearchTerm("")}><Icon name="close" size={14} /></button>}
       </label>
-      <div className="ttdm-section-label">DIRECT MESSAGES</div>
+      <div className="ttdm-filters" role="tablist" aria-label="Filter conversations">
+        {[
+          ["all", "All"],
+          ["dms", "DMs"],
+          ["groups", "Groups"],
+          ["unread", "Unread"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={inboxFilter === id}
+            className={`ttdm-filter-pill ${inboxFilter === id ? "is-on" : ""}`}
+            onClick={() => setInboxFilter(id)}
+          >
+            <span>{label}</span>
+            {id === "unread" && unreadConvCount > 0 && <em>{unreadConvCount}</em>}
+          </button>
+        ))}
+      </div>
+      <div className="ttdm-section-label">{inboxFilter === "groups" ? "GROUP CHATS" : inboxFilter === "unread" ? "UNREAD" : inboxFilter === "dms" ? "DIRECT MESSAGES" : "CONVERSATIONS"}</div>
       <div className="ttdm-contact-scroll">
         {filteredContacts.map(contact => {
           const unread = Number(contact.unreadCount) > 0;
@@ -1342,7 +1722,22 @@ export default function Messages({ user, profile, contacts = [], preferences = n
       </div>
     </aside>
 
-    <main className={`ttdm-chat ${mobileChatOpen ? "mobile-open" : ""}`}>
+    <main
+      className={`ttdm-chat ${mobileChatOpen ? "mobile-open" : ""} ${draggingFiles ? "is-dragging" : ""}`}
+      onDragEnter={onChatDragEnter}
+      onDragOver={onChatDragOver}
+      onDragLeave={onChatDragLeave}
+      onDrop={onChatDrop}
+    >
+      {draggingFiles && (
+        <div className="ttdm-drop-overlay" aria-live="polite">
+          <div className="ttdm-drop-card">
+            <Icon name="image" size={28} stroke={1.9} />
+            <strong>Drop to send image</strong>
+            <span>Photos open in the preview tray · files send directly</span>
+          </div>
+        </div>
+      )}
       {activeContact ? <>
         <header className="ttdm-chat-head">
           <button type="button" className="ttdm-mobile-back" aria-label="Back to conversations" onClick={() => setMobileChatOpen(false)}><Icon name="back" size={22} stroke={2.2} /></button>
@@ -1353,18 +1748,172 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             {isGroup
               ? <strong className="ttdm-group-title-btn" onClick={() => setGroupInfoOpen(true)}>{groupMeta.name || activeContact.displayName || "Group"}</strong>
               : <strong><UserName uid={activeContact.uid} fallback={activeContact} badge onClick={openProfile ? () => openProfile(activeContact.uid) : undefined} /></strong>}
-            <small className={typingUsers.length ? "is-typing" : ""}>{typingUsers.length ? "typing…" : isGroup ? memberCount + " members · tap for settings" : liveActive.username ? `@${liveActive.username}` : "Friend"}{!typingUsers.length && !isGroup && !isIncognito(liveActive) && presenceLabel(liveActive.lastActive, presenceNow) && <span className={`tt25-presence ${isOnline(liveActive.lastActive, presenceNow) ? "is-online" : ""}`}> · {presenceLabel(liveActive.lastActive, presenceNow)}</span>}</small>
+            <small className={typingUsers.length ? "is-typing" : ""}>{typingUsers.length ? "typing…" : isGroup ? `${memberCount} member${memberCount === 1 ? "" : "s"}` : liveActive.username ? `@${liveActive.username}` : "Friend"}{!typingUsers.length && !isGroup && !isIncognito(liveActive) && presenceLabel(liveActive.lastActive, presenceNow) && <span className={`tt25-presence ${isOnline(liveActive.lastActive, presenceNow) ? "is-online" : ""}`}> · {presenceLabel(liveActive.lastActive, presenceNow)}</span>}</small>
           </div>
           <div className="ttdm-head-right">
             {isGroup ? (
-              <button type="button" className="ttdm-head-pill" onClick={() => setGroupInfoOpen(true)} title="Group settings, members, kick & leave">
-                <SettingsSvg size={15} /><span>Group</span>
-              </button>
+              <>
+                {onStartGroupCall && (
+                  <>
+                    <button
+                      type="button"
+                      className="ttdm-call-btn"
+                      title="Start group voice room"
+                      aria-label="Start group voice room"
+                      onClick={() => onStartGroupCall({
+                        title: groupMeta.name || activeContact.displayName || "Group Call",
+                        type: "voice",
+                        tag: "Community",
+                      })}
+                    >
+                      <Icon name="phone" size={17} />
+                    </button>
+                    <button
+                      type="button"
+                      className="ttdm-call-btn"
+                      title="Start group video room"
+                      aria-label="Start group video room"
+                      onClick={() => onStartGroupCall({
+                        title: groupMeta.name || activeContact.displayName || "Group Video",
+                        type: "video",
+                        tag: "Community",
+                      })}
+                    >
+                      <Icon name="video" size={17} />
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className={`ttdm-call-btn ${infoOpen ? "is-toggled" : ""}`}
+                  title={infoOpen ? "Hide group info" : "Show group info"}
+                  aria-label="Toggle group info"
+                  onClick={() => setInfoOpen((v) => !v)}
+                >
+                  <Icon name="more" size={18} />
+                </button>
+              </>
             ) : (
-              <span className="ttdm-encrypted-label">DIRECT MESSAGE</span>
+              <>
+                {onStartCall && (
+                  <>
+                    <button
+                      type="button"
+                      className="ttdm-call-btn"
+                      title="Start voice call"
+                      aria-label="Start voice call"
+                      onClick={() => onStartCall({
+                        uid: activeContact.uid,
+                        name: profileName(liveActive) || activeContact.displayName || "Member",
+                        username: liveActive.username || activeContact.username || "",
+                        avatarUrl: liveActive.avatarUrl || activeContact.avatarUrl || "",
+                      }, "voice")}
+                    >
+                      <Icon name="phone" size={17} />
+                    </button>
+                    <button
+                      type="button"
+                      className="ttdm-call-btn"
+                      title="Start video call"
+                      aria-label="Start video call"
+                      onClick={() => onStartCall({
+                        uid: activeContact.uid,
+                        name: profileName(liveActive) || activeContact.displayName || "Member",
+                        username: liveActive.username || activeContact.username || "",
+                        avatarUrl: liveActive.avatarUrl || activeContact.avatarUrl || "",
+                      }, "video")}
+                    >
+                      <Icon name="video" size={17} />
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className={`ttdm-call-btn ${chatSearchOpen ? "is-toggled" : ""}`}
+                  title="Search in conversation (Ctrl+F)"
+                  aria-label="Search in conversation"
+                  onClick={() => {
+                    setChatSearchOpen((v) => {
+                      const next = !v;
+                      if (next) requestAnimationFrame(() => chatSearchInputRef.current?.focus());
+                      else setChatSearchQuery("");
+                      return next;
+                    });
+                  }}
+                >
+                  <Icon name="search" size={17} />
+                </button>
+                <button
+                  type="button"
+                  className={`ttdm-call-btn ${infoOpen ? "is-toggled" : ""}`}
+                  title={infoOpen ? "Hide details" : "Show details"}
+                  aria-label="Toggle conversation details"
+                  onClick={() => setInfoOpen((v) => !v)}
+                >
+                  <Icon name="more" size={18} />
+                </button>
+              </>
             )}
           </div>
         </header>
+
+        {chatSearchOpen && (
+          <div className="ttdm-chat-search" role="search" aria-label="Search messages in conversation">
+            <Icon name="search" size={15} />
+            <input
+              ref={chatSearchInputRef}
+              type="search"
+              value={chatSearchQuery}
+              onChange={(e) => { setChatSearchQuery(e.target.value); setChatSearchIdx(0); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { e.preventDefault(); stepSearch(e.shiftKey ? -1 : 1); }
+                else if (e.key === "Escape") { setChatSearchOpen(false); setChatSearchQuery(""); }
+              }}
+              placeholder="Search in conversation…"
+              aria-label="Search messages"
+            />
+            {chatSearchQuery.trim() && (
+              <span className="ttdm-chat-search-count">
+                {searchMatches.length ? `${Math.min(chatSearchIdx + 1, searchMatches.length)} / ${searchMatches.length}` : "0 / 0"}
+              </span>
+            )}
+            <button type="button" className="ttdm-chat-search-nav" disabled={!searchMatches.length} onClick={() => stepSearch(-1)} aria-label="Previous match" title="Previous match (Shift+Enter)">
+              <Icon name="up" size={14} stroke={2.4} />
+            </button>
+            <button type="button" className="ttdm-chat-search-nav" disabled={!searchMatches.length} onClick={() => stepSearch(1)} aria-label="Next match" title="Next match (Enter)">
+              <Icon name="down" size={14} stroke={2.4} />
+            </button>
+            <button type="button" className="ttdm-chat-search-close" onClick={() => { setChatSearchOpen(false); setChatSearchQuery(""); }} aria-label="Close search" title="Close (Esc)">
+              <Icon name="close" size={14} stroke={2.4} />
+            </button>
+          </div>
+        )}
+
+        {pinnedMessage && (
+          <div className="ttdm-pinned-bar" role="region" aria-label="Pinned message">
+            <button
+              type="button"
+              className="ttdm-pinned-jump"
+              onClick={() => actions.jumpToMessage(pinnedMessage.id)}
+              title="Jump to pinned message"
+            >
+              <span className="ttdm-pinned-ico" aria-hidden="true"><Icon name="pin" size={13} /></span>
+              <span className="ttdm-pinned-copy">
+                <b>Pinned · {pinnedMessage.senderName}</b>
+                <em>{pinnedMessage.text}</em>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="ttdm-pinned-unpin"
+              onClick={() => togglePinMessage(null)}
+              aria-label="Unpin message"
+              title="Unpin message"
+            >
+              <Icon name="close" size={13} stroke={2.4} />
+            </button>
+          </div>
+        )}
 
         <div className="ttdm-message-scroll" ref={scrollRef} onScroll={handleScroll}>
           <div className="ttdm-content" ref={contentRef}>
@@ -1380,6 +1929,8 @@ export default function Messages({ user, profile, contacts = [], preferences = n
 
             {timeline.map(item => item.kind === "day"
               ? <div className="ttdm-day" key={item.key} role="separator"><span>{item.label}</span></div>
+              : item.kind === "unread"
+              ? <div className="ttdm-unread-divider" key={item.key} role="separator"><span>New messages</span></div>
               : <MessageRow
                 key={item.key}
                 message={item.message}
@@ -1397,6 +1948,9 @@ export default function Messages({ user, profile, contacts = [], preferences = n
                 peer={peer}
                 me={me}
                 actions={actions}
+                isPinned={Boolean(pinnedMessage && pinnedMessage.id === item.message.id)}
+                isSearchMatch={searchMatchSet.has(item.message.id)}
+                isSearchActive={activeSearchMsgId === item.message.id}
               />)}
             {typingUsers.length > 0 && <div className="ttdm-typing-row" aria-live="polite"><span className="ttdm-typing-bubble"><span className="ttdm-typing-dots"><i /><i /><i /></span></span><small>{typingLabel(typingUsers.map(t => { const live = t.uid ? getCachedProfile(t.uid) : null; return (live && profileName(live)) || t.displayName || (!isGroup ? profileName(liveActive) : "Someone"); }))}</small></div>}
           </div>
@@ -1416,6 +1970,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
           onClose={() => setContextMenu(null)}
           actions={[
             { key: "reply", label: "Reply", icon: <Icon name="reply" size={18} />, run: () => { chooseReply(contextMenu.message); if (!contextMenu.touch) composerRef.current?.focus(); } },
+            ...(!contextMenu.message.deleted ? [{ key: "pin", label: pinnedMessage?.id === contextMenu.message.id ? "Unpin message" : "Pin message", icon: <Icon name="pin" size={18} />, run: () => { togglePinMessage(contextMenu.message); setContextMenu(null); } }] : []),
             ...(contextMenu.message.type === "image" && contextMenu.message.attachment?.url && !contextMenu.message.deleted ? [{ key: "view", label: "View photo", icon: <Icon name="image" size={18} />, run: () => { setViewer({ id: contextMenu.message.id, rect: null }); setContextMenu(null); } }] : []),
             ...(contextMenu.message.text && !contextMenu.message.deleted ? [{ key: "copy", label: "Copy text", icon: <Icon name="check" size={18} />, run: () => { navigator.clipboard?.writeText(contextMenu.message.text).catch(() => {}); setContextMenu(null); } }] : []),
             ...(contextMenu.message.senderUid === user.uid && !contextMenu.message.deleted && contextMenu.message.type !== "image" ? [{ key: "edit", label: "Edit message", icon: <Icon name="pen" size={18} />, run: () => { setEditingId(contextMenu.message.id); setContextMenu(null); } }] : []),
@@ -1448,12 +2003,173 @@ export default function Messages({ user, profile, contacts = [], preferences = n
             onPickPhotos={onComposerPhotos}
             onAttach={onComposerAttach}
             onSendMoney={() => setSendMoneyOpen(true)}
+            onSendVoice={onComposerVoice}
+            onVoiceError={onComposerVoiceError}
             onEscape={onComposerEscape}
           />
           <div className="ttdm-composer-hint" aria-hidden="true"><b>Enter</b> to send · <b>Shift + Enter</b> new line</div>
         </div>
       </> : <div className="ttdm-empty-chat"><div><Icon name="mail" size={34} /></div><h2>Your conversations, in one place.</h2><p>{contacts.length ? "Pick a conversation on the left to start chatting." : "Add friends from Explore — once they accept, you can message them here."}</p></div>}
     </main>
+
+    {infoOpen && activeContact && (
+      <aside className="ttdm-info-drawer" aria-label="Conversation details">
+        <div className="ttdm-info-hero">
+          <button type="button" className="ttdm-info-close" aria-label="Close details" onClick={() => setInfoOpen(false)}>
+            <Icon name="close" size={15} />
+          </button>
+          <div className="ttdm-info-avatar">
+            {isGroup
+              ? <GroupBadge size="large" name={groupMeta.name || activeContact.displayName} avatarUrl={groupAvatar} />
+              : <Avatar contact={activeContact} size="large" onOpen={openProfile} />}
+          </div>
+          <h3>{isGroup ? (groupMeta.name || activeContact.displayName || "Group") : <UserName uid={activeContact.uid} fallback={activeContact} badge />}</h3>
+          <p>{isGroup ? (groupMeta.description || `${memberCount} member${memberCount === 1 ? "" : "s"}`) : (liveActive.username ? `@${liveActive.username}` : "Direct message")}</p>
+          {isGroup && (
+            <button type="button" className="ttdm-info-settings-btn" onClick={() => setGroupInfoOpen(true)}>
+              <SettingsSvg size={13} /><span>Group settings</span>
+            </button>
+          )}
+        </div>
+
+        <div className="ttdm-info-actions">
+          <button
+            type="button"
+            className="ttdm-info-act"
+            onClick={() => {
+              if (isGroup) {
+                onStartGroupCall?.({ title: groupMeta.name || activeContact.displayName || "Group Call", type: "voice", tag: "Community" });
+              } else {
+                onStartCall?.({ uid: activeContact.uid, name: profileName(liveActive) || activeContact.displayName || "Member", username: liveActive.username || activeContact.username || "", avatarUrl: liveActive.avatarUrl || activeContact.avatarUrl || "" }, "voice");
+              }
+            }}
+          >
+            <Icon name="phone" size={17} />
+            <span>Voice</span>
+          </button>
+          <button
+            type="button"
+            className="ttdm-info-act"
+            onClick={() => {
+              if (isGroup) {
+                onStartGroupCall?.({ title: groupMeta.name || activeContact.displayName || "Group Video", type: "video", tag: "Community" });
+              } else {
+                onStartCall?.({ uid: activeContact.uid, name: profileName(liveActive) || activeContact.displayName || "Member", username: liveActive.username || activeContact.username || "", avatarUrl: liveActive.avatarUrl || activeContact.avatarUrl || "" }, "video");
+              }
+            }}
+          >
+            <Icon name="video" size={17} />
+            <span>Video</span>
+          </button>
+          <button
+            type="button"
+            className="ttdm-info-act is-accent"
+            onClick={() => setSendMoneyOpen(true)}
+          >
+            <MoneySvg size={17} />
+            <span>Send SOL</span>
+          </button>
+        </div>
+
+        <div className="ttdm-info-section">
+          <div className="ttdm-info-sec-head">
+            <span>Shared Media</span>
+            <em>{sharedMedia.length}</em>
+          </div>
+          {sharedMedia.length > 0 ? (
+            <div className="ttdm-media-grid">
+              {sharedMedia.slice(-12).reverse().map((img) => (
+                <button
+                  key={img.id}
+                  type="button"
+                  className="ttdm-media-thumb"
+                  onClick={() => setViewer({ id: img.id, rect: null })}
+                  title={img.name || "View image"}
+                >
+                  <img
+                    src={cloudinaryVariant(img.url, 240) || stripHash(img.url)}
+                    alt={img.name || ""}
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      const raw = stripHash(img.url);
+                      if (raw && e.currentTarget.src !== raw) {
+                        e.currentTarget.src = raw;
+                      } else {
+                        setBrokenMediaIds(prev => {
+                          if (prev.has(img.id)) return prev;
+                          const next = new Set(prev);
+                          next.add(img.id);
+                          return next;
+                        });
+                      }
+                    }}
+                  />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="ttdm-info-empty">No media shared yet.</div>
+          )}
+        </div>
+
+        <div className="ttdm-info-section">
+          <div className="ttdm-info-sec-head">
+            <span>Shared Links</span>
+            <em>{sharedLinks.length}</em>
+          </div>
+          {sharedLinks.length > 0 ? (
+            <div className="ttdm-links-list">
+              {sharedLinks.map((item) => (
+                <a
+                  key={item.id}
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ttdm-link-card"
+                  title={item.url}
+                >
+                  <span className="ttdm-link-ico"><Icon name="link" size={14} /></span>
+                  <span className="ttdm-link-copy">
+                    <strong>{item.host}</strong>
+                    <small>{item.url.replace(/^https?:\/\//, "")}</small>
+                  </span>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <div className="ttdm-info-empty">No links shared yet.</div>
+          )}
+        </div>
+
+        {isGroup && (
+          <div className="ttdm-info-section">
+            <div className="ttdm-info-sec-head">
+              <span>Members</span>
+              <button type="button" className="ttdm-info-link" onClick={() => setGroupInfoOpen(true)}>Manage</button>
+            </div>
+            <div className="ttdm-info-members">
+              {groupMembers.slice(0, 8).map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  className="ttdm-info-member"
+                  onClick={() => openProfile?.(uid)}
+                >
+                  <UserAvatar uid={uid} size={28} />
+                  <span><UserName uid={uid} /></span>
+                </button>
+              ))}
+              {groupMembers.length > 8 && (
+                <button type="button" className="ttdm-info-more" onClick={() => setGroupInfoOpen(true)}>
+                  +{groupMembers.length - 8} more members
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </aside>
+    )}
     {viewer && viewerImages.length > 0 && <ImageViewer
       key={viewer.id}
       images={viewerImages}

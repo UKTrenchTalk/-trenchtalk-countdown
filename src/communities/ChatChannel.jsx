@@ -4,6 +4,7 @@ import { uploadTieredImage } from "../premium/uploads.js"; // TC-46: HD uploads 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../components/Icon.jsx";
+import { MessageCoinCards } from "../components/MessageCoinCard.jsx";
 import { UserAvatar, useLiveProfile, profileName } from "../profiles/liveProfiles.jsx";
 import {
   MAX_IMAGES, MAX_POST, createPost, deletePost, extractMint, getMember, lastPostAt, notify, removeMember,
@@ -89,7 +90,7 @@ function ServerAvatar({ community, post, size = 40 }) {
 const ServerBadge = () => <span className="tt-srv-badge" title="Official server post">SERVER</span>;
 
 /* ---------- one message row ---------- */
-const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfile, onReply, onJump }) {
+const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfile, onOpenCoin, onReply, onJump }) {
   const ctx = useCommunity();
   const { user, profile, community, member, struct, actor } = ctx;
   const [hot, setHot] = useState(false);       // hovered / tapped: shows the action bar
@@ -155,7 +156,8 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
           {post.imageUrls?.length > 0 && <div className={`tt-chat-images n${post.imageUrls.length}`}>{post.imageUrls.map(url => <a key={url} href={url} target="_blank" rel="noreferrer" onClick={event => { if (!reveal) event.preventDefault(); }}><img src={url} alt="" loading="lazy" /></a>)}</div>}
         </div>
         {post.botData && <BotEmbedCard communityId={community.id} botData={post.botData} user={user} isMember={Boolean(member)} />}
-        {!post.botData && post.coinMint && <div className="tt-chat-token"><TokenCard mint={post.coinMint} compact /></div>}
+        {!post.botData && post.text && <MessageCoinCards text={post.text} onOpenCoin={onOpenCoin} />}
+        {!post.botData && post.coinMint && !post.text?.includes(post.coinMint) && <div className="tt-chat-token"><TokenCard mint={post.coinMint} compact /></div>}
         {((post.likeCount || 0) > 0 || (post.replyCount || 0) > 0) && <div className="tt-chat-reactions">
           {(post.likeCount || 0) > 0 && <button type="button" className={`tt-chat-reaction ${liked ? "is-mine" : ""}`} onClick={react} disabled={!canReact} aria-pressed={liked} title={liked ? "Remove reaction" : "React"}>🔥 <b>{post.likeCount}</b></button>}
           {(post.replyCount || 0) > 0 && <button type="button" className="tt-chat-threadlink" onClick={() => setThread(value => !value)} aria-expanded={thread}>💬 {post.replyCount} {post.replyCount === 1 ? "reply" : "replies"}</button>}
@@ -476,7 +478,7 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
 }
 
 /* ---------- the channel ---------- */
-export default function ChatChannel({ channelId, channel, perms, visible, onOpenProfile }) {
+export default function ChatChannel({ channelId, channel, perms, visible, onOpenProfile, onOpenCoin }) {
   const { community, member } = useCommunity();
   const shell = useRef(null);
   const list = useRef(null);
@@ -585,7 +587,7 @@ export default function ChatChannel({ channelId, channel, perms, visible, onOpen
     if (newDay) rows.push(<div key={`d-${dayKey(ms)}`} className="tt-chat-day" role="separator"><span>{dayLabel(ms)}</span></div>);
     const head = newDay || !previous || previous.authorUid !== post.authorUid || ms - msOf(previous.createdAt) > GROUP_MS || Boolean(post.replyTo) || Boolean(post.title) || Boolean(post.serverTitle)
       || Boolean(previous.isServerPost) !== Boolean(post.isServerPost);
-    rows.push(<ChatRow key={post.id} post={post} head={head} perms={perms} channel={channel} onOpenProfile={onOpenProfile} onReply={setReplyTo} onJump={jump} />);
+    rows.push(<ChatRow key={post.id} post={post} head={head} perms={perms} channel={channel} onOpenProfile={onOpenProfile} onOpenCoin={onOpenCoin} onReply={setReplyTo} onJump={jump} />);
     previous = post;
   }
 

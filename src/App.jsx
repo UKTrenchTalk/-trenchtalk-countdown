@@ -13,10 +13,15 @@ const loadWalletPage = () => import("./wallet/WalletPage.jsx");
 const loadAdminPage = () => import("./admin/AdminPage.jsx");
 const loadPremiumPage = () => import("./premium/PremiumPage.jsx");
 const loadCommunitiesPage = () => import("./communities/CommunitiesPage.jsx");
+const loadLiveStreamsPage = () => import("./social/LiveStreamsPage.jsx");
+const loadVoiceRoomsPage = () => import("./social/VoiceRoomsPage.jsx");
+const loadCallOverlay = () => import("./social/CallOverlay.jsx");
 
 const PAGE_LOADERS = {
   messages: loadMessages,
   communities: loadCommunitiesPage,
+  live: loadLiveStreamsPage,
+  rooms: loadVoiceRoomsPage,
   wallet: loadWalletPage,
   profile: loadProfilePage,
   "public-profile": loadProfilePage,
@@ -60,6 +65,8 @@ import "./coins/coins.css"; // out32
 import "./App.css";
 import "./messages25.css";
 import "./desktop25.css";
+import "./social/socialHub.css";
+import { SOCIAL_HUB_ITEMS, SOCIAL_HUB_PAGES, watchIncomingCalls, watchLiveCounts } from "./social/socialCounts.js";
 import { usePresenceHeartbeat } from "./presence25.js";
 import { isIncognito } from "./privacy/incognito.js"; // TC-102
 import IncognitoPill from "./privacy/IncognitoPill.jsx"; // TC-102
@@ -189,6 +196,10 @@ const PremiumPage = lazy(loadPremiumPage); // TC-46
 const SplitView = lazy(() => import("./premium/SplitView.jsx")); // TC-47
 import { setFocusPost } from "./communities/focusPost.js";
 const CommunitiesPage = lazy(loadCommunitiesPage);
+const LiveStreamsPage = lazy(loadLiveStreamsPage);
+const VoiceRoomsPage = lazy(loadVoiceRoomsPage);
+const CallOverlay = lazy(loadCallOverlay);
+import SocialErrorBoundary, { SocialOfflineBar } from "./social/SocialErrorBoundary.jsx";
 import JoinedCommunities from "./communities/JoinedCommunities.jsx";
 import CommunityNotifications from "./communities/CommunityNotifications.jsx";
 import { PostsProvider, PostComposer, HomeFeed, PostDetail, SavedPosts, ProfilePosts, ProfileReposts, PostCard, useAuthorPostCount } from "./posts/Posts.jsx"; // out20
@@ -218,8 +229,7 @@ const navigation = [
   { id: "home", icon: "home", label: "Home" },
   { id: "explore", icon: "search", label: "Explore" },
   { id: "notifications", icon: "bell", label: "Notifications" },
-  { id: "messages", icon: "mail", label: "Messages" },
-  { id: "communities", icon: "users", label: "Communities" },
+  { id: "social", icon: "social", label: "Social" },
   { id: "bookmarks", icon: "bookmark", label: "Saved" },
   { id: "wallet", icon: "wallet", label: "Wallet" }, // out28: Wallet moved here from the profile menus
   { id: "premium", icon: "spark", label: "Premium" }, // TC-46
@@ -229,9 +239,8 @@ const navigation = [
 const mobileTabs = [
   { id: "home", icon: "home", label: "Home" },
   { id: "explore", icon: "search", label: "Explore" },
-  { id: "communities", icon: "users", label: "Groups" },
+  { id: "social", icon: "social", label: "Social" },
   { id: "notifications", icon: "bell", label: "Alerts" },
-  { id: "messages", icon: "mail", label: "Messages" },
 ];
 
 function timeAgo(value) {
@@ -655,24 +664,61 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // TC-107: ?launchCoin=1 (Phantom Mobile QR from the launch modal) opens Create a memecoin straight away.
   const [memecoinOpen, setMemecoinOpen] = useState(() => { try { const q = new URLSearchParams(window.location.search); return q.get("launchCoin") === "1" || q.get("launch") === "1"; } catch { return false; } });
   const [openCreateCommunity, setOpenCreateCommunity] = useState(false);
+  const [openLiveStudio, setOpenLiveStudio] = useState(false);
+  const [openCreateRoom, setOpenCreateRoom] = useState(false);
+  const [livePrefill, setLivePrefill] = useState(null);
+  const [roomPrefill, setRoomPrefill] = useState(null);
+  const [hasActiveRoom, setHasActiveRoom] = useState(false);
+  const [hasActiveStream, setHasActiveStream] = useState(false);
   const createMenuRef = useRef(null);
 
   const [showLogin, setShowLogin] = useState(false);
 
-
-
-  // Deep links from push notifications: /?page=communities&c=<slug>
+  // Deep links: /?live=<id>, /?room=<id>, /?c=<slug>, /?page=communities&c=<slug>, /?page=post&id=<id>
   const initialLink = useMemo(() => {
     if (typeof window === "undefined") return {};
     const params = new URLSearchParams(window.location.search);
-    const link = { page: params.get("page") || "", community: params.get("c") || "", post: params.get("id") || "" };
+    const liveParam = params.get("live") || params.get("stream") || "";
+    const roomParam = params.get("room") || "";
+    const communityParam = params.get("c") || "";
+    const rawPage = params.get("page") || "";
+    const inferredPage = liveParam ? "live" : roomParam ? "rooms" : (communityParam && !rawPage) ? "communities" : rawPage;
+    const link = {
+      page: inferredPage,
+      community: communityParam,
+      post: params.get("id") || "",
+      room: roomParam,
+      live: liveParam,
+    };
     if (link.page === "communities" && link.community && params.get("p")) setFocusPost(link.community, params.get("p"));
     return link;
   }, []);
-  const [activePage, setActivePage] = useState(() => (["communities", "messages", "notifications", "wallet", "premium"].includes(initialLink.page) ? initialLink.page : initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? "post" : "home"));
+  const [initialRoomId, setInitialRoomId] = useState(() => initialLink.room || "");
+  const [initialStreamId, setInitialStreamId] = useState(() => initialLink.live || "");
+
+  // Strip consumed deep-link query params after initial routing so refreshing doesn't re-trigger jumps
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.search) return;
+    const params = new URLSearchParams(window.location.search);
+    const consumed = ["live", "stream", "room", "c", "page", "id", "p"];
+    let dirty = false;
+    for (const key of consumed) {
+      if (params.has(key)) {
+        params.delete(key);
+        dirty = true;
+      }
+    }
+    if (dirty) {
+      const qs = params.toString();
+      const nextUrl = window.location.pathname + (qs ? "?" + qs : "") + (window.location.hash || "");
+      try { window.history.replaceState(window.history.state, "", nextUrl); } catch {}
+    }
+  }, []);
+
+  const [activePage, setActivePage] = useState(() => (["communities", "messages", "live", "rooms", "notifications", "wallet", "premium"].includes(initialLink.page) ? initialLink.page : initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? "post" : "home"));
   const [activePost, setActivePost] = useState(() => (initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? { id: initialLink.post, reply: false } : null));
   const postReturnRef = useRef("home");
-  const [activeCommunityId, setActiveCommunityId] = useState(() => (initialLink.page === "communities" && /^[a-z0-9-]{3,32}$/.test(initialLink.community) ? initialLink.community : null));
+  const [activeCommunityId, setActiveCommunityId] = useState(() => (initialLink.page === "communities" && /^[a-z0-9_-]{2,64}$/i.test(initialLink.community) ? initialLink.community : null));
   const [communityNotifications, setCommunityNotifications] = useState([]);
   const [legalDoc, setLegalDoc] = useState("terms");
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -682,6 +728,12 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [profileReloadKey, setProfileReloadKey] = useState(0);
   const [termsAcceptedLocal, setTermsAcceptedLocal] = useState("");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [socialHubOpen, setSocialHubOpen] = useState(() => SOCIAL_HUB_PAGES.includes(initialLink.page));
+  const [mobileSocialOpen, setMobileSocialOpen] = useState(() => SOCIAL_HUB_PAGES.includes(initialLink.page));
+  const [socialCounts, setSocialCounts] = useState({ liveCount: 0, roomCount: 0 });
+  const [incomingCall, setIncomingCall] = useState(null);
+  const [outgoingCall, setOutgoingCall] = useState(null);
+  const dismissedCallIdRef = useRef("");
   const drawerTouchRef = useRef(null);
   useEffect(() => {
     if (!mobileSidebarOpen) return undefined;
@@ -1045,7 +1097,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
       } catch { /* silent background warmup */ }
     };
     const warm = () => {
-      ["messages", "communities", "profile", "wallet", "profile-settings"].forEach(prefetchPage);
+      ["messages", "communities", "live", "rooms", "profile", "wallet", "profile-settings"].forEach(prefetchPage);
       if (typeof document === "undefined" || document.visibilityState !== "hidden") {
         warmCollection("publicProfiles");
         warmCollection("communities");
@@ -1057,6 +1109,32 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     }
     const t = setTimeout(warm, 1800);
     return () => { cancelled = true; clearTimeout(t); };
+  }, [user?.uid]);
+
+  // Social Hub v2: lightweight live counts (Live Streams + Voice Rooms) and incoming P2P call listener.
+  useEffect(() => {
+    if (!user?.uid) { setSocialCounts({ liveCount: 0, roomCount: 0 }); return undefined; }
+    return watchLiveCounts(setSocialCounts);
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid) { setIncomingCall(null); return undefined; }
+    return watchIncomingCalls(user.uid, (call) => {
+      if (call && call.id === dismissedCallIdRef.current) return;
+      setIncomingCall(call);
+    });
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!mobileSocialOpen) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setMobileSocialOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileSocialOpen]);
+
+  const startCall = useCallback((callee, mode = "voice") => {
+    if (!user?.uid || !callee?.uid) return;
+    setOutgoingCall({ callee, mode });
   }, [user?.uid]);
 
   const patchOwnProfile = useCallback((patch) => setProfile((current) => (current ? { ...current, ...patch } : current)), []);
@@ -1924,6 +2002,19 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // Dev-only hook for the box screenshot tests (stripped from production builds).
   if (import.meta.env.DEV && typeof window !== "undefined") window.__ttNavigate = (page) => navigate(page);
   function navigate(page) {
+    if (page === "social") {
+      if (typeof window !== "undefined" && window.matchMedia("(max-width: 750px)").matches) {
+        setMobileSocialOpen((open) => !open);
+      } else {
+        setSocialHubOpen(true);
+      }
+      return;
+    }
+    if (SOCIAL_HUB_PAGES.includes(page)) {
+      setSocialHubOpen(true);
+    } else {
+      setMobileSocialOpen(false);
+    }
     if (page === "premium" && activePage !== "premium") premiumBackRef.current = activePage; // TC-48: sheet close goes back
     if (page === "profile-settings" && activePage !== "profile-settings") returnPageRef.current = activePage === "wallet" ? "profile" : activePage;
     if (page === "communities" && activePage === "communities") setActiveCommunityId(null);
@@ -1997,9 +2088,10 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   }
   // out20: Android back button walks back inside the app (drawer, open chat, post, page) before leaving it.
   const backStateRef = useRef({});
-  backStateRef.current = { activePage, mobileSidebarOpen, activeCommunityId };
+  backStateRef.current = { activePage, mobileSidebarOpen, mobileSocialOpen, activeCommunityId };
   useEffect(() => registerNativeBack(() => {
     const st = backStateRef.current;
+    if (st.mobileSocialOpen) { setMobileSocialOpen(false); return true; }
     if (st.mobileSidebarOpen) { setMobileSidebarOpen(false); return true; }
     const chatBack = document.querySelector(".ttdm-mobile-back");
     if (chatBack && chatBack.offsetParent !== null) { chatBack.click(); return true; }
@@ -2276,6 +2368,10 @@ useEffect(() => {
 
     communities: "Communities",
 
+    live: "Live Streams",
+
+    rooms: "Voice & Video Rooms",
+
     bookmarks: "Saved posts",
 
     profile: "Your profile",
@@ -2311,41 +2407,210 @@ useEffect(() => {
           <span className="tt-brand-name">TRENCH<span>TALK</span></span>
         </button>
 
-        <nav className="tt-navigation">
-          {(isStaff ? [...navigation, { id: "admin", icon: "shield", label: "Admin" }] : navigation).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              title={item.label}
-              aria-current={activePage === item.id ? "page" : undefined}
-              className={`tt-nav-item ${item.id === "premium" ? "is-premium" : ""} ${activePage === item.id ? "active" : ""}`}
-              data-tour={item.id === "bookmarks" ? "saved" : item.id}
-              onPointerEnter={() => prefetchPage(item.id)}
-              onFocus={() => prefetchPage(item.id)}
-              onClick={() => { navigate(item.id); setMobileSidebarOpen(false); }}
-            >
-              <span className="tt-nav-icon">
-                <Icon name={item.icon} />
-                {item.id === "explore" && <MentionDot match={n => n.surface === "coin"} className="is-nav" label="You were mentioned in a coin chat" />}
-                {item.id === "communities" && <MentionDot match={n => n.surface === "community"} className="is-nav" label="You were mentioned in a community" />}
-                {item.id === "messages" && !unreadMessageCount && <MentionDot match={n => n.surface === "dm"} className="is-nav" label="You were mentioned in a DM" />}
-                {item.id === "notifications" && friendRequests.length + unreadCommunityNotifications > 0 && (
-                  <span className="tt-nav-badge" aria-label={`${friendRequests.length + unreadCommunityNotifications} unread notifications`}>
-                    {friendRequests.length + unreadCommunityNotifications > 99 ? "99+" : friendRequests.length + unreadCommunityNotifications}
+        <div className={`tt-nav-stage ${socialHubOpen ? "is-social" : ""}`}>
+          <nav className="tt-navigation tt-nav-panel tt-nav-panel--main" aria-hidden={socialHubOpen}>
+            {(isStaff ? [...navigation, { id: "admin", icon: "shield", label: "Admin" }] : navigation).map((item) => {
+              const isSocialActive = item.id === "social" && SOCIAL_HUB_PAGES.includes(activePage);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  title={item.label}
+                  tabIndex={socialHubOpen ? -1 : 0}
+                  aria-current={activePage === item.id || isSocialActive ? "page" : undefined}
+                  aria-expanded={item.id === "social" ? socialHubOpen : undefined}
+                  className={`tt-nav-item ${item.id === "premium" ? "is-premium" : ""} ${activePage === item.id || isSocialActive ? "active" : ""}`}
+                  data-tour={item.id === "bookmarks" ? "saved" : item.id}
+                  onPointerEnter={() => item.id === "social" ? SOCIAL_HUB_PAGES.forEach(prefetchPage) : prefetchPage(item.id)}
+                  onFocus={() => item.id === "social" ? SOCIAL_HUB_PAGES.forEach(prefetchPage) : prefetchPage(item.id)}
+                  onClick={() => {
+                    if (item.id === "social") {
+                      SOCIAL_HUB_PAGES.forEach(prefetchPage);
+                      setSocialHubOpen(true);
+                    } else {
+                      navigate(item.id);
+                      setMobileSidebarOpen(false);
+                    }
+                  }}
+                >
+                  <span className="tt-nav-icon">
+                    <Icon name={item.icon} />
+                    {item.id === "explore" && <MentionDot match={n => n.surface === "coin"} className="is-nav" label="You were mentioned in a coin chat" />}
+                    {item.id === "social" && !unreadMessageCount && <MentionDot match={n => n.surface === "dm" || n.surface === "community"} className="is-nav" label="You were mentioned in Social" />}
+                    {item.id === "notifications" && friendRequests.length + unreadCommunityNotifications > 0 && (
+                      <span className="tt-nav-badge" aria-label={`${friendRequests.length + unreadCommunityNotifications} unread notifications`}>
+                        {friendRequests.length + unreadCommunityNotifications > 99 ? "99+" : friendRequests.length + unreadCommunityNotifications}
+                      </span>
+                    )}
+                    {item.id === "social" && unreadMessageCount > 0 && (
+                      <span className="tt-nav-badge" aria-label={`${unreadMessageCount} unread messages`}>
+                        {unreadMessageCount > 99 ? "99+" : unreadMessageCount}
+                      </span>
+                    )}
                   </span>
-                )}
-                {item.id === "messages" && unreadMessageCount > 0 && (
-                  <span className="tt-nav-badge" aria-label={`${unreadMessageCount} unread messages`}>
-                    {unreadMessageCount > 99 ? "99+" : unreadMessageCount}
-                  </span>
+                  <span className="tt-nav-label">{item.label}</span>
+                  {item.id === "social" && (
+                    <span className="tt-nav-chevron" aria-hidden="true">
+                      <Icon name="chevron" size={16} stroke={2.2} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            {/* TC-121: Yap, the carrier pigeon AI */}
+            <YapLauncher variant="sidebar" onClick={() => { setYapOpen(true); setMobileSidebarOpen(false); }} />
+          </nav>
+
+          <div className="tt-nav-panel tt-nav-panel--social" aria-label="Social Hub" aria-hidden={!socialHubOpen}>
+            <div className="tt-hub-head">
+              <button
+                type="button"
+                className="tt-hub-back-btn"
+                title="Back to main navigation"
+                aria-label="Back to main navigation"
+                tabIndex={socialHubOpen ? 0 : -1}
+                onClick={() => setSocialHubOpen(false)}
+              >
+                <Icon name="back" size={16} stroke={2.4} />
+              </button>
+              <span className="tt-hub-title">Social Hub</span>
+              <span className={`tt-hub-head-pill ${socialCounts.liveCount > 0 ? "is-live" : ""}`}>
+                {socialCounts.liveCount > 0 ? (
+                  <><span className="tt-hub-head-dot" />{socialCounts.liveCount} live</>
+                ) : (
+                  "4"
                 )}
               </span>
-              <span className="tt-nav-label">{item.label}</span>
-            </button>
-          ))}
-          {/* TC-121: Yap, the carrier pigeon AI */}
-          <YapLauncher variant="sidebar" onClick={() => { setYapOpen(true); setMobileSidebarOpen(false); }} />
-        </nav>
+            </div>
+
+            <div className="tt-hub-bento">
+              {[
+                { id: "messages", layout: "is-wide is-messages", icon: "mail", title: "Messages", label: "Messages" },
+                { id: "live", layout: "is-square is-live", icon: "live", title: "Live Streams", label: "Live" },
+                { id: "rooms", layout: "is-square is-rooms", icon: "headphones", title: "Voice Rooms", label: "Rooms" },
+                { id: "communities", layout: "is-wide is-communities", icon: "users", title: "Communities", label: "Communities" },
+              ].map((tile) => {
+                const isActive = activePage === tile.id;
+                const isWide = tile.layout.includes("is-wide");
+                const liveOn = tile.id === "live" && socialCounts.liveCount > 0;
+                const roomsOn = tile.id === "rooms" && socialCounts.roomCount > 0;
+                const msgOn = tile.id === "messages" && unreadMessageCount > 0;
+                const hasCall = Boolean(incomingCall || outgoingCall);
+                const connectedHere =
+                  (tile.id === "live" && hasActiveStream) ||
+                  (tile.id === "rooms" && hasActiveRoom) ||
+                  (tile.id === "messages" && hasCall);
+                return (
+                  <button
+                    key={tile.id}
+                    type="button"
+                    title={tile.title}
+                    tabIndex={socialHubOpen ? 0 : -1}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`tt-bento-card ${tile.layout} ${isActive ? "active" : ""} ${connectedHere ? "is-connected" : ""}`}
+                    onPointerEnter={() => prefetchPage(tile.id)}
+                    onFocus={() => prefetchPage(tile.id)}
+                    onClick={() => { navigate(tile.id); setMobileSidebarOpen(false); }}
+                  >
+                    {isWide ? (
+                      <>
+                        <span className="tt-bento-glyph">
+                          <Icon name={tile.icon} size={23} stroke={2} />
+                          {tile.id === "communities" && <MentionDot match={n => n.surface === "community"} className="is-nav" />}
+                          {tile.id === "messages" && !msgOn && <MentionDot match={n => n.surface === "dm"} className="is-nav" />}
+                        </span>
+                        <span className="tt-bento-label">{tile.label}</span>
+                        {tile.id === "messages" && hasCall ? (
+                          <span className="tt-bento-session-pill is-call" aria-label="In active call">
+                            <span className="tt-hub-room-dot" />In Call
+                          </span>
+                        ) : msgOn ? (
+                          <span className="tt-bento-badge" aria-label={`${unreadMessageCount} unread messages`}>
+                            {unreadMessageCount > 99 ? "99+" : unreadMessageCount}
+                          </span>
+                        ) : (
+                          <span className="tt-bento-arrow" aria-hidden="true">
+                            <Icon name="chevron" size={16} stroke={2.2} />
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div className="tt-bento-top">
+                          <span className="tt-bento-glyph">
+                            <Icon name={tile.icon} size={26} stroke={1.95} />
+                          </span>
+                          {tile.id === "live" && (
+                            hasActiveStream ? (
+                              <span className="tt-bento-session-pill is-live" aria-label="Watching or hosting live stream">
+                                <span className="tt-hub-live-dot" />On Air
+                              </span>
+                            ) : liveOn ? (
+                              <span className="tt-bento-badge is-live" aria-label={`${socialCounts.liveCount} live streams`}>
+                                <span className="tt-hub-live-dot" />{socialCounts.liveCount}
+                              </span>
+                            ) : (
+                              <span className="tt-bento-live-dot" aria-hidden="true" />
+                            )
+                          )}
+                          {tile.id === "rooms" && (
+                            hasActiveRoom ? (
+                              <span className="tt-bento-session-pill is-room" aria-label="Connected to open room">
+                                <span className="tt-hub-room-dot" />In Room
+                              </span>
+                            ) : roomsOn ? (
+                              <span className="tt-bento-badge is-rooms" aria-label={`${socialCounts.roomCount} open rooms`}>
+                                <span className="tt-hub-room-dot" />{socialCounts.roomCount}
+                              </span>
+                            ) : (
+                              <span className="tt-bento-arrow" aria-hidden="true">
+                                <Icon name="chevron" size={15} stroke={2.2} />
+                              </span>
+                            )
+                          )}
+                        </div>
+                        <span className="tt-bento-label">{tile.label}</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="tt-hub-divider" aria-hidden="true" />
+
+            <div className="tt-hub-actions">
+              <button
+                type="button"
+                className="tt-hub-action-pill is-golive"
+                tabIndex={socialHubOpen ? 0 : -1}
+                onPointerEnter={() => prefetchPage("live")}
+                onClick={() => {
+                  setOpenLiveStudio(true);
+                  navigate("live");
+                  setMobileSidebarOpen(false);
+                }}
+              >
+                <span className="tt-hub-action-dot" aria-hidden="true" />
+                <span>Go Live</span>
+              </button>
+              <button
+                type="button"
+                className="tt-hub-action-pill is-room"
+                tabIndex={socialHubOpen ? 0 : -1}
+                onPointerEnter={() => prefetchPage("rooms")}
+                onClick={() => {
+                  setOpenCreateRoom(true);
+                  navigate("rooms");
+                  setMobileSidebarOpen(false);
+                }}
+              >
+                <Icon name="plus" size={14} stroke={2.5} />
+                <span>Start Room</span>
+              </button>
+            </div>
+          </div>
+        </div>
 
         <div className="tt-profile-area" data-tour="profile" onPointerEnter={() => { prefetchPage("profile"); prefetchPage("profile-settings"); }}>
           <RailProfile
@@ -2699,18 +2964,69 @@ useEffect(() => {
           {/* COMMUNITIES */}
 
           {activePage === "communities" && user && (
-            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading communities…</div>}>
-              <CommunitiesPage user={user} profile={profile} communityId={activeCommunityId} onSelect={(id) => { setActiveCommunityId(id); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); }} onOpenProfile={openPublicProfile}  notifications={communityNotifications} onMessages={() => navigate("messages")} createRequested={openCreateCommunity} onCreateHandled={() => setOpenCreateCommunity(false)} />
-            </Suspense>
+            <SocialErrorBoundary surface="Communities">
+              <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading communities…</div>}>
+                <CommunitiesPage user={user} profile={profile} communityId={activeCommunityId} onSelect={(id) => { setActiveCommunityId(id); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); }} onOpenProfile={openPublicProfile} onOpenCoin={setOpenCoin} notifications={communityNotifications} onMessages={() => navigate("messages")} onOpenRoom={(p) => { setRoomPrefill(p || null); setOpenCreateRoom(true); navigate("rooms"); }} onOpenLive={(p) => { setLivePrefill(p || null); setOpenLiveStudio(true); navigate("live"); }} createRequested={openCreateCommunity} onCreateHandled={() => setOpenCreateCommunity(false)} />
+              </Suspense>
+            </SocialErrorBoundary>
           )}
 
 
 
           {/* MESSAGES */}
           {activePage === "messages" && (
-            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading messages…</div>}>
-              <Messages user={user} profile={profile} contacts={messageContacts} preferences={appPreferences} onOpenProfile={openPublicProfile} focusUid={dmFocus.uid} focusKey={dmFocus.key} />
-            </Suspense>
+            <SocialErrorBoundary surface="Messages">
+              <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading messages…</div>}>
+                <Messages user={user} profile={profile} contacts={messageContacts} preferences={appPreferences} onOpenProfile={openPublicProfile} onOpenCoin={setOpenCoin} onStartCall={startCall} onStartGroupCall={(p) => { setRoomPrefill(p || null); setOpenCreateRoom(true); navigate("rooms"); }} focusUid={dmFocus.uid} focusKey={dmFocus.key} />
+              </Suspense>
+            </SocialErrorBoundary>
+          )}
+
+          {/* LIVE STREAMS — stays mounted while active so PiP Mini-Player persists across tabs */}
+          {(activePage === "live" || hasActiveStream) && user && (
+            <SocialErrorBoundary surface="Live Streams" onReset={() => setHasActiveStream(false)}>
+              <Suspense fallback={activePage === "live" ? <div className="tt-wallet-loading" aria-busy="true">Loading live streams…</div> : null}>
+                <LiveStreamsPage
+                  user={user}
+                  profile={profile}
+                  isVisible={activePage === "live"}
+                  studioRequested={openLiveStudio}
+                  studioPrefill={livePrefill}
+                  onStudioHandled={() => { setOpenLiveStudio(false); setLivePrefill(null); }}
+                  onOpenCoin={setOpenCoin}
+                  onOpenProfile={openPublicProfile}
+                  onActiveStreamChange={setHasActiveStream}
+                  onExpandStream={() => navigate("live")}
+                  initialStreamId={initialStreamId}
+                  onInitialStreamHandled={() => setInitialStreamId("")}
+                  hasActiveRoom={hasActiveRoom}
+                  hasActiveCall={Boolean(incomingCall || outgoingCall)}
+                />
+              </Suspense>
+            </SocialErrorBoundary>
+          )}
+
+          {/* VOICE & VIDEO ROOMS — stays mounted while active so Persistent Mini Audio Dock survives tab switches */}
+          {(activePage === "rooms" || hasActiveRoom) && user && (
+            <SocialErrorBoundary surface="Voice Rooms" onReset={() => setHasActiveRoom(false)}>
+              <Suspense fallback={activePage === "rooms" ? <div className="tt-wallet-loading" aria-busy="true">Loading voice rooms…</div> : null}>
+                <VoiceRoomsPage
+                  user={user}
+                  profile={profile}
+                  isVisible={activePage === "rooms"}
+                  createRequested={openCreateRoom}
+                  createPrefill={roomPrefill}
+                  initialRoomId={initialRoomId}
+                  hasLivePip={hasActiveStream}
+                  hasActiveCall={Boolean(incomingCall || outgoingCall)}
+                  onInitialRoomHandled={() => setInitialRoomId("")}
+                  onCreateHandled={() => { setOpenCreateRoom(false); setRoomPrefill(null); }}
+                  onOpenCoin={setOpenCoin}
+                  onActiveRoomChange={setHasActiveRoom}
+                  onReturnToRooms={() => navigate("rooms")}
+                />
+              </Suspense>
+            </SocialErrorBoundary>
           )}
 
 
@@ -2939,33 +3255,92 @@ useEffect(() => {
       <CreateMenu open={fabMenuOpen} onClose={() => setFabMenuOpen(false)} onPick={handleCreatePick} />
       {memecoinOpen && <Suspense fallback={null}><CreateMemecoinModal onClose={() => setMemecoinOpen(false)} /></Suspense>}
 
-      {/* Phone bottom tab bar */}
-      <nav className="tt-tabbar" aria-label="Primary">
-        {mobileTabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`tt-tabbar-item ${item.id === "create" ? "is-create" : ""} ${activePage === item.id ? "active" : ""}`}
-            data-tour={item.id}
-            aria-current={activePage === item.id ? "page" : undefined}
-            aria-label={item.label}
-            onPointerEnter={() => prefetchPage(item.id)}
-            onFocus={() => prefetchPage(item.id)}
-            onClick={() => { setMobileSidebarOpen(false); navigate(item.id); }}
-          >
-            <span className="tt-tabbar-icon">
-              <Icon name={item.icon} size={item.id === "create" ? 24 : 23} stroke={item.id === "create" ? 2.4 : 1.9} />
-              {item.id === "explore" && <MentionDot match={n => n.surface === "coin"} className="is-nav" />}
-              {item.id === "communities" && <MentionDot match={n => n.surface === "community"} className="is-nav" />}
-              {item.id === "messages" && !unreadMessageCount && <MentionDot match={n => n.surface === "dm"} className="is-nav" />}
-              {item.id === "notifications" && friendRequests.length + unreadCommunityNotifications > 0 && <span className="tt-nav-badge">{friendRequests.length + unreadCommunityNotifications > 99 ? "99+" : friendRequests.length + unreadCommunityNotifications}</span>}
-              {item.id === "messages" && unreadMessageCount > 0 && <span className="tt-nav-badge">{unreadMessageCount > 99 ? "99+" : unreadMessageCount}</span>}
-            </span>
-            {item.id !== "create" && <span className="tt-tabbar-label">{item.label}</span>}
-          </button>
-        ))}
-      </nav>
+      {/* Phone bottom tab bar — smoothly morphs into the Social Hub bar */}
+      <nav className={`tt-tabbar ${mobileSocialOpen ? "is-social" : ""}`} aria-label={mobileSocialOpen ? "Social Hub" : "Primary"}>
+        <div className="tt-tabbar-track tt-tabbar-track--main" aria-hidden={mobileSocialOpen}>
+          {mobileTabs.map((item) => {
+            const isSocialActive = item.id === "social" && (mobileSocialOpen || SOCIAL_HUB_PAGES.includes(activePage));
+            return (
+              <button
+                key={item.id}
+                type="button"
+                tabIndex={mobileSocialOpen ? -1 : 0}
+                className={`tt-tabbar-item ${item.id === "create" ? "is-create" : ""} ${activePage === item.id || isSocialActive ? "active" : ""}`}
+                data-tour={item.id}
+                aria-current={activePage === item.id || isSocialActive ? "page" : undefined}
+                aria-expanded={item.id === "social" ? mobileSocialOpen : undefined}
+                aria-label={item.label}
+                onPointerEnter={() => item.id === "social" ? SOCIAL_HUB_PAGES.forEach(prefetchPage) : prefetchPage(item.id)}
+                onFocus={() => item.id === "social" ? SOCIAL_HUB_PAGES.forEach(prefetchPage) : prefetchPage(item.id)}
+                onClick={() => {
+                  setMobileSidebarOpen(false);
+                  if (item.id === "social") {
+                    SOCIAL_HUB_PAGES.forEach(prefetchPage);
+                    setMobileSocialOpen(true);
+                  } else {
+                    setMobileSocialOpen(false);
+                    navigate(item.id);
+                  }
+                }}
+              >
+                <span className="tt-tabbar-icon">
+                  <Icon name={item.icon} size={item.id === "create" ? 24 : 23} stroke={item.id === "create" ? 2.4 : 1.9} />
+                  {item.id === "explore" && <MentionDot match={n => n.surface === "coin"} className="is-nav" />}
+                  {item.id === "social" && !unreadMessageCount && <MentionDot match={n => n.surface === "dm" || n.surface === "community"} className="is-nav" />}
+                  {item.id === "notifications" && friendRequests.length + unreadCommunityNotifications > 0 && <span className="tt-nav-badge">{friendRequests.length + unreadCommunityNotifications > 99 ? "99+" : friendRequests.length + unreadCommunityNotifications}</span>}
+                  {item.id === "social" && unreadMessageCount > 0 && <span className="tt-nav-badge">{unreadMessageCount > 99 ? "99+" : unreadMessageCount}</span>}
+                </span>
+                {item.id !== "create" && <span className="tt-tabbar-label">{item.label}</span>}
+              </button>
+            );
+          })}
+        </div>
 
+        <div className="tt-tabbar-track tt-tabbar-track--social" aria-hidden={!mobileSocialOpen}>
+          <button
+            type="button"
+            tabIndex={mobileSocialOpen ? 0 : -1}
+            className="tt-tabbar-item tt-tabbar-back"
+            aria-label="Back to main navigation"
+            onClick={() => setMobileSocialOpen(false)}
+          >
+            <span className="tt-tabbar-back-pill">
+              <Icon name="back" size={19} stroke={2.4} />
+            </span>
+          </button>
+          {SOCIAL_HUB_ITEMS.map((tile) => {
+            const isActive = activePage === tile.id;
+            const liveBadge = tile.id === "live" && socialCounts.liveCount > 0;
+            const roomBadge = tile.id === "rooms" && socialCounts.roomCount > 0;
+            const msgBadge = tile.id === "messages" && unreadMessageCount > 0;
+            const isConnected =
+              (tile.id === "live" && hasActiveStream) ||
+              (tile.id === "rooms" && hasActiveRoom) ||
+              (tile.id === "messages" && Boolean(incomingCall || outgoingCall));
+            return (
+              <button
+                key={tile.id}
+                type="button"
+                tabIndex={mobileSocialOpen ? 0 : -1}
+                className={`tt-tabbar-item is-social-slot ${isActive ? "active" : ""} ${isConnected ? "is-connected" : ""}`}
+                aria-current={isActive ? "page" : undefined}
+                aria-label={tile.label}
+                onPointerEnter={() => prefetchPage(tile.id)}
+                onClick={() => navigate(tile.id)}
+              >
+                <span className="tt-tabbar-icon">
+                  <Icon name={tile.icon} size={22} stroke={1.95} />
+                  {msgBadge && <span className="tt-nav-badge">{unreadMessageCount > 99 ? "99+" : unreadMessageCount}</span>}
+                  {liveBadge && <span className="tt-nav-badge is-live-nav">{socialCounts.liveCount}</span>}
+                  {roomBadge && <span className="tt-nav-badge is-room-nav">{socialCounts.roomCount}</span>}
+                  {isConnected && <span className={`tt-tabbar-session-dot is-${tile.id}`} aria-hidden="true" />}
+                </span>
+                <span className="tt-tabbar-label">{tile.shortLabel || tile.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
 
       {needsTerms && <Suspense fallback={null}><TermsGate updated={Boolean(profile?.acceptedTermsVersion)} onAccept={acceptTerms} onLogout={handleLogout} /></Suspense>}
@@ -2988,6 +3363,45 @@ useEffect(() => {
       <YapModNotice />
       {user && <AlertWatcher key={user.uid} />}
       {user && <NotificationCenter key={user.uid} user={user} ready={!needsTerms && !showOnboarding} drawerOpen={mobileSidebarOpen} activePage={activePage} onNavigate={navigate} onOpenCommunity={openCommunity} onOpenPost={openPostDetail} />}
+
+      <SocialOfflineBar
+        active={SOCIAL_HUB_PAGES.includes(activePage) || hasActiveStream || hasActiveRoom || Boolean(incomingCall || outgoingCall)}
+      />
+
+      {user && (incomingCall || outgoingCall) && (
+        <SocialErrorBoundary
+          surface="Call"
+          compact
+          onReset={() => {
+            if (incomingCall?.id) dismissedCallIdRef.current = incomingCall.id;
+            setIncomingCall(null);
+            setOutgoingCall(null);
+          }}
+        >
+          <Suspense fallback={null}>
+            <CallOverlay
+              key={outgoingCall ? `out-${outgoingCall.callee?.uid}-${outgoingCall.mode}` : `in-${incomingCall?.id}`}
+              user={user}
+              profile={profile}
+              incomingCall={outgoingCall ? null : incomingCall}
+              outgoingTarget={outgoingCall}
+              onClearIncoming={() => {
+                if (incomingCall?.id) dismissedCallIdRef.current = incomingCall.id;
+                setIncomingCall(null);
+              }}
+              onCallClosed={() => {
+                if (incomingCall?.id) dismissedCallIdRef.current = incomingCall.id;
+                setIncomingCall(null);
+                setOutgoingCall(null);
+              }}
+              onQuickChat={(peerUid) => {
+                if (peerUid) setDmFocus({ uid: peerUid, key: Date.now() });
+                navigate("messages");
+              }}
+            />
+          </Suspense>
+        </SocialErrorBoundary>
+      )}
 
       {accountModalOpen && (
         <AccountSwitcher

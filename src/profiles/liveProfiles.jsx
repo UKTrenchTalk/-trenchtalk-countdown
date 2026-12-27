@@ -217,10 +217,12 @@ function Clickable({ onClick, label, className, children, style }) {
 export const UserAvatar = memo(function UserAvatar({ uid, fallback, size = 40, decoration = true, onClick, className = "", ring = false }) {
   const p = gateCosmetics(useLiveProfile(uid, fallback));
   const name = profileName(p);
+  const [failedUrl, setFailedUrl] = useState("");
+  const showImg = Boolean(p.avatarUrl) && failedUrl !== p.avatarUrl;
   const shape = p.avatarShape === "rounded" || p.avatarShape === "square" ? "is-rounded" : "";
   const face = (
     <span className={`tt-uavatar ${shape} ${ring ? "has-ring" : ""}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>
-      {p.avatarUrl ? <img src={p.avatarUrl} alt="" loading="lazy" decoding="async" draggable="false" /> : <span>{name[0]?.toUpperCase() || "T"}</span>}
+      {showImg ? <img src={p.avatarUrl} alt="" loading="lazy" decoding="async" draggable="false" onError={() => setFailedUrl(p.avatarUrl)} /> : <span>{name[0]?.toUpperCase() || "T"}</span>}
     </span>
   );
   return (

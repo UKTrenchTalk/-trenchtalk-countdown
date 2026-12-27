@@ -4,7 +4,7 @@
 import {
   addDoc, collection, deleteDoc, doc, getDoc, getDocs, increment,
   limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc,
-  where, writeBatch, arrayUnion
+  writeBatch, arrayUnion
 } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { checkWithYapMod } from "../yap/yapMod.js"; // TC-121
@@ -370,7 +370,10 @@ export async function createRaid(user, communityId, { url, target = 25, note = "
           const first = Object.keys(channels).find(k => channels[k]?.type !== "voice");
           if (first) targetChannel = first;
         }
-        await addDoc(collection(db, "communities", communityId, "posts"), {
+        const raidBatch = writeBatch(db);
+        addRateStamp(raidBatch, db, user.uid, "cpost");
+        const postRef = doc(collection(db, "communities", communityId, "posts"));
+        raidBatch.set(postRef, {
           authorUid: user.uid,
           channel: targetChannel,
           title: "",
@@ -383,6 +386,7 @@ export async function createRaid(user, communityId, { url, target = 25, note = "
           createdAt: serverTimestamp(),
           botData: raidData,
         });
+        await raidBatch.commit();
       } catch {}
     })();
   }
@@ -407,16 +411,40 @@ export async function deleteRaid(communityId, raidId) {
 }
 
 /* ==================== Live Polls ==================== */
-export async function createPoll(user, communityId, { question, options }) {
+export function watchPolls(communityId, cb) {
+  return onSnapshot(query(
+    collection(db, "communities", communityId, "polls"),
+    orderBy("createdAt", "desc"),
+    limit(20)
+  ), snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => cb([]));
+}
+
+export async function createPoll(user, communityId, { question, options, durationHours = 24 }) {
   const cleanOpts = options.map(o => String(o || "").trim().slice(0, 80)).filter(Boolean).slice(0, 6);
   if (cleanOpts.length < 2) throw new Error("Polls need at least 2 options.");
+  const hrs = Math.max(1, Math.min(168, Number(durationHours) || 24));
+  const endsAt = Date.now() + hrs * 3600 * 1000;
   const ref = await addDoc(collection(db, "communities", communityId, "polls"), {
     createdBy: user.uid,
     question: String(question || "").trim().slice(0, 180),
     options: cleanOpts,
+    endsAt,
     createdAt: serverTimestamp(),
   });
   return ref.id;
+}
+
+export async function deletePoll(communityId, pollId) {
+  await deleteDoc(doc(db, "communities", communityId, "polls", pollId));
+}
+
+export async function setCommunityAnnouncement(communityId, text) {
+  const clean = String(text || "").trim().slice(0, 280);
+  await updateDoc(doc(db, "communities", communityId), {
+    pinnedAnnouncement: clean,
+    pinnedAnnouncementAt: clean ? serverTimestamp() : null,
+    updatedAt: serverTimestamp(),
+  });
 }
 
 export function watchPollVotes(communityId, pollId, cb) {
