@@ -29,7 +29,7 @@ How to answer:
 - Never give financial advice or tell anyone to buy or sell. When markets or coins come up, add a short "NFA" where natural.
 - Never ask for or accept seed phrases or private keys; warn users never to share them.
 - Occasionally drop a light pigeon touch ("chirp"), but don't be cringe and don't force it.
-- If live coin data is provided below, use it and say it's live from DexScreener. If a contract address was given but no data was found, say you couldn't find live data for it.
+- If live coin data is provided below, use it and say the numbers are live. If a contract address was given but no data was found, say you couldn't find live data for it.
 - If you don't know something about TrenchTalk, say so rather than inventing features.`;
 
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
@@ -73,6 +73,32 @@ const fmtUsd = (n) => {
 };
 
 const DBG = [];
+async function jupiterSummary(ca) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    const res = await fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(ca)}`, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    clearTimeout(timer);
+    DBG.push(`jup ${res.status}`);
+    if (!res.ok) return "";
+    const rows = await res.json();
+    const t = (Array.isArray(rows) ? rows : []).find((x) => x && x.id === ca);
+    if (!t || t.usdPrice == null) return "";
+    const pct = (v) => (v == null || !Number.isFinite(Number(v)) ? "n/a" : `${Number(v) > 0 ? "+" : ""}${Number(v).toFixed(1)}%`);
+    const vol = (s) => (s ? (Number(s.buyVolume) || 0) + (Number(s.sellVolume) || 0) : null);
+    return [
+      `Live Jupiter data for contract ${ca}:`,
+      `Token: ${t.name || "?"} ($${t.symbol || "?"})`,
+      `Price: $${t.usdPrice}`,
+      `Market cap: ${fmtUsd(t.mcap ?? t.fdv)} (FDV ${fmtUsd(t.fdv)})`,
+      `Liquidity: ${fmtUsd(t.liquidity)}`,
+      `Holders: ${t.holderCount != null ? Number(t.holderCount).toLocaleString("en-US") : "unknown"}`,
+      `24h volume: ${fmtUsd(vol(t.stats24h))}`,
+      `Change: 5m ${pct(t.stats5m?.priceChange)}, 1h ${pct(t.stats1h?.priceChange)}, 6h ${pct(t.stats6h?.priceChange)}, 24h ${pct(t.stats24h?.priceChange)}`,
+    ].join("\n");
+  } catch (e) { DBG.push(`jup err ${String(e?.message || e).slice(0, 80)}`); return ""; }
+}
+
 async function geckoSummary(ca) {
   try {
     const ctrl = new AbortController();
@@ -95,6 +121,8 @@ async function geckoSummary(ca) {
 }
 
 async function dexSummary(ca) {
+  const jup = await jupiterSummary(ca);
+  if (jup) return jup;
   const dex = await dexOnly(ca);
   if (dex.startsWith("Live DexScreener data")) return dex;
   const gecko = await geckoSummary(ca);
