@@ -201,7 +201,8 @@ export async function onRequestPost({ request, env }) {
     const result = await runModel(env, { messages, max_tokens: 420, temperature: 0.5 });
     const reply = extractReply(result).trim();
     if (!reply) throw new Error("empty reply");
-    return json({ reply, ...(ca ? { contract: ca } : {}) });
+    const debug = new URL(request.url).searchParams.get("debug") === "1";
+    return json({ reply, ...(ca ? { contract: ca } : {}), ...(debug ? { live } : {}) });
   } catch (err) {
     return json({ error: "ai_unavailable", detail: String(err?.message || err).slice(0, 200), reply: "Chirp… my wings are tied right now. Try again in a moment." }, 502);
   }
