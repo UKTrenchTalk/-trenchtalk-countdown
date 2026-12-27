@@ -2587,3 +2587,11 @@
     transform: none !important;
   }
 }
+
+/* Inner pill inputs: no rectangular focus outline (focus shows on the pill) */
+.ttv2-shell :is(input, textarea):focus-visible,
+.ttv2-drawer :is(input, textarea):focus-visible,
+.tt-cm-create-modal :is(input, textarea):focus-visible,
+.tt-cm-view :is(input, textarea):focus-visible {
+  outline: none;
+}

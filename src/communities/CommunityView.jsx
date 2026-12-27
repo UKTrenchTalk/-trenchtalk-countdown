@@ -824,7 +824,16 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   useEffect(() => {
     const pill = document.querySelector(".tt30-rooms-row .tt30-room-pill.is-active") || document.querySelector(".tt-cm-pills .tt-cm-pill.is-active");
     const row = pill?.parentElement;
-    if (row && row.scrollWidth > row.clientWidth) row.scrollTo({ left: Math.max(0, pill.offsetLeft - row.clientWidth / 2 + pill.offsetWidth / 2), behavior: "smooth" });
+    if (row && row.scrollWidth > row.clientWidth) {
+      // Only scroll when the active room is actually out of view; centring it on open
+      // pushed the first rooms off the left edge and left them sliced.
+      const rowBox = row.getBoundingClientRect();
+      const pillBox = pill.getBoundingClientRect();
+      const left = pillBox.left - rowBox.left + row.scrollLeft;
+      const right = left + pillBox.width;
+      if (left < row.scrollLeft + 4) row.scrollTo({ left: Math.max(0, left - 8), behavior: "smooth" });
+      else if (right > row.scrollLeft + row.clientWidth - 4) row.scrollTo({ left: right - row.clientWidth + 8, behavior: "smooth" });
+    }
   }, [active, view]);
   useEffect(() => { if (focusId && active) { const id = focusId; setFocusId(null); setTimeout(() => revealPost(id), 300); } }, [focusId, active]);
   useEffect(() => watchMembership(communityId, user.uid, setMember), [communityId, user.uid]);

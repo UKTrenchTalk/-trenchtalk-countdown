@@ -384,7 +384,7 @@ const Composer = memo(forwardRef(function Composer({ placeholder, resetKey, send
 
   const canSend = Boolean(text.trim() || hasPhotos);
 
-  return <form className={`ttdm-composer ${hasReply ? "has-reply" : ""}`} onSubmit={submit}>
+  return <form className={`ttdm-composer ${hasReply ? "has-reply" : ""} ${canSend ? "has-content" : "is-empty"}`} onSubmit={submit}>
     {/* Photos: image/* with no "capture", so phones open the photo gallery / Photo Picker (not the Files app). */}
     <input ref={photoRef} type="file" hidden accept="image/*" multiple onChange={e => { const files = [...(e.target.files || [])]; e.target.value = ""; if (files.length) onPickPhotos(files); }} />
     <input ref={fileRef} type="file" hidden accept={FILE_ACCEPT} onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onAttach(file); }} />
@@ -1788,7 +1788,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
                   className={`ttdm-call-btn ${infoOpen ? "is-toggled" : ""}`}
                   title={infoOpen ? "Hide group info" : "Show group info"}
                   aria-label="Toggle group info"
-                  onClick={() => setInfoOpen((v) => !v)}
+                  onClick={() => { if (window.innerWidth <= 1100 && isGroup) { setGroupInfoOpen(true); return; } setInfoOpen((v) => !v); }}
                 >
                   <Icon name="more" size={18} />
                 </button>
@@ -1848,7 +1848,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
                   className={`ttdm-call-btn ${infoOpen ? "is-toggled" : ""}`}
                   title={infoOpen ? "Hide details" : "Show details"}
                   aria-label="Toggle conversation details"
-                  onClick={() => setInfoOpen((v) => !v)}
+                  onClick={() => { if (window.innerWidth <= 1100 && isGroup) { setGroupInfoOpen(true); return; } setInfoOpen((v) => !v); }}
                 >
                   <Icon name="more" size={18} />
                 </button>
@@ -1915,6 +1915,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
           </div>
         )}
 
+        <div className="ttdm-thread-stage">
         <div className="ttdm-message-scroll" ref={scrollRef} onScroll={handleScroll}>
           <div className="ttdm-content" ref={contentRef}>
             <div ref={topSentinelRef} className="ttdm-top-sentinel" aria-hidden="true" />
@@ -1960,6 +1961,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
         <button type="button" className={`tt25-jump ${awayFromBottom && !newBelow ? "is-on" : ""}`} aria-label="Jump to latest message" title="Jump to latest" tabIndex={awayFromBottom && !newBelow ? 0 : -1} onClick={jumpToLatest}>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
         </button>
+        </div>
 
         {contextMenu && <MessageMenu
           menu={contextMenu}

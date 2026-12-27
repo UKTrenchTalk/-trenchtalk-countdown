@@ -3198,3 +3198,66 @@ article[data-msg-id].is-flash .ttdm-bubble {
     padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
   }
 }
+
+/* =====================================================================
+   Mobile chat polish: jump button stays inside the thread, clean focus on
+   the composer pill, mic/send swap on phones, details panel reachable.
+   ===================================================================== */
+.ttdm-chat > .ttdm-thread-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ttdm-thread-stage > .ttdm-message-scroll { flex: 1 1 auto; min-height: 0; }
+.ttdm-thread-stage > .tt25-jump { bottom: 12px; right: 14px; }
+.ttdm-thread-stage > .ttdm-jump { bottom: 12px; }
+
+/* Inner textarea: no rectangular outline; the rounded pill shows focus instead */
+.ttdm-shell.tt44 .ttdm-composer textarea:focus,
+.ttdm-shell.tt44 .ttdm-composer textarea:focus-visible,
+.ttdm-shell.tt44 .ttdm-edit-box :is(input, textarea):focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.ttdm-shell.tt44 .ttdm-composer:focus-within {
+  border-color: color-mix(in srgb, var(--tt-primary) 55%, var(--tt-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tt-primary) 16%, transparent);
+}
+
+@media (max-width: 750px) {
+  /* Empty composer: mic only. With text or photos: send only. */
+  .ttdm-shell.tt44 .ttdm-composer.is-empty .ttdm-send { display: none; }
+  .ttdm-shell.tt44 .ttdm-composer.has-content .ttdm-mic-btn { display: none; }
+  .ttdm-shell.tt44 .ttdm-composer { gap: 2px; padding-left: 5px; padding-right: 5px; }
+  .ttdm-shell.tt44 .ttdm-composer :is(.ttdm-attach, .ttdm-file-btn, .ttdm-pay-btn, .ttdm-emoji, .ttdm-mic-btn, .ttdm-send) {
+    flex: 0 0 34px;
+    width: 34px;
+    min-width: 34px;
+    height: 36px;
+  }
+  .ttdm-shell.tt44 .ttdm-composer .ttdm-emoji-wrap { flex: 0 0 auto; }
+  .ttdm-shell.tt44 .ttdm-composer textarea { padding-left: 6px; padding-right: 4px; }
+}
+
+/* Details panel ("...") is a column only on wide screens; below 1100px show it
+   as an overlay sheet so the button actually opens something. */
+@media (max-width: 1100px) {
+  .ttdm-shell.tt44.ttdm-v3.has-info > .ttdm-info-drawer {
+    display: flex;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(380px, 100vw);
+    z-index: 120;
+    padding-top: calc(12px + env(safe-area-inset-top));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    box-shadow: -18px 0 44px -22px rgb(0 0 0 / .45);
+    animation: ttdm-slide .22s var(--tt-ease, ease);
+  }
+}
+@media (max-width: 750px) {
+  .ttdm-shell.tt44.ttdm-v3.has-info > .ttdm-info-drawer { width: 100vw; border-left: 0; }
+}
