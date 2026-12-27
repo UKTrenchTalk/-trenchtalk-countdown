@@ -76,11 +76,19 @@ async function dexSummary(ca) {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
-    const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(ca)}`, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    const headers = { Accept: "application/json", "User-Agent": "TrenchTalk-Yap/1.0 (+https://www.trenchtalk.live)" };
+    let res = await fetch(`https://api.dexscreener.com/tokens/v1/solana/${encodeURIComponent(ca)}`, { signal: ctrl.signal, headers });
+    let data = res.ok ? await res.json().catch(() => null) : null;
+    let list = Array.isArray(data) ? data : (Array.isArray(data?.pairs) ? data.pairs : null);
+    if (!list) {
+      res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(ca)}`, { signal: ctrl.signal, headers });
+      data = res.ok ? await res.json().catch(() => null) : null;
+      list = Array.isArray(data?.pairs) ? data.pairs : null;
+    }
     clearTimeout(timer);
-    if (!res.ok) return `Live data: DexScreener lookup for ${ca} failed.`;
-    const data = await res.json();
-    const pairs = (Array.isArray(data?.pairs) ? data.pairs : []).filter((p) => p && (!p.chainId || p.chainId === "solana"));
+    if (!list) return `Live data: DexScreener lookup for ${ca} failed.`;
+    const pairs = list.filter((p) => p && (!p.chainId || p.chainId === "solana")
+      && (!p.baseToken?.address || p.baseToken.address === ca || p.quoteToken?.address === ca));
     if (!pairs.length) return `Live data: DexScreener has no Solana pairs for contract ${ca}.`;
     pairs.sort((a, b) => (Number(b?.liquidity?.usd) || 0) - (Number(a?.liquidity?.usd) || 0));
     const p = pairs[0];
