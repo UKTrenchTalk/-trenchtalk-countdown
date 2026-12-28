@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { collection, doc, limit, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { UserName } from "../profiles/liveProfiles.jsx";
-import YapIcon from "./YapIcon.jsx";
+import { YapAvatar } from "./YapChat.jsx";
 
 const ms = (v) => (v?.toMillis ? v.toMillis() : 0);
 const when = (v) => { const t = ms(v); return t ? new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "just now"; };
@@ -38,7 +38,7 @@ export default function YapSquawks({ actor, onPickUser }) {
   return (
     <section className="tt-admin-section">
       <div className="tt-admin-section-head">
-        <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}><YapIcon size={22} /> Yap Squawks</h2>
+        <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="yap-squawk-avatar" aria-hidden="true"><YapAvatar /></span> Yap Squawks</h2>
       </div>
       <p className="tt-admin-muted">Messages Yap Auto-Mod blocked after the member had already been warned once. The blocked text was never posted.</p>
       <div className="tt-admin-filter">

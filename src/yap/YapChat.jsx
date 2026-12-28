@@ -2,6 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import YapIcon from "./YapIcon.jsx";
+
+// Real full-colour Yap pigeon portrait, shown only inside the Yap chat and Auto-Mod cards.
+export function YapAvatar() {
+  return <img className="yap-photo" src="/yap-avatar.webp" alt="" width="256" height="256" decoding="async" draggable="false" />;
+}
 import "./yap.css";
 
 const STORE_KEY = "tt-yap-chat-v1";
@@ -43,7 +48,7 @@ export function YapLauncher({ variant = "sidebar", onClick }) {
 function Bubble({ role, content }) {
   return (
     <div className={`yap-msg is-${role}`}>
-      {role === "assistant" && <span className="yap-msg-avatar" aria-hidden="true"><YapIcon size={18} stroke={1.9} /></span>}
+      {role === "assistant" && <span className="yap-msg-avatar" aria-hidden="true"><YapAvatar /></span>}
       <div className="yap-bubble">{content}</div>
     </div>
   );
@@ -117,7 +122,7 @@ export default function YapChat({ open, onClose }) {
       <button type="button" className="yap-backdrop" aria-label="Close Yap" onClick={onClose} />
       <section className="yap-panel" role="dialog" aria-modal="true" aria-labelledby="yap-title">
         <header className="yap-head">
-          <span className="yap-head-avatar" aria-hidden="true"><YapIcon size={24} stroke={1.8} /></span>
+          <span className="yap-head-avatar" aria-hidden="true"><YapAvatar /></span>
           <div className="yap-head-text">
             <strong id="yap-title">Yap <span>· TrenchTalk AI</span></strong>
             <small>Crypto &amp; site help · not financial advice</small>
@@ -133,7 +138,7 @@ export default function YapChat({ open, onClose }) {
         <div className="yap-list" ref={listRef} aria-live="polite">
           {messages.length === 0 && (
             <div className="yap-intro">
-              <span className="yap-intro-avatar" aria-hidden="true"><YapIcon size={40} stroke={1.6} /></span>
+              <span className="yap-intro-avatar" aria-hidden="true"><YapAvatar /></span>
               <h2>Chirp! I'm Yap.</h2>
               <p>TrenchTalk's carrier pigeon. Ask me about crypto, Solana, memecoins, rug-check stats, or how anything on TrenchTalk works. Paste a contract address and I'll fetch live numbers.</p>
             </div>
@@ -141,7 +146,7 @@ export default function YapChat({ open, onClose }) {
           {messages.map((m, i) => <Bubble key={i} role={m.role} content={m.content} />)}
           {busy && (
             <div className="yap-msg is-assistant" aria-label="Yap is typing">
-              <span className="yap-msg-avatar" aria-hidden="true"><YapIcon size={18} stroke={1.9} /></span>
+              <span className="yap-msg-avatar" aria-hidden="true"><YapAvatar /></span>
               <div className="yap-bubble yap-typing"><i /><i /><i /><span>chirping…</span></div>
             </div>
           )}
@@ -193,7 +198,7 @@ export function YapModNotice() {
   const squawk = notice.level === "squawk";
   return createPortal(
     <div className={`yap-mod ${squawk ? "is-squawk" : "is-warning"}`} role="alertdialog" aria-live="assertive" aria-label="Yap Auto-Mod" key={notice.key}>
-      <span className="yap-mod-avatar" aria-hidden="true"><YapIcon size={26} stroke={1.8} /></span>
+      <span className="yap-mod-avatar" aria-hidden="true"><YapAvatar /></span>
       <div className="yap-mod-text">
         <strong>Yap Auto-Mod</strong>
         <p>{notice.message}</p>
