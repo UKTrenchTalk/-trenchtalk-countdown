@@ -2501,213 +2501,125 @@ useEffect(() => {
             <YapLauncher variant="sidebar" onClick={() => { setYapOpen(true); setMobileSidebarOpen(false); }} />
           </nav>
 
-          <div className="tt-nav-panel tt-nav-panel--social" aria-label="Social Hub" aria-hidden={!socialHubOpen}>
-            <div className="tt-hub-head">
-              <button
-                type="button"
-                className="tt-hub-back-btn"
-                title="Back to main navigation"
-                aria-label="Back to main navigation"
-                tabIndex={socialHubOpen ? 0 : -1}
-                onClick={() => setSocialHubOpen(false)}
-              >
-                <Icon name="back" size={16} stroke={2.4} />
-              </button>
-              <span className="tt-hub-title">Social Hub</span>
-              <span className={`tt-hub-head-pill ${socialCounts.liveCount > 0 ? "is-live" : ""}`}>
-                {socialCounts.liveCount > 0 ? (
-                  <><span className="tt-hub-head-dot" />{socialCounts.liveCount} live</>
-                ) : (
-                  "4"
-                )}
-              </span>
-            </div>
-
-            <div className="tt-hub-bento">
-              {[
-                { id: "messages", layout: "is-wide is-messages", icon: "mail", title: "Messages", label: "Messages" },
-                { id: "live", layout: "is-square is-live", icon: "live", title: "Live Streams", label: "Live" },
-                { id: "rooms", layout: "is-square is-rooms", icon: "headphones", title: "Voice Rooms", label: "Rooms" },
-                { id: "communities", layout: "is-wide is-communities", icon: "users", title: "Communities", label: "Communities" },
-              ].map((tile) => {
-                const isActive = activePage === tile.id;
-                const isWide = tile.layout.includes("is-wide");
-                const liveOn = tile.id === "live" && socialCounts.liveCount > 0;
-                const roomsOn = tile.id === "rooms" && socialCounts.roomCount > 0;
-                const msgOn = tile.id === "messages" && unreadMessageCount > 0;
-                const hasCall = Boolean(incomingCall || outgoingCall);
-                const connectedHere =
-                  (tile.id === "live" && hasActiveStream) ||
-                  (tile.id === "rooms" && hasActiveRoom) ||
-                  (tile.id === "messages" && hasCall);
-                return (
-                  <button
-                    key={tile.id}
-                    type="button"
-                    title={tile.title}
-                    tabIndex={socialHubOpen ? 0 : -1}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`tt-bento-card ${tile.layout} ${isActive ? "active" : ""} ${connectedHere ? "is-connected" : ""}`}
-                    onPointerEnter={() => prefetchPage(tile.id)}
-                    onFocus={() => prefetchPage(tile.id)}
-                    onClick={() => { navigate(tile.id); setMobileSidebarOpen(false); }}
-                  >
-                    {isWide ? (
-                      <>
-                        <span className="tt-bento-glyph">
-                          <Icon name={tile.icon} size={23} stroke={2} />
-                          {tile.id === "communities" && <MentionDot match={n => n.surface === "community"} className="is-nav" />}
-                          {tile.id === "messages" && !msgOn && <MentionDot match={n => n.surface === "dm"} className="is-nav" />}
-                        </span>
-                        <span className="tt-bento-label">{tile.label}</span>
-                        {tile.id === "messages" && hasCall ? (
-                          <span className="tt-bento-session-pill is-call" aria-label="In active call">
-                            <span className="tt-hub-room-dot" />In Call
-                          </span>
-                        ) : msgOn ? (
-                          <span className="tt-bento-badge" aria-label={`${unreadMessageCount} unread messages`}>
-                            {unreadMessageCount > 99 ? "99+" : unreadMessageCount}
-                          </span>
-                        ) : (
-                          <span className="tt-bento-arrow" aria-hidden="true">
-                            <Icon name="chevron" size={16} stroke={2.2} />
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <div className="tt-bento-top">
-                          <span className="tt-bento-glyph">
-                            <Icon name={tile.icon} size={26} stroke={1.95} />
-                          </span>
-                          {tile.id === "live" && (
-                            hasActiveStream ? (
-                              <span className="tt-bento-session-pill is-live" aria-label="Watching or hosting live stream">
-                                <span className="tt-hub-live-dot" />On Air
-                              </span>
-                            ) : liveOn ? (
-                              <span className="tt-bento-badge is-live" aria-label={`${socialCounts.liveCount} live streams`}>
-                                <span className="tt-hub-live-dot" />{socialCounts.liveCount}
-                              </span>
-                            ) : (
-                              <span className="tt-bento-live-dot" aria-hidden="true" />
-                            )
-                          )}
-                          {tile.id === "rooms" && (
-                            hasActiveRoom ? (
-                              <span className="tt-bento-session-pill is-room" aria-label="Connected to open room">
-                                <span className="tt-hub-room-dot" />In Room
-                              </span>
-                            ) : roomsOn ? (
-                              <span className="tt-bento-badge is-rooms" aria-label={`${socialCounts.roomCount} open rooms`}>
-                                <span className="tt-hub-room-dot" />{socialCounts.roomCount}
-                              </span>
-                            ) : (
-                              <span className="tt-bento-arrow" aria-hidden="true">
-                                <Icon name="chevron" size={15} stroke={2.2} />
-                              </span>
-                            )
-                          )}
-                        </div>
-                        <span className="tt-bento-label">{tile.label}</span>
-                      </>
+          <nav className="tt-navigation tt-nav-panel tt-nav-panel--social tt-hub-list" aria-label="Social Hub" aria-hidden={!socialHubOpen}>
+            <button
+              type="button"
+              className="tt-nav-item tt-hub-row-head"
+              title="Back to main navigation"
+              aria-label="Back to main navigation"
+              tabIndex={socialHubOpen ? 0 : -1}
+              onClick={() => setSocialHubOpen(false)}
+            >
+              <span className="tt-nav-icon"><Icon name="back" /></span>
+              <span className="tt-nav-label">Social</span>
+            </button>
+            <div className="tt-hub-row-divider" aria-hidden="true" />
+            {[
+              { id: "messages", icon: "mail", title: "Messages", label: "Messages" },
+              { id: "communities", icon: "users", title: "Communities", label: "Communities" },
+              { id: "live", icon: "live", title: "Live Streams", label: "Live" },
+              { id: "rooms", icon: "headphones", title: "Voice Rooms", label: "Rooms" },
+            ].map((tile) => {
+              const isActive = activePage === tile.id;
+              const hasCall = Boolean(incomingCall || outgoingCall);
+              const connectedHere = (tile.id === "live" && hasActiveStream) || (tile.id === "rooms" && hasActiveRoom) || (tile.id === "messages" && hasCall);
+              const count = tile.id === "live" ? socialCounts.liveCount : tile.id === "rooms" ? socialCounts.roomCount : 0;
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  title={tile.title}
+                  tabIndex={socialHubOpen ? 0 : -1}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`tt-nav-item ${isActive ? "active" : ""} ${connectedHere ? "is-connected" : ""}`}
+                  onPointerEnter={() => prefetchPage(tile.id)}
+                  onFocus={() => prefetchPage(tile.id)}
+                  onClick={() => { navigate(tile.id); setMobileSidebarOpen(false); }}
+                >
+                  <span className="tt-nav-icon">
+                    <Icon name={tile.icon} />
+                    {tile.id === "communities" && <MentionDot match={n => n.surface === "community"} className="is-nav" />}
+                    {tile.id === "messages" && !unreadMessageCount && <MentionDot match={n => n.surface === "dm"} className="is-nav" />}
+                    {tile.id === "messages" && unreadMessageCount > 0 && (
+                      <span className="tt-nav-badge" aria-label={`${unreadMessageCount} unread messages`}>
+                        {unreadMessageCount > 99 ? "99+" : unreadMessageCount}
+                      </span>
                     )}
-                  </button>
-                );
-              })}
-            </div>
+                  </span>
+                  <span className="tt-nav-label">{tile.label}</span>
+                  {connectedHere ? (
+                    <span className={`tt-hub-row-meta is-${tile.id}`} aria-label="Connected"><span className="tt-hub-row-dot" />{tile.id === "messages" ? "Call" : tile.id === "live" ? "On Air" : "In"}</span>
+                  ) : count > 0 ? (
+                    <span className={`tt-hub-row-meta is-${tile.id}`} aria-label={`${count} ${tile.id === "live" ? "live streams" : "open rooms"}`}><span className="tt-hub-row-dot" />{count}</span>
+                  ) : null}
+                </button>
+              );
+            })}
+            <div className="tt-hub-row-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className="tt-nav-item tt-hub-row-action"
+              title="Go Live"
+              tabIndex={socialHubOpen ? 0 : -1}
+              onPointerEnter={() => prefetchPage("live")}
+              onClick={() => { setOpenLiveStudio(true); navigate("live"); setMobileSidebarOpen(false); }}
+            >
+              <span className="tt-nav-icon"><Icon name="live" /></span>
+              <span className="tt-nav-label">Go Live</span>
+            </button>
+            <button
+              type="button"
+              className="tt-nav-item tt-hub-row-action"
+              title="Start Room"
+              tabIndex={socialHubOpen ? 0 : -1}
+              onPointerEnter={() => prefetchPage("rooms")}
+              onClick={() => { setOpenCreateRoom(true); navigate("rooms"); setMobileSidebarOpen(false); }}
+            >
+              <span className="tt-nav-icon"><Icon name="plus" /></span>
+              <span className="tt-nav-label">Start Room</span>
+            </button>
+          </nav>
 
-            <div className="tt-hub-divider" aria-hidden="true" />
-
-            <div className="tt-hub-actions">
-              <button
-                type="button"
-                className="tt-hub-action-pill is-golive"
-                tabIndex={socialHubOpen ? 0 : -1}
-                onPointerEnter={() => prefetchPage("live")}
-                onClick={() => {
-                  setOpenLiveStudio(true);
-                  navigate("live");
-                  setMobileSidebarOpen(false);
-                }}
-              >
-                <span className="tt-hub-action-dot" aria-hidden="true" />
-                <span>Go Live</span>
-              </button>
-              <button
-                type="button"
-                className="tt-hub-action-pill is-room"
-                tabIndex={socialHubOpen ? 0 : -1}
-                onPointerEnter={() => prefetchPage("rooms")}
-                onClick={() => {
-                  setOpenCreateRoom(true);
-                  navigate("rooms");
-                  setMobileSidebarOpen(false);
-                }}
-              >
-                <Icon name="plus" size={14} stroke={2.5} />
-                <span>Start Room</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="tt-nav-panel tt-nav-panel--social tt-nav-panel--tools" aria-label="Tools Hub" aria-hidden={!toolsHubOpen}>
-            <div className="tt-hub-head">
-              <button
-                type="button"
-                className="tt-hub-back-btn"
-                title="Back to main navigation"
-                aria-label="Back to main navigation"
-                tabIndex={toolsHubOpen ? 0 : -1}
-                onClick={() => setToolsHubOpen(false)}
-              >
-                <Icon name="back" size={16} stroke={2.4} />
-              </button>
-              <span className="tt-hub-title">Tools Hub</span>
-              <span className="tt-hub-head-pill">4</span>
-            </div>
-
-            <div className="tt-hub-bento">
-              {[
-                { id: "tools-search", layout: "is-wide is-tool", icon: "search", title: "TrenchSearch — crypto-only search", label: "Search", word: "SEARCH" },
-                { id: "tools-scan", layout: "is-square is-tool", icon: "shield", title: "TrenchScan — rug & CA safety scanner", label: "Scan", word: "SCAN" },
-                { id: "tools-track", layout: "is-square is-tool", icon: "trending", title: "TrenchTrack — wallet tracker", label: "Track", word: "TRACK" },
-                { id: "tools-calc", layout: "is-wide is-tool", icon: "calc", title: "TrenchCalc — PnL & market-cap calculator", label: "Calc", word: "CALC" },
-              ].map((tile) => {
-                const isActive = activePage === tile.id;
-                const isWide = tile.layout.includes("is-wide");
-                return (
-                  <button
-                    key={tile.id}
-                    type="button"
-                    title={tile.title}
-                    tabIndex={toolsHubOpen ? 0 : -1}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`tt-bento-card ${tile.layout} ${isActive ? "active" : ""}`}
-                    onPointerEnter={() => prefetchPage(tile.id)}
-                    onFocus={() => prefetchPage(tile.id)}
-                    onClick={() => { navigate(tile.id); setMobileSidebarOpen(false); }}
-                  >
-                    {isWide ? (
-                      <>
-                        <span className="tt-bento-glyph"><Icon name={tile.icon} size={23} stroke={2} /></span>
-                        <span className="tt-bento-label">{tile.label}<small className="tt-bento-sub">TRENCH{tile.word}</small></span>
-                        <span className="tt-bento-arrow" aria-hidden="true"><Icon name="chevron" size={16} stroke={2.2} /></span>
-                      </>
-                    ) : (
-                      <>
-                        <div className="tt-bento-top">
-                          <span className="tt-bento-glyph"><Icon name={tile.icon} size={26} stroke={1.95} /></span>
-                          <span className="tt-bento-arrow" aria-hidden="true"><Icon name="chevron" size={15} stroke={2.2} /></span>
-                        </div>
-                        <span className="tt-bento-label">{tile.label}<small className="tt-bento-sub">TRENCH{tile.word}</small></span>
-                      </>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <nav className="tt-navigation tt-nav-panel tt-nav-panel--social tt-nav-panel--tools tt-hub-list" aria-label="Tools Hub" aria-hidden={!toolsHubOpen}>
+            <button
+              type="button"
+              className="tt-nav-item tt-hub-row-head"
+              title="Back to main navigation"
+              aria-label="Back to main navigation"
+              tabIndex={toolsHubOpen ? 0 : -1}
+              onClick={() => setToolsHubOpen(false)}
+            >
+              <span className="tt-nav-icon"><Icon name="back" /></span>
+              <span className="tt-nav-label">Tools</span>
+            </button>
+            <div className="tt-hub-row-divider" aria-hidden="true" />
+            {[
+              { id: "tools-search", icon: "search", title: "TrenchSearch — crypto-only search", label: "Search" },
+              { id: "tools-scan", icon: "shield", title: "TrenchScan — rug & CA safety scanner", label: "Scan" },
+              { id: "tools-track", icon: "trending", title: "TrenchTrack — wallet tracker", label: "Track" },
+              { id: "tools-calc", icon: "calc", title: "TrenchCalc — PnL & market-cap calculator", label: "Calc" },
+            ].map((tile) => {
+              const isActive = activePage === tile.id;
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  title={tile.title}
+                  tabIndex={toolsHubOpen ? 0 : -1}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`tt-nav-item ${isActive ? "active" : ""}`}
+                  onPointerEnter={() => prefetchPage(tile.id)}
+                  onFocus={() => prefetchPage(tile.id)}
+                  onClick={() => { navigate(tile.id); setMobileSidebarOpen(false); }}
+                >
+                  <span className="tt-nav-icon">
+                    <Icon name={tile.icon} />
+                  </span>
+                  <span className="tt-nav-label">{tile.label}</span>
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
         <div className="tt-profile-area" data-tour="profile" onPointerEnter={() => { prefetchPage("profile"); prefetchPage("profile-settings"); }}>

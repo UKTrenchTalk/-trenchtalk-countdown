@@ -1070,3 +1070,15 @@
 @media (max-width: 380px) {
   .tt-tabbar-track--main .tt-tabbar-item { font-size: 10px; }
 }
+
+/* TC-129: hub panels use the exact main sidebar row style */
+.tt-dashboard .tt-hub-list { display: flex; flex-direction: column; }
+.tt-dashboard .tt-hub-row-head .tt-nav-label { font-weight: 800; }
+.tt-dashboard .tt-hub-row-divider { height: 1px; margin: 6px 14px; background: color-mix(in srgb, var(--tt-sidebar-text, currentColor) 12%, transparent); flex: none; }
+.tt-dashboard .tt-hub-row-action { opacity: .82; }
+.tt-dashboard .tt-hub-row-action:hover { opacity: 1; }
+.tt-dashboard .tt-hub-row-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; opacity: .85; }
+.tt-dashboard .tt-hub-row-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tt-accent, #9cff3a); }
+.tt-dashboard .tt-hub-row-meta.is-live .tt-hub-row-dot { background: #e5484d; box-shadow: 0 0 6px #e5484d; }
+.tt-dashboard.tt-sidebar-collapsed .tt-hub-row-meta, .tt-dashboard.tt-sidebar-collapsed .tt-hub-row-divider { display: none; }
+@media (max-width: 1180px) and (min-width: 751px) { .tt-dashboard .tt-hub-row-meta, .tt-dashboard .tt-hub-row-divider { display: none; } }
