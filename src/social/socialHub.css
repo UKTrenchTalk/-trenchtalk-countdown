@@ -1062,7 +1062,10 @@
   }
   .tt-tabbar .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon .tt-icon { stroke-width: 2.3; }
   .tt-tabbar .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon::after { display: none; }
-  .tt-tabbar .tt-tabbar-back-pill { color: var(--tt-sidebar-text); }
+  /* TC-130: the back pill is a light --tt-surface-2 circle, so the arrow must use the page text
+     colour (dark on light themes). --tt-sidebar-text is pale and made it invisible. */
+  .tt-tabbar .tt-tabbar-back-pill { color: var(--tt-text); }
+  .tt-tabbar .tt-tabbar-back-pill .tt-icon { stroke: currentColor; }
   /* Five main tabs: keep icons + labels comfortable down to 360px phones. */
   .tt-tabbar-track--main .tt-tabbar-icon { width: min(56px, 100%); }
   .tt-tabbar-track--main .tt-tabbar-item { min-width: 0; padding: 0 1px; }
