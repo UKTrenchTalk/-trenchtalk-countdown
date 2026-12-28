@@ -4198,3 +4198,24 @@
   .ttsh-modal { gap: 12px; padding: 18px 20px; }
   .ttsh-modal form { gap: 11px; }
 }
+
+/* TC-126: Social modals always sit above the mobile bottom tab bar (z-index 45). */
+.ttsh-modal-backdrop, .ttsh-modal-bg { z-index: 1000; }
+@media (max-width: 750px) {
+  .ttsh-modal-backdrop {
+    padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    align-items: center;
+  }
+  .ttsh-modal {
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 22px;
+  }
+  /* Filter / topic tag pills wrap onto neat rows instead of scrolling sideways. */
+  .ttsh-filters, .ttsh-modal .ttsh-filters {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    row-gap: 8px;
+  }
+}

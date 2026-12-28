@@ -2608,3 +2608,8 @@
   .tt-cm-view .tt30-rail .tt30-pins li,
   .tt-cm-view .tt30-rail .tt30-pins li > button { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 }
+
+/* TC-126: community category pills wrap onto neat rows on phones instead of scrolling sideways. */
+@media (max-width: 750px) {
+  .ttv2-cat-pills { flex-wrap: wrap; overflow-x: visible; row-gap: 7px; }
+}

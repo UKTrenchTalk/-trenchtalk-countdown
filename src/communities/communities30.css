@@ -270,3 +270,13 @@
   .tt30-topbar-actions .tt-cm-servermenu { display: flex; align-items: center; align-self: center; }
   .tt30-topbar-actions .tt-cm-servermenu-button { box-sizing: border-box; display: grid !important; place-items: center; flex: none; width: 36px !important; height: 36px !important; min-height: 0 !important; padding: 0 !important; line-height: 1; }
 }
+
+/* TC-126: category pills + hashtag rows wrap on phones instead of scrolling sideways. */
+@media (max-width: 750px) {
+  .tt30-filters, .tt30-tagrow, .tt30-tags {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    row-gap: 6px;
+  }
+  .tt30-rooms-row { flex-wrap: wrap; overflow-x: visible; row-gap: 6px; }
+}

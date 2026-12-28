@@ -369,3 +369,14 @@
   .tl-stats-out { grid-template-columns: 1fr; }
   .tl-fields { grid-template-columns: 1fr; }
 }
+
+/* TC-126: dApp dock chips and calc mode tabs wrap on phones instead of scrolling sideways. */
+@media (max-width: 750px) {
+  .tl-dock, .tl-hero .tl-dock {
+    flex-wrap: wrap;
+    justify-content: center;
+    overflow-x: visible;
+  }
+  .tl-modes { flex-wrap: wrap; justify-content: center; overflow-x: visible; border-radius: 22px; }
+  .tl-modes button { flex: 0 1 auto; }
+}

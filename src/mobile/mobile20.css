@@ -6,7 +6,7 @@
 
 /* Every page fades up when it opens (phones and desktop). */
 @keyframes tt20-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.tt-dashboard .tt-page > * { animation: tt20-enter .18s var(--tt-ease, cubic-bezier(.2,.8,.2,1)) forwards; }
+.tt-dashboard .tt-page > * { animation: tt20-enter .18s var(--tt-ease, cubic-bezier(.2,.8,.2,1)) backwards; }
 
 /* Desktop touches: feed list reads as one card, softer media. */
 @media (min-width: 751px) {
@@ -166,3 +166,8 @@
     background: var(--tt-bg);
   }
 }
+
+/* TC-126: the page fade kept fill-mode forwards, and a filled opacity animation makes the page a
+   stacking context, which trapped position:fixed modals (Go Live Studio, Start an Open Room)
+   underneath the bottom tab bar. Backwards fill looks identical but leaves no fill after the fade. */
+.tt-dashboard .tt-page > * { animation-fill-mode: backwards; }

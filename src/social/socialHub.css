@@ -545,7 +545,7 @@
     will-change: transform, opacity;
   }
   .tt-tabbar-track--main {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr)); /* TC-126: Home | Explore | Social | Tools | Alerts */
     transform: translate3d(0, 0, 0);
     opacity: 1;
     pointer-events: auto;
@@ -1002,6 +1002,8 @@
 
 /* Phone: bottom bar morphs into the Tools bar (same motion as the Social bar) */
 @media (max-width: 750px) {
+  /* TC-126: the Tools track used to share .tt-tabbar-track--social, so opening Social slid the
+     Tools bar in on top of the Social bar. It now has its own class and its own layout. */
   .tt-tabbar-track--tools {
     grid-template-columns: 46px repeat(4, minmax(0, 1fr));
     gap: 2px;
@@ -1028,4 +1030,43 @@
   .tt-tabbar-track--tools .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon { color: var(--tt-sidebar-text); }
   :root[data-tt-theme="light"] .tt-tabbar-track--tools .tt-tabbar-item.is-social-slot.active,
   :root[data-tt-theme="light"] .tt-tabbar-track--tools .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon { color: var(--tt-primary); }
+}
+
+/* TC-126: Social Hub + Tools Hub morphed bottom-bar buttons use the exact colours of the main
+   bottom-bar buttons (sidebar muted / sidebar text, accent active pill) on every theme. */
+@media (max-width: 750px) {
+  .tt-tabbar .tt-tabbar-track--social .tt-tabbar-item,
+  .tt-tabbar .tt-tabbar-track--tools .tt-tabbar-item,
+  .tt-tabbar .tt-tabbar-item.is-social-slot {
+    color: var(--tt-sidebar-muted);
+  }
+  .tt-tabbar .tt-tabbar-track--social .tt-tabbar-item.active,
+  .tt-tabbar .tt-tabbar-track--tools .tt-tabbar-item.active,
+  .tt-tabbar .tt-tabbar-item.is-social-slot.active {
+    color: var(--tt-sidebar-text);
+  }
+  .tt-tabbar .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon,
+  .tt-tabbar .tt-tabbar-track--tools .tt-tabbar-item.active .tt-tabbar-icon {
+    background: color-mix(in srgb, var(--tt-accent) 22%, transparent);
+    color: var(--tt-accent);
+  }
+  :root[data-tt-theme="light"] .tt-tabbar .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon,
+  :root[data-tt-theme="light"] .tt-tabbar .tt-tabbar-track--tools .tt-tabbar-item.active .tt-tabbar-icon {
+    background: var(--tt-accent-soft);
+    color: var(--tt-primary);
+  }
+  :root[data-tt-theme="mono"] .tt-tabbar .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon,
+  :root[data-tt-theme="mono"] .tt-tabbar .tt-tabbar-track--tools .tt-tabbar-item.active .tt-tabbar-icon {
+    background: color-mix(in srgb, var(--tt-sidebar-text) 14%, transparent);
+    color: var(--tt-sidebar-text);
+  }
+  .tt-tabbar .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon .tt-icon { stroke-width: 2.3; }
+  .tt-tabbar .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon::after { display: none; }
+  .tt-tabbar .tt-tabbar-back-pill { color: var(--tt-sidebar-text); }
+  /* Five main tabs: keep icons + labels comfortable down to 360px phones. */
+  .tt-tabbar-track--main .tt-tabbar-icon { width: min(56px, 100%); }
+  .tt-tabbar-track--main .tt-tabbar-item { min-width: 0; padding: 0 1px; }
+}
+@media (max-width: 380px) {
+  .tt-tabbar-track--main .tt-tabbar-item { font-size: 10px; }
 }

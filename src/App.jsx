@@ -248,6 +248,7 @@ const mobileTabs = [
   { id: "home", icon: "home", label: "Home" },
   { id: "explore", icon: "search", label: "Explore" },
   { id: "social", icon: "social", label: "Social" },
+  { id: "tools", icon: "tools", label: "Tools" }, // TC-126: Tools on the phone bottom bar
   { id: "notifications", icon: "bell", label: "Alerts" },
 ];
 
@@ -3373,23 +3374,28 @@ useEffect(() => {
         <div className="tt-tabbar-track tt-tabbar-track--main" aria-hidden={mobileSocialOpen || mobileToolsOpen}>
           {mobileTabs.map((item) => {
             const isSocialActive = item.id === "social" && (mobileSocialOpen || SOCIAL_HUB_PAGES.includes(activePage));
+            const isToolsActive = item.id === "tools" && (mobileToolsOpen || TOOLS_PAGES.includes(activePage));
             return (
               <button
                 key={item.id}
                 type="button"
                 tabIndex={mobileSocialOpen || mobileToolsOpen ? -1 : 0}
-                className={`tt-tabbar-item ${item.id === "create" ? "is-create" : ""} ${activePage === item.id || isSocialActive ? "active" : ""}`}
+                className={`tt-tabbar-item ${item.id === "create" ? "is-create" : ""} ${activePage === item.id || isSocialActive || isToolsActive ? "active" : ""}`}
                 data-tour={item.id}
-                aria-current={activePage === item.id || isSocialActive ? "page" : undefined}
-                aria-expanded={item.id === "social" ? mobileSocialOpen : undefined}
+                aria-current={activePage === item.id || isSocialActive || isToolsActive ? "page" : undefined}
+                aria-expanded={item.id === "social" ? mobileSocialOpen : item.id === "tools" ? mobileToolsOpen : undefined}
                 aria-label={item.label}
-                onPointerEnter={() => item.id === "social" ? SOCIAL_HUB_PAGES.forEach(prefetchPage) : prefetchPage(item.id)}
-                onFocus={() => item.id === "social" ? SOCIAL_HUB_PAGES.forEach(prefetchPage) : prefetchPage(item.id)}
+                onPointerEnter={() => item.id === "social" ? SOCIAL_HUB_PAGES.forEach(prefetchPage) : item.id === "tools" ? prefetchPage("tools-search") : prefetchPage(item.id)}
+                onFocus={() => item.id === "social" ? SOCIAL_HUB_PAGES.forEach(prefetchPage) : item.id === "tools" ? prefetchPage("tools-search") : prefetchPage(item.id)}
                 onClick={() => {
                   setMobileSidebarOpen(false);
                   if (item.id === "social") {
                     SOCIAL_HUB_PAGES.forEach(prefetchPage);
+                    setMobileToolsOpen(false);
                     setMobileSocialOpen(true);
+                  } else if (item.id === "tools") {
+                    // TC-126: morph the bottom bar into Search / Scan / Track / Calc and open TRENCHSEARCH.
+                    navigate("tools");
                   } else {
                     setMobileSocialOpen(false);
                     navigate(item.id);
@@ -3453,7 +3459,7 @@ useEffect(() => {
             );
           })}
         </div>
-        <div className="tt-tabbar-track tt-tabbar-track--social tt-tabbar-track--tools" aria-hidden={!mobileToolsOpen || mobileSocialOpen}>
+        <div className="tt-tabbar-track tt-tabbar-track--tools" aria-hidden={!mobileToolsOpen || mobileSocialOpen}>
           <button
             type="button"
             tabIndex={mobileToolsOpen && !mobileSocialOpen ? 0 : -1}
