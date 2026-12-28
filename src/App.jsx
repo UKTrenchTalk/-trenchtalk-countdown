@@ -16,6 +16,9 @@ const loadCommunitiesPage = () => import("./communities/CommunitiesPage.jsx");
 const loadLiveStreamsPage = () => import("./social/LiveStreamsPage.jsx");
 const loadVoiceRoomsPage = () => import("./social/VoiceRoomsPage.jsx");
 const loadCallOverlay = () => import("./social/CallOverlay.jsx");
+const loadToolsPage = () => import("./tools/ToolsPage.jsx"); // Tools Hub
+const ToolsPage = lazy(loadToolsPage);
+const TOOLS_PAGES = ["tools-search", "tools-scan", "tools-track", "tools-calc"];
 
 const PAGE_LOADERS = {
   messages: loadMessages,
@@ -30,6 +33,10 @@ const PAGE_LOADERS = {
   admin: loadAdminPage,
   premium: loadPremiumPage,
   legal: loadLegalPage,
+  "tools-search": loadToolsPage,
+  "tools-scan": loadToolsPage,
+  "tools-track": loadToolsPage,
+  "tools-calc": loadToolsPage,
 };
 const _prefetched = new Set();
 function prefetchPage(page) {
@@ -159,6 +166,7 @@ const writeLocal = (key, value) => { try { localStorage.setItem(key, value); } c
 function LegalLinks({ onOpen }) {
   return (
     <nav className="tt-legal-links" aria-label="Legal">
+      <a href="/about/" className="tt-legal-about">About</a>
       {LEGAL_NAV_LINKS.map(item => <button key={item.id} type="button" onClick={() => onOpen(item.id)}>{item.short}</button>)}
     </nav>
   );
@@ -230,7 +238,7 @@ const navigation = [
   { id: "explore", icon: "search", label: "Explore" },
   { id: "notifications", icon: "bell", label: "Notifications" },
   { id: "social", icon: "social", label: "Social" },
-  { id: "bookmarks", icon: "bookmark", label: "Saved" },
+  { id: "tools", icon: "tools", label: "Tools" }, // Tools Hub replaces Saved (Saved now lives on your Profile)
   { id: "wallet", icon: "wallet", label: "Wallet" }, // out28: Wallet moved here from the profile menus
   { id: "premium", icon: "spark", label: "Premium" }, // TC-46
 ].filter((item) => PREMIUM_ENABLED || item.id !== "premium"); // TC-100
@@ -715,7 +723,7 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
     }
   }, []);
 
-  const [activePage, setActivePage] = useState(() => (["communities", "messages", "live", "rooms", "notifications", "wallet", "premium"].includes(initialLink.page) ? initialLink.page : initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? "post" : "home"));
+  const [activePage, setActivePage] = useState(() => (["communities", "messages", "live", "rooms", "notifications", "wallet", "premium", ...TOOLS_PAGES].includes(initialLink.page) ? initialLink.page : initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? "post" : "home"));
   const [activePost, setActivePost] = useState(() => (initialLink.page === "post" && /^[A-Za-z0-9]{1,40}$/.test(initialLink.post) ? { id: initialLink.post, reply: false } : null));
   const postReturnRef = useRef("home");
   const [activeCommunityId, setActiveCommunityId] = useState(() => (initialLink.page === "communities" && /^[a-z0-9_-]{2,64}$/i.test(initialLink.community) ? initialLink.community : null));
@@ -730,6 +738,8 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [socialHubOpen, setSocialHubOpen] = useState(() => SOCIAL_HUB_PAGES.includes(initialLink.page));
   const [mobileSocialOpen, setMobileSocialOpen] = useState(() => SOCIAL_HUB_PAGES.includes(initialLink.page));
+  const [toolsHubOpen, setToolsHubOpen] = useState(() => TOOLS_PAGES.includes(initialLink.page));
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(() => TOOLS_PAGES.includes(initialLink.page));
   const [socialCounts, setSocialCounts] = useState({ liveCount: 0, roomCount: 0 });
   const [incomingCall, setIncomingCall] = useState(null);
   const [outgoingCall, setOutgoingCall] = useState(null);
@@ -2003,10 +2013,25 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   if (import.meta.env.DEV && typeof window !== "undefined") window.__ttNavigate = (page) => navigate(page);
   function navigate(page) {
     if (page === "social") {
+      setToolsHubOpen(false);
       if (typeof window !== "undefined" && window.matchMedia("(max-width: 750px)").matches) {
+        setMobileToolsOpen(false);
         setMobileSocialOpen((open) => !open);
       } else {
         setSocialHubOpen(true);
+      }
+      return;
+    }
+    if (page === "tools") {
+      // Tools Hub: slide in the bento on desktop, morph the bottom bar on phones.
+      loadToolsPage().catch(() => {});
+      setSocialHubOpen(false);
+      if (typeof window !== "undefined" && window.matchMedia("(max-width: 750px)").matches) {
+        setMobileSocialOpen(false);
+        setMobileToolsOpen(true);
+        if (!TOOLS_PAGES.includes(activePage)) setActivePage("tools-search");
+      } else {
+        setToolsHubOpen(true);
       }
       return;
     }
@@ -2014,6 +2039,12 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
       setSocialHubOpen(true);
     } else {
       setMobileSocialOpen(false);
+    }
+    if (TOOLS_PAGES.includes(page)) {
+      setToolsHubOpen(true);
+      setMobileToolsOpen(true);
+    } else {
+      setMobileToolsOpen(false);
     }
     if (page === "premium" && activePage !== "premium") premiumBackRef.current = activePage; // TC-48: sheet close goes back
     if (page === "profile-settings" && activePage !== "profile-settings") returnPageRef.current = activePage === "wallet" ? "profile" : activePage;
@@ -2088,10 +2119,11 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   }
   // out20: Android back button walks back inside the app (drawer, open chat, post, page) before leaving it.
   const backStateRef = useRef({});
-  backStateRef.current = { activePage, mobileSidebarOpen, mobileSocialOpen, activeCommunityId };
+  backStateRef.current = { activePage, mobileSidebarOpen, mobileSocialOpen, mobileToolsOpen, activeCommunityId };
   useEffect(() => registerNativeBack(() => {
     const st = backStateRef.current;
     if (st.mobileSocialOpen) { setMobileSocialOpen(false); return true; }
+    if (st.mobileToolsOpen) { setMobileToolsOpen(false); return true; }
     if (st.mobileSidebarOpen) { setMobileSidebarOpen(false); return true; }
     const chatBack = document.querySelector(".ttdm-mobile-back");
     if (chatBack && chatBack.offsetParent !== null) { chatBack.click(); return true; }
@@ -2407,26 +2439,33 @@ useEffect(() => {
           <span className="tt-brand-name">TRENCH<span>TALK</span></span>
         </button>
 
-        <div className={`tt-nav-stage ${socialHubOpen ? "is-social" : ""}`}>
-          <nav className="tt-navigation tt-nav-panel tt-nav-panel--main" aria-hidden={socialHubOpen}>
+        <div className={`tt-nav-stage ${socialHubOpen ? "is-social" : ""} ${toolsHubOpen ? "is-tools" : ""}`}>
+          <nav className="tt-navigation tt-nav-panel tt-nav-panel--main" aria-hidden={socialHubOpen || toolsHubOpen}>
             {(isStaff ? [...navigation, { id: "admin", icon: "shield", label: "Admin" }] : navigation).map((item) => {
               const isSocialActive = item.id === "social" && SOCIAL_HUB_PAGES.includes(activePage);
+              const isToolsActive = item.id === "tools" && TOOLS_PAGES.includes(activePage);
+              const isHub = item.id === "social" || item.id === "tools";
               return (
                 <button
                   key={item.id}
                   type="button"
                   title={item.label}
-                  tabIndex={socialHubOpen ? -1 : 0}
-                  aria-current={activePage === item.id || isSocialActive ? "page" : undefined}
-                  aria-expanded={item.id === "social" ? socialHubOpen : undefined}
-                  className={`tt-nav-item ${item.id === "premium" ? "is-premium" : ""} ${activePage === item.id || isSocialActive ? "active" : ""}`}
+                  tabIndex={socialHubOpen || toolsHubOpen ? -1 : 0}
+                  aria-current={activePage === item.id || isSocialActive || isToolsActive ? "page" : undefined}
+                  aria-expanded={item.id === "social" ? socialHubOpen : item.id === "tools" ? toolsHubOpen : undefined}
+                  className={`tt-nav-item ${item.id === "premium" ? "is-premium" : ""} ${activePage === item.id || isSocialActive || isToolsActive ? "active" : ""}`}
                   data-tour={item.id === "bookmarks" ? "saved" : item.id}
                   onPointerEnter={() => item.id === "social" ? SOCIAL_HUB_PAGES.forEach(prefetchPage) : prefetchPage(item.id)}
                   onFocus={() => item.id === "social" ? SOCIAL_HUB_PAGES.forEach(prefetchPage) : prefetchPage(item.id)}
                   onClick={() => {
                     if (item.id === "social") {
                       SOCIAL_HUB_PAGES.forEach(prefetchPage);
+                      setToolsHubOpen(false);
                       setSocialHubOpen(true);
+                    } else if (item.id === "tools") {
+                      prefetchPage("tools-search");
+                      setSocialHubOpen(false);
+                      setToolsHubOpen(true);
                     } else {
                       navigate(item.id);
                       setMobileSidebarOpen(false);
@@ -2449,7 +2488,7 @@ useEffect(() => {
                     )}
                   </span>
                   <span className="tt-nav-label">{item.label}</span>
-                  {item.id === "social" && (
+                  {isHub && (
                     <span className="tt-nav-chevron" aria-hidden="true">
                       <Icon name="chevron" size={16} stroke={2.2} />
                     </span>
@@ -2610,6 +2649,64 @@ useEffect(() => {
               </button>
             </div>
           </div>
+
+          <div className="tt-nav-panel tt-nav-panel--social tt-nav-panel--tools" aria-label="Tools Hub" aria-hidden={!toolsHubOpen}>
+            <div className="tt-hub-head">
+              <button
+                type="button"
+                className="tt-hub-back-btn"
+                title="Back to main navigation"
+                aria-label="Back to main navigation"
+                tabIndex={toolsHubOpen ? 0 : -1}
+                onClick={() => setToolsHubOpen(false)}
+              >
+                <Icon name="back" size={16} stroke={2.4} />
+              </button>
+              <span className="tt-hub-title">Tools Hub</span>
+              <span className="tt-hub-head-pill">4</span>
+            </div>
+
+            <div className="tt-hub-bento">
+              {[
+                { id: "tools-search", layout: "is-wide is-tool", icon: "search", title: "TrenchSearch — crypto-only search", label: "Search", word: "SEARCH" },
+                { id: "tools-scan", layout: "is-square is-tool", icon: "shield", title: "TrenchScan — rug & CA safety scanner", label: "Scan", word: "SCAN" },
+                { id: "tools-track", layout: "is-square is-tool", icon: "trending", title: "TrenchTrack — wallet tracker", label: "Track", word: "TRACK" },
+                { id: "tools-calc", layout: "is-wide is-tool", icon: "calc", title: "TrenchCalc — PnL & market-cap calculator", label: "Calc", word: "CALC" },
+              ].map((tile) => {
+                const isActive = activePage === tile.id;
+                const isWide = tile.layout.includes("is-wide");
+                return (
+                  <button
+                    key={tile.id}
+                    type="button"
+                    title={tile.title}
+                    tabIndex={toolsHubOpen ? 0 : -1}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`tt-bento-card ${tile.layout} ${isActive ? "active" : ""}`}
+                    onPointerEnter={() => prefetchPage(tile.id)}
+                    onFocus={() => prefetchPage(tile.id)}
+                    onClick={() => { navigate(tile.id); setMobileSidebarOpen(false); }}
+                  >
+                    {isWide ? (
+                      <>
+                        <span className="tt-bento-glyph"><Icon name={tile.icon} size={23} stroke={2} /></span>
+                        <span className="tt-bento-label">{tile.label}<small className="tt-bento-sub">TRENCH{tile.word}</small></span>
+                        <span className="tt-bento-arrow" aria-hidden="true"><Icon name="chevron" size={16} stroke={2.2} /></span>
+                      </>
+                    ) : (
+                      <>
+                        <div className="tt-bento-top">
+                          <span className="tt-bento-glyph"><Icon name={tile.icon} size={26} stroke={1.95} /></span>
+                          <span className="tt-bento-arrow" aria-hidden="true"><Icon name="chevron" size={15} stroke={2.2} /></span>
+                        </div>
+                        <span className="tt-bento-label">{tile.label}<small className="tt-bento-sub">TRENCH{tile.word}</small></span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         <div className="tt-profile-area" data-tour="profile" onPointerEnter={() => { prefetchPage("profile"); prefetchPage("profile-settings"); }}>
@@ -2680,6 +2777,8 @@ useEffect(() => {
             ["profile-customisation", "sparkle", "Customise Profile"],
             ["profile-settings", "settings", "Settings"],
             ["wallet", "wallet", "Wallet"],
+            ["tools", "tools", "Tools"],
+            ["bookmarks", "bookmark", "Saved"],
             ...(PREMIUM_ENABLED ? [["premium", "spark", "Premium"]] : []), // TC-46 / TC-100
             ...(isStaff ? [["admin", "shield", "Admin"]] : []), // out29: admins only
           ].map(([id, icon, label]) => (
@@ -3082,6 +3181,19 @@ useEffect(() => {
 
 
 
+          {/* TOOLS HUB */}
+          {TOOLS_PAGES.includes(activePage) && (
+            <Suspense fallback={<div className="tt-wallet-loading" aria-busy="true">Loading tools…</div>}>
+              <ToolsPage
+                tool={activePage}
+                onNavigate={navigate}
+                onOpenPost={openPostDetail}
+                onOpenProfile={openPublicProfile}
+                onOpenCommunity={openCommunity}
+              />
+            </Suspense>
+          )}
+
           {/* SAVED */}
 
           {activePage === "post" && activePost?.id && (
@@ -3135,6 +3247,7 @@ useEffect(() => {
               onOpenProfile={openPublicProfile}
               communitiesSlot={user ? <JoinedCommunities uid={user.uid} own onOpen={openCommunity} /> : null}
               postsSlot={user ? <ProfilePosts uid={user.uid} pinnedId={profile?.pinnedPostId || ""} /> : null}
+              savedSlot={<SavedPosts empty={<EmptyState icon={<Icon name="bookmark" size={30} />} title="No saved posts yet." description="Tap the bookmark on any post to keep it here for later." />} />}
               repostsSlot={user ? <ProfileReposts uid={user.uid} /> : null}
               postsCount={ownPostCount}
               onLogout={handleLogout}
@@ -3256,15 +3369,15 @@ useEffect(() => {
       {memecoinOpen && <Suspense fallback={null}><CreateMemecoinModal onClose={() => setMemecoinOpen(false)} /></Suspense>}
 
       {/* Phone bottom tab bar — smoothly morphs into the Social Hub bar */}
-      <nav className={`tt-tabbar ${mobileSocialOpen ? "is-social" : ""}`} aria-label={mobileSocialOpen ? "Social Hub" : "Primary"}>
-        <div className="tt-tabbar-track tt-tabbar-track--main" aria-hidden={mobileSocialOpen}>
+      <nav className={`tt-tabbar ${mobileSocialOpen ? "is-social" : ""} ${mobileToolsOpen && !mobileSocialOpen ? "is-tools" : ""}`} aria-label={mobileSocialOpen ? "Social Hub" : mobileToolsOpen ? "Tools Hub" : "Primary"}>
+        <div className="tt-tabbar-track tt-tabbar-track--main" aria-hidden={mobileSocialOpen || mobileToolsOpen}>
           {mobileTabs.map((item) => {
             const isSocialActive = item.id === "social" && (mobileSocialOpen || SOCIAL_HUB_PAGES.includes(activePage));
             return (
               <button
                 key={item.id}
                 type="button"
-                tabIndex={mobileSocialOpen ? -1 : 0}
+                tabIndex={mobileSocialOpen || mobileToolsOpen ? -1 : 0}
                 className={`tt-tabbar-item ${item.id === "create" ? "is-create" : ""} ${activePage === item.id || isSocialActive ? "active" : ""}`}
                 data-tour={item.id}
                 aria-current={activePage === item.id || isSocialActive ? "page" : undefined}
@@ -3339,6 +3452,38 @@ useEffect(() => {
               </button>
             );
           })}
+        </div>
+        <div className="tt-tabbar-track tt-tabbar-track--social tt-tabbar-track--tools" aria-hidden={!mobileToolsOpen || mobileSocialOpen}>
+          <button
+            type="button"
+            tabIndex={mobileToolsOpen && !mobileSocialOpen ? 0 : -1}
+            className="tt-tabbar-item tt-tabbar-back"
+            aria-label="Back to main navigation"
+            onClick={() => { setMobileToolsOpen(false); if (TOOLS_PAGES.includes(activePage)) setActivePage("home"); }}
+          >
+            <span className="tt-tabbar-back-pill">
+              <Icon name="back" size={19} stroke={2.4} />
+            </span>
+          </button>
+          {[
+            { id: "tools-search", icon: "search", label: "Search" },
+            { id: "tools-scan", icon: "shield", label: "Scan" },
+            { id: "tools-track", icon: "trending", label: "Track" },
+            { id: "tools-calc", icon: "calc", label: "Calc" },
+          ].map((tile) => (
+            <button
+              key={tile.id}
+              type="button"
+              tabIndex={mobileToolsOpen && !mobileSocialOpen ? 0 : -1}
+              className={`tt-tabbar-item is-social-slot ${activePage === tile.id ? "active" : ""}`}
+              aria-current={activePage === tile.id ? "page" : undefined}
+              aria-label={`Trench${tile.label}`}
+              onClick={() => navigate(tile.id)}
+            >
+              <span className="tt-tabbar-icon"><Icon name={tile.icon} size={22} stroke={1.95} /></span>
+              <span className="tt-tabbar-label">{tile.label}</span>
+            </button>
+          ))}
         </div>
       </nav>
 

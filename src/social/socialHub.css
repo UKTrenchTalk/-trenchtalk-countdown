@@ -51,7 +51,7 @@
 }
 .tt-nav-panel--social::-webkit-scrollbar { display: none; }
 
-.tt-nav-stage.is-social .tt-nav-panel--social {
+.tt-nav-stage.is-social .tt-nav-panel--social:not(.tt-nav-panel--tools) {
   position: relative;
   transform: translateX(0);
   opacity: 1;
@@ -961,4 +961,71 @@
 @media (min-width: 751px) {
   .tt-bento-card.is-wide { gap: 10px; padding-left: 14px; padding-right: 12px; }
   .tt-bento-card.is-wide .tt-bento-label { overflow: visible; text-overflow: clip; }
+}
+
+/* ---------- Tools Hub bento (same stage + transitions as the Social Hub) ---------- */
+.tt-nav-stage.is-tools .tt-nav-panel--main {
+  transform: translateX(-18px);
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.tt-nav-panel--tools {
+  transform: translateX(22px);
+}
+.tt-nav-stage.is-tools .tt-nav-panel--tools {
+  position: relative;
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.tt-nav-stage.is-tools .tt-bento-card {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.tt-nav-stage.is-tools .tt-bento-card:nth-child(2) { transition-delay: 25ms; }
+.tt-nav-stage.is-tools .tt-bento-card:nth-child(3) { transition-delay: 50ms; }
+.tt-nav-stage.is-tools .tt-bento-card:nth-child(4) { transition-delay: 75ms; }
+.tt-bento-card.is-tool:not(.active) .tt-bento-glyph { color: var(--tt-accent); }
+:root[data-tt-theme="light"] .tt-bento-card.is-tool:not(.active) .tt-bento-glyph,
+:root[data-tt-theme="mono"] .tt-bento-card.is-tool:not(.active) .tt-bento-glyph { color: var(--tt-primary); }
+.tt-bento-card.is-tool .tt-bento-label { display: flex; flex-direction: column; gap: 2px; overflow: visible; }
+.tt-bento-sub {
+  font-family: var(--tt-font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  opacity: .55;
+}
+@media (min-width: 751px) { .tt-dashboard.tt-sidebar-collapsed .tt-bento-card.is-tool .tt-bento-label, .tt-dashboard.tt-sidebar-collapsed .tt-bento-sub { display: none; } }
+
+/* Phone: bottom bar morphs into the Tools bar (same motion as the Social bar) */
+@media (max-width: 750px) {
+  .tt-tabbar-track--tools {
+    grid-template-columns: 46px repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    transform: translate3d(100%, 0, 0);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tt-tabbar.is-tools .tt-tabbar-track--main {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tt-tabbar.is-tools .tt-tabbar-track--tools {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+/* Tools bar sits on the same bar background as the main tabs: use their colours (the Social slots'
+   muted page-text colour is dark-on-dark on the coloured sidebars). */
+@media (max-width: 750px) {
+  .tt-tabbar-track--tools .tt-tabbar-item.is-social-slot { color: var(--tt-sidebar-muted); }
+  .tt-tabbar-track--tools .tt-tabbar-item.is-social-slot.active,
+  .tt-tabbar-track--tools .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon { color: var(--tt-sidebar-text); }
+  :root[data-tt-theme="light"] .tt-tabbar-track--tools .tt-tabbar-item.is-social-slot.active,
+  :root[data-tt-theme="light"] .tt-tabbar-track--tools .tt-tabbar-item.is-social-slot.active .tt-tabbar-icon { color: var(--tt-primary); }
 }
