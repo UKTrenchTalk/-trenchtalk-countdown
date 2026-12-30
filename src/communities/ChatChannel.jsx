@@ -52,6 +52,8 @@ function useFitHeight(ref, channelKey) {
     const bar = main?.querySelector(".tt-cm-chanbar");
     const phone = () => window.matchMedia("(max-width: 750px)").matches;
     const fit = () => {
+      // Desktop rooms fill the remaining space in their flex column.
+      if (!phone() && el.closest(".tt30-room")) { setHeight(null); return; }
       const viewport = vv ? vv.height : window.innerHeight;
       // Everything between the top of the channel bar and the chat (bar + pinned strip + gaps).
       const above = bar ? Math.max(0, el.getBoundingClientRect().top - bar.getBoundingClientRect().top) : 0;

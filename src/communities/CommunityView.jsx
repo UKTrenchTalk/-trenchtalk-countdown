@@ -595,7 +595,7 @@ function NicknameModal({ onClose }) {
 }
 
 /* ---------- header dropdown ---------- */
-function CommunityMenu({ onPick, prefs }) {
+function CommunityMenu({ onPick, prefs, extra }) {
   const { base, member, community, user } = useCommunity();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -628,10 +628,16 @@ function CommunityMenu({ onPick, prefs }) {
   ].filter(Boolean);
   return (
     <div className="tt-cm-servermenu" ref={ref}>
-      <button type="button" className={`tt-cm-servermenu-button ${open ? "is-open" : ""}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-        <span>{community.name}</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="m6 9 6 6 6-6" />}</svg>
+      <button type="button" className={`tt-cm-servermenu-button ${open ? "is-open" : ""}`} aria-haspopup="menu" aria-expanded={open} aria-label={extra ? community.name + " menu" : undefined} title={extra ? community.name + " menu" : undefined} onClick={() => setOpen(value => !value)}>
+        <span>{extra ? "More" : community.name}</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="m6 9 6 6 6-6" />}</svg>
       </button>
       {open && <div className="tt-cm-menu tt-cm-servermenu-list" role="menu">
+        {extra && <>
+          {extra.map(([group, label, runExtra]) => (
+            <button key={group + label} type="button" role="menuitem" className={"ttv2-extra-menu is-" + group} onClick={() => { setOpen(false); runExtra(); }}>{label}</button>
+          ))}
+          <hr className="ttv2-extra-menu-sep" />
+        </>}
         {items.map((item, index) => item === "sep" ? <hr key={`sep${index}`} /> : (
           <button key={item[0]} type="button" role="menuitem" className={item[0] === "leave" || item[0] === "report" ? "danger" : item[0] === "invite" ? "is-accent" : ""}
             onClick={() => (item[0] === "invite" ? invite() : item[0] === "report" ? (setOpen(false), openReport({ targetType: "community", targetId: community.id, targetUid: community.ownerUid || "", label: `c/${community.id} · ${community.name || ""}` })) : pick(item[0]))}>{item[1]}</button>
@@ -963,8 +969,8 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
     <div className="tt30-pulse">
       <SentimentMeterWidget communityId={community.id} user={user} isMember={Boolean(member)} compact />
       <section className="tt30-card">
-        <h3 className="tt30-card-title">About</h3>
-        {community.description ? <p className="tt30-about">{community.description}</p> : <p className="tt30-muted">No description yet.</p>}
+        <h3 className="tt30-card-title">{community.description && !isPhone ? "Details" : "About"}</h3>
+        {community.description ? <p className="tt30-about tt30-about-duplicate">{community.description}</p> : <p className="tt30-muted">No description yet.</p>}
         <dl className="tt30-stats">
           <div><dt>Members</dt><dd>{memberCount}</dd></div>
           <div><dt>Rooms</dt><dd>{canRead ? visibleChannels.length : "–"}</dd></div>
@@ -1152,26 +1158,14 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
             style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined}
           >
             <div className="ttv2-open-hero-scrim" />
-            <div className="ttv2-open-hero-top">
-              <button type="button" className="ttv2-hero-back" aria-label="Back to communities" onClick={onBack}>
+              <button type="button" className="ttv2-hero-back" aria-label="Back to communities" title="Back to communities" onClick={onBack}>
                 <Icon name="back" size={18} stroke={2.4} />
                 <span>Communities</span>
               </button>
-              <div className="ttv2-hero-top-actions">
-                {base.has("createInvite") && <button type="button" className="ttv2-hero-ghost" onClick={invite}><Icon name="send" size={14} />{copiedInvite ? "Copied ✓" : "Invite"}</button>}
-                {member && <button type="button" className="ttv2-hero-ghost" onClick={() => setModal({ kind: "inviteDm" })}><Icon name="users" size={14} />Invite DM</button>}
-                {manager && <button type="button" className="ttv2-hero-ghost" onClick={() => { setAnnDraft(community.pinnedAnnouncement || ""); setEditingAnn(true); }}><Icon name="bookmark" size={14} />Pin Notice</button>}
-                <button type="button" className="ttv2-hero-ghost" onClick={() => setInfoDrawerOpen(true)} aria-label="Community info and members"><Icon name="users" size={14} />Info &amp; Members</button>
-                {manager && <button type="button" className="ttv2-hero-ghost" onClick={() => setModal({ kind: "settings" })}><Icon name="settings" size={14} />Settings</button>}
-                <CommunityMenu onPick={onMenu} prefs={prefs} />
-              </div>
-            </div>
-            <div className="ttv2-open-hero-bottom">
               <div className="ttv2-open-hero-id">
-                <CommunityIcon community={community} size={74} className="ttv2-open-hero-icon" />
+                <CommunityIcon community={community} size={44} className="ttv2-open-hero-icon" />
                 <div className="ttv2-open-hero-copy">
-                  <h1>{community.name}</h1>
-                  {community.description && <p className="ttv2-open-hero-desc">{community.description}</p>}
+                  <h1 title={community.name}>{community.name}</h1>
                   <div className="ttv2-open-hero-pills">
                     <span>c/{community.id}</span>
                     <button type="button" className="ttv2-hero-member-pill" onClick={() => setInfoDrawerOpen(true)} title="View Community Info & Members"><Icon name="users" size={12} /> {memberCount} member{community.memberCount === 1 ? "" : "s"}</button>
@@ -1180,11 +1174,11 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                   </div>
                 </div>
               </div>
-              <div className="ttv2-open-hero-ctas">
+            <div className="ttv2-hero-top-actions">
                 {onOpenRoom && (
                   <button
                     type="button"
-                    className="ttv2-hero-pill-btn"
+                    className="ttv2-hero-pill-btn is-collapse-live"
                     title="Start a Voice Room for this community"
                     onClick={() => onOpenRoom({ title: community.name, coinTicker: community.token?.symbol || "", tag: "Community" })}
                   >
@@ -1194,15 +1188,28 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 {onOpenLive && (
                   <button
                     type="button"
-                    className="ttv2-hero-pill-btn is-live"
+                    className="ttv2-hero-pill-btn is-live is-collapse-live"
                     title="Go Live for this community"
                     onClick={() => onOpenLive({ title: community.name, coinTicker: community.token?.symbol || "" })}
                   >
                     <Icon name="live" size={15} /><span>Go Live</span>
                   </button>
                 )}
+                {base.has("createInvite") && <button type="button" className="ttv2-hero-ghost is-collapse-small" onClick={invite}><Icon name="send" size={14} />{copiedInvite ? "Copied ✓" : "Invite"}</button>}
+                {member && <button type="button" className="ttv2-hero-ghost is-collapse-secondary" onClick={() => setModal({ kind: "inviteDm" })}><Icon name="users" size={14} />Invite DM</button>}
+                {manager && <button type="button" className="ttv2-hero-ghost is-collapse-secondary" onClick={() => { setAnnDraft(community.pinnedAnnouncement || ""); setEditingAnn(true); }}><Icon name="bookmark" size={14} />Pin Notice</button>}
+                <button type="button" className="ttv2-hero-ghost is-collapse-small" onClick={() => setInfoDrawerOpen(true)} aria-label="Community info and members"><Icon name="users" size={14} />Info &amp; Members</button>
+                {manager && <button type="button" className="ttv2-hero-ghost is-collapse-secondary" onClick={() => setModal({ kind: "settings" })}><Icon name="settings" size={14} />Settings</button>}
                 <span className="ttv2-hero-join-slot">{action}</span>
-              </div>
+                <CommunityMenu onPick={onMenu} prefs={prefs} extra={[
+                  ["secondary", member && "Invite DM", () => setModal({ kind: "inviteDm" })],
+                  ["secondary", manager && "Pin Notice", () => { setAnnDraft(community.pinnedAnnouncement || ""); setEditingAnn(true); }],
+                  ["secondary", manager && "Settings", () => setModal({ kind: "settings" })],
+                  ["live", onOpenRoom && "Voice Room", () => onOpenRoom({ title: community.name, coinTicker: community.token?.symbol || "", tag: "Community" })],
+                  ["live", onOpenLive && "Go Live", () => onOpenLive({ title: community.name, coinTicker: community.token?.symbol || "" })],
+                  ["small", base.has("createInvite") && (copiedInvite ? "Copied ✓" : "Invite"), invite],
+                  ["small", "Info & Members", () => setInfoDrawerOpen(true)]
+                ].filter(([, label]) => Boolean(label))} />
             </div>
           </header>
         )}
@@ -1443,11 +1450,10 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
           </div>
           {!mobileHome && !isPhone && <aside className="tt30-rail" aria-label="Community spotlight and rooms">
             <section className="tt30-card tt30-spot">
-              <div className="tt30-spot-banner" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined} />
-              <div className="tt30-spot-id">
-                <CommunityIcon community={community} size={56} className="tt30-spot-icon" />
-                <div><b>{community.name}</b><small>c/{community.id} · {memberCount} member{community.memberCount === 1 ? "" : "s"} · {community.visibility === "private" ? "🔒 Private" : "Public"}</small></div>
-              </div>
+              {community.description && <div className="tt30-spot-about">
+                <h3 className="tt30-card-title">About</h3>
+                <p title={community.description}>{community.description}</p>
+              </div>}
               {error && <p className="tt-cm-error" role="alert">{error}</p>}
               {community.tokenMint && <div className="tt30-sheet-token"><TokenCard mint={community.tokenMint} compact /><HolderCheck community={community} member={member} user={user} /></div>}
               <div className="tt30-roomlist" role="tablist" aria-label="Rooms">
