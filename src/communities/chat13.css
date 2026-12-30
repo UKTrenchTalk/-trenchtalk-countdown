@@ -79,6 +79,15 @@
 .tt-chat-actions button:hover, .tt-chat-actions button.is-on { background: var(--tt-hover, rgba(127,127,127,.12)); color: var(--tt-text); }
 .tt-chat-more { position: relative; }
 .tt-chat-menu { right: 0; left: auto; top: calc(100% + 6px); min-width: 170px; z-index: 20; }
+/* Message "..." menu: the toolbar's 32px icon-button rule squeezed these labels onto two lines. */
+.tt-chat-actions .tt-chat-menu { min-width: 180px; padding: 6px; gap: 2px; }
+.tt-chat-actions .tt-chat-menu button {
+  display: flex; align-items: center; justify-content: flex-start; width: 100%; height: auto; min-height: 36px;
+  padding: 8px 12px; border-radius: 8px; text-align: left; white-space: nowrap; font-size: 13.5px; font-weight: 600;
+  color: var(--tt-text); background: transparent;
+}
+.tt-chat-actions .tt-chat-menu button:hover, .tt-chat-actions .tt-chat-menu button:focus-visible { background: var(--tt-hover, rgba(127,127,127,.12)); }
+.tt-chat-actions .tt-chat-menu button.danger { color: var(--tt-danger); }
 
 .tt-chat-newpill {
   position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 4;
