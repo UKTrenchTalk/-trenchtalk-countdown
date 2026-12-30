@@ -100,7 +100,6 @@
 .tt-cm-view.tt30-room .tt-cm-main { min-width: 0; }
 .tt-cm-view.tt30-room .tt-cm-chanbar-pick, .tt-cm-view.tt30-room .tt-cm-pills, .tt-cm-view.tt30-room .tt-cm-chanbar-members { display: none !important; }
 .tt-cm-view.tt30-room .tt-chat { border-radius: 20px; }
-.tt30-rail { position: sticky; top: 16px; min-width: 0; max-height: calc(100dvh - 32px); overflow-y: auto; scrollbar-width: thin; }
 .tt30-pulse { display: grid; gap: 12px; min-width: 0; }
 .tt30-card { min-width: 0; padding: 14px 16px; border-radius: 18px; background: var(--tt-surface); border: 1px solid var(--tt30-line); }
 .tt30-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -128,7 +127,6 @@
 
 @media (min-width: 751px) and (max-width: 1100px) {
   .tt-cm-view.tt30-room .tt-cm-layout { grid-template-columns: minmax(0, 1fr); }
-  .tt30-rail { position: static; max-height: none; overflow: visible; }
   .tt30-pulse { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -230,28 +228,6 @@
   .tt-cm-view.tt30-room .tt-cm-main > :is(.ttv2-panel, .tt-cm-locked, .tt-cm-empty, .ttv2-card) { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .tt-cm-view.tt30-room .tt-cm-main > .ttv2-panel > * { flex-shrink: 0; }
   .tt-cm-view.tt30-room .tt-cm-main > :not(.tt-cm-chatwrap):not(.tt-cm-feed) { overflow-y: auto; min-height: 0; }
-  .tt-cm-view.tt30-room .tt30-rail { position: static; max-height: none; height: 100%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
-  .tt30-spot { padding: 0 0 8px; overflow: hidden; flex: none; }
-  .tt30-spot-about { padding: 12px 12px 0; }
-  .tt30-spot-about .tt30-card-title { margin-bottom: 4px; }
-  .tt30-spot-about p { margin: 0; color: var(--tt-text); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .tt-cm-view.tt30-room .tt30-rail .tt30-about-duplicate { display: none; }
-  .tt-cm-view.tt30-room .tt30-rail .tt30-spot > :first-child { margin-top: 10px; }
-  .tt-cm-view.tt30-room .tt30-rail .tt30-spot > .tt30-spot-about:first-child { margin-top: 0; }
-  .tt-cm-view.tt30-room .tt30-rail .tt30-pulse { gap: 8px; }
-  .tt-cm-view.tt30-room .tt30-rail .tt30-pulse > .tt30-card { padding: 10px 12px; }
-  .tt-cm-view.tt30-room .tt30-rail .tt-cm-token.is-compact { margin: 0; max-width: none; gap: 6px; padding: 7px 8px; }
-  .tt-cm-view.tt30-room .tt30-rail .tt-cm-token.is-compact .tt-cm-token-logo { width: 28px; height: 28px; }
-  .tt-cm-view.tt30-room .tt30-rail .tt-cm-token.is-compact .tt-cm-token-actions :is(button, a) { padding: 0 6px; }
-  .tt-cm-view.tt30-room .tt30-rail .tt-cm-holder-button { min-height: 32px; }
-  .tt30-spot-banner { height: 64px; background: linear-gradient(115deg, color-mix(in srgb, var(--tt30-acc) 70%, var(--tt-surface-2)), color-mix(in srgb, var(--tt30-acc) 10%, var(--tt-surface-2)) 72%); background-size: cover; background-position: center; }
-  .tt30-spot-id { display: flex; align-items: flex-end; gap: 10px; margin: -26px 14px 0; min-width: 0; }
-  .tt30-spot-icon { flex: none; border-radius: 18px !important; box-shadow: 0 0 0 4px var(--tt-surface); }
-  .tt30-spot-id > div { display: grid; min-width: 0; padding-bottom: 2px; }
-  .tt30-spot-id b { color: var(--tt-text); font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tt30-spot-id small { color: var(--tt-text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tt30-spot > .tt-cm-error, .tt30-spot > .tt30-sheet-token { margin: 10px 10px 0; gap: 6px; }
-  .tt30-roomlist { display: grid; gap: 3px; margin: 12px 8px 0; }
   .tt30-roomlist-head { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 4px; color: var(--tt-text-muted); font-size: 11.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
   .tt30-roomlist-head .tt30-link { padding: 0; color: var(--tt-text); }
   .tt30-roomrow { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--tt-text-muted); font: inherit; font-size: 14px; font-weight: 750; text-align: left; cursor: pointer; }
@@ -279,12 +255,6 @@
 .tt30-room-pill.is-active, .tt-cm-view.tt30-room.tt30-phone .tt30-room-pill.is-active { background: color-mix(in srgb, var(--tt30-acc) 18%, var(--tt-surface-2)); color: var(--tt-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt30-acc) 55%, transparent); }
 .tt30-room-pill.is-members { margin-left: 0; }
 @media (min-width: 751px) {
-  .tt30-spot-id { flex-direction: column; align-items: flex-start; gap: 8px; margin: -28px 16px 0; }
-  .tt30-spot-icon { margin: 0; }
-  .tt30-spot-id > div { padding: 0 0 2px; width: 100%; }
-  .tt30-spot-id b { font-size: 17px; line-height: 1.25; }
-  .tt30-spot-id small { margin-top: 2px; }
-  .tt30-roomlist { gap: 1px; margin: 10px 6px 0; }
   .tt30-roomrow { display: flex; align-items: center; justify-content: flex-start; gap: 8px; height: 32px; padding: 0 12px; border-radius: 10px; text-align: left; font-weight: 650; color: var(--tt-text-muted); position: relative; }
   .tt30-roomrow .tt30-rname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   .tt30-roomrow > svg:last-child, .tt30-roomrow .tt31-mark { margin-left: 0; }
@@ -293,7 +263,6 @@
   .tt30-roomrow.is-active { background: color-mix(in srgb, var(--tt30-acc) 14%, transparent); color: var(--tt-text); box-shadow: none; }
   .tt30-roomrow.is-active::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--tt30-acc); }
   .tt30-roomrow.is-active .tt31-mark { opacity: 1; color: var(--tt30-acc); }
-  .tt-cm-view.tt30-room .tt30-rail { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--tt-text) 22%, transparent) transparent; }
   .tt-dashboard .tt-main:has(.tt30-room) { overflow: hidden; }
   .tt30-room-glyph { margin-left: 2px; }
 }

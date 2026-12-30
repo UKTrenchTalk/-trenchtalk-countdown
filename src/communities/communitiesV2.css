@@ -1934,11 +1934,6 @@
   color: var(--tt-text-muted);
   margin-left: auto;
 }
-.ttv2-info-drawer-trigger {
-  margin-top: 6px;
-  border-top: 1px solid var(--tt-border) !important;
-  padding-top: 10px !important;
-}
 
 /* --- 6. Rich Alpha Call Cards & Auto-Preview --- */
 .ttv2-btn.is-sm {
@@ -2640,8 +2635,6 @@
   .tt-cm-view.tt30-room .ttv2-activity-item { padding: 5px 10px; }
   .tt-cm-view.tt30-room .tt30-rail .ttv2-room-group { margin-bottom: 3px; }
   .tt-cm-view.tt30-room .tt30-rail .ttv2-room-group-label:empty { display: none; }
-  .tt-cm-view.tt30-room .tt-cm-layout > .tt30-rail,
-  .tt-cm-view .tt-cm-layout > .tt30-rail { min-width: 0; max-width: 100%; overflow-x: hidden; }
   .tt-cm-view .tt30-rail .tt30-pulse,
   .tt-cm-view .tt30-rail .tt30-card,
   .tt-cm-view .tt30-rail .tt30-pins { min-width: 0; max-width: 100%; }
@@ -2654,18 +2647,123 @@
 @media (max-width: 750px) {
   .ttv2-cat-pills { flex-wrap: wrap; overflow-x: visible; row-gap: 7px; }
 }
-
-@media (min-width: 751px) and (max-width: 1100px) {
-  .tt-cm-view.tt30-room .tt30-rail .tt-cm-token.is-compact {
-    display: grid;
-    grid-template-columns: 26px minmax(0, 1fr) auto;
-    gap: 4px 6px;
-  }
-  .tt-cm-view.tt30-room .tt30-rail .tt-cm-token.is-compact .tt-cm-token-logo { width: 26px; height: 26px; }
-  .tt-cm-view.tt30-room .tt30-rail .tt-cm-token.is-compact .tt-cm-token-actions { grid-column: 1 / -1; justify-content: flex-end; }
-}
 @media (min-width: 751px) and (max-width: 900px) {
   .tt-cm-view.tt30-room .ttv2-mode-tab { padding: 0 6px !important; font-size: 11.5px; }
   .tt-cm-view.tt30-room .ttv2-mode-tab > svg { display: none; }
   .tt-cm-view.tt30-room .ttv2-comm-search { flex: 1 1 70px; min-width: 60px; }
+}
+
+
+/* Desktop community rail: rooms fill the available height; Quick Actions stays at the bottom. */
+@media (min-width: 751px) {
+  .tt-cm-view.tt30-room .tt-cm-layout > .tt30-rail {
+    --tt30-qa-footer: 57px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    border: 1px solid var(--tt30-line);
+    border-radius: 18px;
+    background: var(--tt-surface);
+  }
+  .tt-cm-view.tt30-room .tt30-rail .tt30-roomlist-head { flex: none; min-height: 24px; box-sizing: content-box; padding: 10px 16px 4px; }
+  .tt-cm-view.tt30-room .tt30-rail .tt30-roomlist {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    flex: 1 1 0;
+    min-height: 0;
+    margin: 2px 0 0;
+    padding: 0 8px 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--tt-text) 22%, transparent) transparent;
+  }
+  .tt-cm-view.tt30-room .tt30-rail .ttv2-room-group { flex: none; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .tt-cm-view.tt30-room .tt30-rail .tt30-roomrow { box-sizing: border-box; width: 100%; min-width: 0; }
+  .tt30-qa { flex: none; box-sizing: border-box; height: var(--tt30-qa-footer); padding: 8px; border-top: 1px solid var(--tt-border); background: var(--tt-surface); }
+  .tt30-qa-toggle {
+    display: flex; align-items: center; gap: 8px; box-sizing: border-box;
+    width: 100%; height: 40px; padding: 0 12px;
+    border: 1px solid #3e5b19; border-radius: 11px; background: #3e5b19; color: #f7f9f2;
+    font: inherit; font-size: 13.5px; font-weight: 750; text-align: left; cursor: pointer;
+    transition: background .16s ease, border-color .16s ease, color .16s ease;
+  }
+  .tt30-qa-toggle:hover { background: #4a6b20; }
+  .tt30-qa-toggle[aria-expanded="true"] { background: var(--tt-accent, #c8ff54); border-color: var(--tt-accent, #c8ff54); color: var(--tt-accent-ink, #182b0e); }
+  .tt30-qa-toggle span { flex: 1; min-width: 0; }
+  .tt30-qa-toggle svg { flex: none; }
+  .tt30-qa-chevron { transition: transform .2s ease; }
+  .tt30-qa-toggle[aria-expanded="true"] .tt30-qa-chevron { transform: rotate(180deg); }
+  .tt30-qa-panel {
+    position: absolute; z-index: 5; left: 6px; right: 6px;
+    bottom: calc(var(--tt30-qa-footer) + 6px);
+    max-height: calc(100% - var(--tt30-qa-footer) - 14px);
+    box-sizing: border-box; display: flex; flex-direction: column; gap: 8px;
+    padding: 6px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--tt-text) 22%, transparent) transparent;
+    border: 1px solid var(--tt-border-strong, var(--tt-border)); border-radius: 14px;
+    background: var(--tt-surface); color: var(--tt-text);
+    box-shadow: 0 10px 28px rgba(20, 35, 12, .18);
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transform: translateY(12px) scaleY(.94); transform-origin: bottom center;
+    transition: opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), visibility 0s linear .22s;
+  }
+  .tt30-qa-panel.is-open {
+    opacity: 1; visibility: visible; pointer-events: auto; transform: none;
+    transition: opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), visibility 0s;
+  }
+  .tt30-qa-panel > * { flex: none; min-width: 0; }
+  .tt-cm-view.tt30-room .tt30-rail .tt30-qa-panel .tt30-roomrow.tt30-qa-info {
+    min-height: 40px; height: auto; padding: 6px 8px; gap: 6px;
+    background: var(--tt-accent-soft); color: var(--tt-text); font-size: 13px; font-weight: 750;
+  }
+  .tt-cm-view.tt30-room .tt30-rail .tt30-qa-info .tt30-rname { white-space: normal; }
+  .tt30-qa-info .ttv2-count-pill { flex: none; background: var(--tt-surface); }
+  .tt30-qa-panel .tt30-card { padding: 9px; border-radius: 11px; background: var(--tt-surface); }
+  .tt30-qa-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .tt30-qa-actions .tt30-action { height: auto; min-height: 36px; min-width: 0; padding: 5px 6px; gap: 5px; border-radius: 10px; font-size: 12px; line-height: 1.2; }
+  .tt30-qa-actions .tt30-action > svg { flex: none; }
+  .tt30-qa-panel .tt30-sheet-token { margin: 0; gap: 6px; }
+  .tt-cm-view.tt30-room .tt30-rail .tt30-qa-panel .tt-cm-token.is-compact {
+    display: grid; grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-areas: "logo copy price" "logo actions actions";
+    align-items: center; gap: 6px; margin: 0; max-width: none; padding: 8px; border-radius: 11px;
+  }
+  .tt30-qa-panel .tt-cm-token-logo { grid-area: logo; width: 28px; height: 28px; }
+  .tt30-qa-panel .tt-cm-token-copy { grid-area: copy; }
+  .tt30-qa-panel .tt-cm-token-price { grid-area: price; }
+  .tt30-qa-panel .tt-cm-token-actions { grid-area: actions; justify-content: flex-start; }
+  .tt30-qa-panel .tt-cm-token-actions :is(button, a) { padding: 0 8px; }
+  .tt30-qa-panel .tt-cm-holder-button { min-height: 32px; }
+  .tt30-qa-panel .tt30-stats { margin: 0; padding: 0; }
+  .tt30-qa-panel .tt30-stats div { padding: 6px; }
+  .tt30-qa-panel .tt30-stats dd { font-size: 13px; }
+  .tt-cm-view.tt30-room .tt30-rail :is(button, a):focus-visible { outline: 2px solid var(--tt-primary); outline-offset: -2px; }
+  .tt-cm-view.tt30-room > .tt30-desktop-error { flex: none; margin: 0; }
+}
+@media (min-width: 751px) and (prefers-reduced-motion: reduce) {
+  .tt30-qa-panel, .tt30-qa-panel.is-open, .tt30-qa-toggle, .tt30-qa-chevron { transition: none; transform: none; }
+}
+@media (min-width: 751px) and (max-width: 1280px) {
+  .tt30-qa-actions .tt30-action > svg { display: none; }
+  .tt30-qa-actions .tt30-action { justify-content: center; text-align: center; }
+  .tt-cm-view.tt30-room .tt30-rail .tt30-qa-panel .tt30-roomrow.tt30-qa-info { font-size: 12px; padding: 6px; gap: 5px; }
+  .tt-cm-view.tt30-room .tt30-rail .tt30-qa-info > svg { display: none; }
+}
+@media (min-width: 751px) {
+  .tt30-qa-panel .tt30-card > .ttv2-row { flex-wrap: nowrap; gap: 4px; row-gap: 4px; }
+  .tt30-qa-panel .tt30-card > .ttv2-row > strong { white-space: nowrap; font-size: 12.5px !important; gap: 5px !important; }
+  .tt30-qa-panel .tt30-card > .ttv2-row > small { white-space: nowrap; }
+}
+@media (min-width: 751px) and (max-width: 1100px) {
+  .tt30-qa-actions { gap: 4px; }
+  .tt30-qa-actions .tt30-action { padding: 5px 3px; font-size: 11.5px; }
 }

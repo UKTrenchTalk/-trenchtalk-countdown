@@ -31,6 +31,7 @@ import { clearFocusPost, revealPost, takeFocusPost } from "./focusPost.js";
 import { useSheetDrag } from "./sheetDrag.js";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase.js";
+import RailQuickActions from "./RailQuickActions.jsx";
 import "./communities21.css";
 import "./communities12.css";
 import "./communities30.css";
@@ -965,6 +966,29 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
       </div> : <p className="tt30-rooms-locked">🔒 Join to unlock the rooms</p>}
     </nav>
   );
+  const quickActionButtons = (
+    <>
+      {onOpenRoom && <button data-qa-close type="button" className="tt30-action is-accent" onClick={close(() => onOpenRoom({ title: community.name, coinTicker: community.token?.symbol || "", tag: "Community" }))}><Icon name="headphones" size={15} />Voice Room</button>}
+      {onOpenLive && <button data-qa-close type="button" className="tt30-action" onClick={close(() => onOpenLive({ title: community.name, coinTicker: community.token?.symbol || "" }))}><Icon name="live" size={15} />Go Live</button>}
+      {base.has("createInvite") && <button type="button" className="tt30-action" onClick={invite}><Icon name="send" size={15} />{copiedInvite ? "Link copied ✓" : "Invite link"}</button>}
+      {member && <button data-qa-close type="button" className="tt30-action" onClick={close(() => setModal({ kind: "inviteDm" }))}><Icon name="users" size={15} />Invite to DM</button>}
+      {canManageRooms && <button data-qa-close type="button" className="tt30-action" onClick={close(() => setModal({ kind: "channel" }))}><Icon name="plus" size={15} />Create room</button>}
+      {canManageRooms && <button data-qa-close type="button" className="tt30-action" onClick={close(() => setSheet(true))}><Icon name="more" size={15} />Manage rooms</button>}
+      {member && <button data-qa-close type="button" className="tt30-action" onClick={close(() => setModal({ kind: "notify" }))}><Icon name="bell" size={15} />Notifications</button>}
+      {manager && <button data-qa-close type="button" className="tt30-action" onClick={close(() => setModal({ kind: "settings" }))}><Icon name="settings" size={15} />Settings</button>}
+    </>
+  );
+  const roomDetails = (
+    canRead && view === "channel" && channel && <section className="tt30-card">
+      <div className="tt30-card-head"><h3 className="tt30-card-title">{cleanRoomName(channel.name)} <RoomMark channel={channel} size={14} /></h3>
+        {canManageRooms && <button data-qa-close type="button" className="tt30-link" onClick={close(() => setModal({ kind: "channelSettings", id: active }))}>Edit</button>}</div>
+      {channel.topic && <p className="tt30-about">{channel.topic}</p>}
+      {channel.slowmode > 0 && <p className="tt30-muted">Slowmode {slowLabel(channel.slowmode)}</p>}
+      <h4 className="tt30-sub">Pinned</h4>
+      {pins.length ? <ul className="tt30-pins">{pins.slice(0, 4).map(post => <li key={post.id}><button data-qa-close type="button" onClick={close(() => revealPost(post.id))}>{post.title || post.text || "📷 Image"}</button></li>)}</ul>
+        : <p className="tt30-muted">Nothing pinned in this room yet.</p>}
+    </section>
+  );
   const pulse = (
     <div className="tt30-pulse">
       <SentimentMeterWidget communityId={community.id} user={user} isMember={Boolean(member)} compact />
@@ -978,15 +1002,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
         </dl>
         {community.tags?.length > 0 && <div className="tt30-tags">{community.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
       </section>
-      {canRead && view === "channel" && channel && <section className="tt30-card">
-        <div className="tt30-card-head"><h3 className="tt30-card-title">{cleanRoomName(channel.name)} <RoomMark channel={channel} size={14} /></h3>
-          {canManageRooms && <button type="button" className="tt30-link" onClick={close(() => setModal({ kind: "channelSettings", id: active }))}>Edit</button>}</div>
-        {channel.topic && <p className="tt30-about">{channel.topic}</p>}
-        {channel.slowmode > 0 && <p className="tt30-muted">Slowmode {slowLabel(channel.slowmode)}</p>}
-        <h4 className="tt30-sub">Pinned</h4>
-        {pins.length ? <ul className="tt30-pins">{pins.slice(0, 4).map(post => <li key={post.id}><button type="button" onClick={close(() => revealPost(post.id))}>{post.title || post.text || "📷 Image"}</button></li>)}</ul>
-          : <p className="tt30-muted">Nothing pinned in this room yet.</p>}
-      </section>}
+      {roomDetails}
       <section className="tt30-card">
         <div className="tt30-card-head"><h3 className="tt30-card-title">Members</h3><button type="button" className="tt30-link" onClick={() => setInfoDrawerOpen(true)}>View all ›</button></div>
         <p className="tt30-members-line"><b>{memberCount}</b> trencher{community.memberCount === 1 ? "" : "s"} in c/{community.id}</p>
@@ -995,14 +1011,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
       <section className="tt30-card">
         <h3 className="tt30-card-title">Quick actions</h3>
         <div className="tt30-actions">
-          {onOpenRoom && <button type="button" className="tt30-action is-accent" onClick={close(() => onOpenRoom({ title: community.name, coinTicker: community.token?.symbol || "", tag: "Community" }))}><Icon name="headphones" size={15} />Voice Room</button>}
-          {onOpenLive && <button type="button" className="tt30-action" onClick={close(() => onOpenLive({ title: community.name, coinTicker: community.token?.symbol || "" }))}><Icon name="live" size={15} />Go Live</button>}
-          {base.has("createInvite") && <button type="button" className="tt30-action" onClick={invite}><Icon name="send" size={15} />{copiedInvite ? "Link copied ✓" : "Invite link"}</button>}
-          {member && <button type="button" className="tt30-action" onClick={close(() => setModal({ kind: "inviteDm" }))}><Icon name="users" size={15} />Invite to DM</button>}
-          {canManageRooms && <button type="button" className="tt30-action" onClick={close(() => setModal({ kind: "channel" }))}><Icon name="plus" size={15} />Create room</button>}
-          {canManageRooms && <button type="button" className="tt30-action" onClick={close(() => setSheet(true))}><Icon name="more" size={15} />Manage rooms</button>}
-          {member && <button type="button" className="tt30-action" onClick={close(() => setModal({ kind: "notify" }))}><Icon name="bell" size={15} />Notifications</button>}
-          {manager && <button type="button" className="tt30-action" onClick={close(() => setModal({ kind: "settings" }))}><Icon name="settings" size={15} />Settings</button>}
+          {quickActionButtons}
         </div>
       </section>
     </div>
@@ -1277,6 +1286,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
           {error && <p className="tt-cm-error" role="alert">{error}</p>}
         </header>}
 
+        {!mobileHome && !isPhone && error && <p className="tt-cm-error tt30-desktop-error" role="alert">{error}</p>}
         {!mobileHome && liveStrip}
         {!mobileHome && announcementBanner}
         {!mobileHome && isPhone && roomBar}
@@ -1448,41 +1458,48 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 : canRead ? <div className="tt-cm-empty"><h3>No channels you can see</h3><p>{base.has("manageChannels") ? "Create a channel to get started." : "Ask a mod for access."}</p>{base.has("manageChannels") && <button type="button" className="tt-button-primary" onClick={() => setModal({ kind: "channel" })}>Create channel</button>}</div>
                   : <Feed channelId="" onOpenProfile={onOpenProfile} />}
           </div>
-          {!mobileHome && !isPhone && <aside className="tt30-rail" aria-label="Community spotlight and rooms">
-            <section className="tt30-card tt30-spot">
-              {community.description && <div className="tt30-spot-about">
-                <h3 className="tt30-card-title">About</h3>
-                <p title={community.description}>{community.description}</p>
-              </div>}
-              {error && <p className="tt-cm-error" role="alert">{error}</p>}
+          {!mobileHome && !isPhone && <aside className="tt30-rail" aria-label="Community rooms">
+            <div className="tt30-roomlist-head"><span>Rooms</span>{canManageRooms && <button type="button" className="tt30-link" onClick={() => setModal({ kind: "channel" })}>+ Room</button>}</div>
+            <div className="tt30-roomlist" role="tablist" aria-label="Rooms">
+              {canRead ? <>
+                {groupedRooms.map(group => (
+                  <div key={group.id} className="ttv2-room-group">
+                    <div className="ttv2-room-group-label">{group.name}</div>
+                    {group.channels.map(([id, ch]) => {
+                      const on = view === "channel" && active === id; const n = roomUnread(id);
+                      return <button key={id} type="button" role="tab" aria-selected={on} className={`tt30-roomrow ${on ? "is-active" : ""}`} onClick={() => selectChannel(id)}>
+                        <RoomMark channel={ch} size={14} />
+                        <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
+                        {n > 0 && !on && <em className="ttv2-unread-pill" aria-label={`${n} unread`}>{n > 99 ? "99+" : n}</em>}
+                        {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
+                        {(ch.deny?.viewChannels || []).includes("everyone") && <svg className="tt31-private" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
+                      </button>;
+                    })}
+                  </div>
+                ))}
+              </> : <p className="tt30-rooms-locked">🔒 Join to unlock the rooms</p>}
+            </div>
+            <RailQuickActions key={community.id}>
+              <button type="button" className="tt30-roomrow tt30-qa-info" data-qa-close onClick={() => setInfoDrawerOpen(true)}>
+                <Icon name="users" size={15} />
+                <span className="tt30-rname">Community Info &amp; Members</span>
+                <em className="ttv2-count-pill">{memberCount}</em>
+              </button>
+              <SentimentMeterWidget communityId={community.id} user={user} isMember={Boolean(member)} compact />
+              {(onOpenRoom || onOpenLive || member || base.has("createInvite") || canManageRooms || manager) && (
+                <div className="tt30-qa-actions">{quickActionButtons}</div>
+              )}
               {community.tokenMint && <div className="tt30-sheet-token"><TokenCard mint={community.tokenMint} compact /><HolderCheck community={community} member={member} user={user} /></div>}
-              <div className="tt30-roomlist" role="tablist" aria-label="Rooms">
-                <div className="tt30-roomlist-head"><span>Rooms</span>{canManageRooms && <button type="button" className="tt30-link" onClick={() => setModal({ kind: "channel" })}>+ Room</button>}</div>
-                {canRead ? <>
-                  {groupedRooms.map(group => (
-                    <div key={group.id} className="ttv2-room-group">
-                      <div className="ttv2-room-group-label">{group.name}</div>
-                      {group.channels.map(([id, ch]) => {
-                        const on = view === "channel" && active === id; const n = roomUnread(id);
-                        return <button key={id} type="button" role="tab" aria-selected={on} className={`tt30-roomrow ${on ? "is-active" : ""}`} onClick={() => selectChannel(id)}>
-                          <RoomMark channel={ch} size={14} />
-                          <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
-                          {n > 0 && !on && <em className="ttv2-unread-pill" aria-label={`${n} unread`}>{n > 99 ? "99+" : n}</em>}
-                          {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
-                          {(ch.deny?.viewChannels || []).includes("everyone") && <svg className="tt31-private" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
-                        </button>;
-                      })}
-                    </div>
-                  ))}
-                  <button type="button" className="tt30-roomrow ttv2-info-drawer-trigger" onClick={() => setInfoDrawerOpen(true)}>
-                    <Icon name="users" size={14} />
-                    <span className="tt30-rname">Community Info &amp; Members</span>
-                    <em className="ttv2-count-pill">{memberCount}</em>
-                  </button>
-                </> : <p className="tt30-rooms-locked">🔒 Join to unlock the rooms</p>}
-              </div>
-            </section>
-            {pulse}
+              {roomDetails}
+              <section className="tt30-card">
+                <dl className="tt30-stats">
+                  <div><dt>Members</dt><dd>{memberCount}</dd></div>
+                  <div><dt>Rooms</dt><dd>{canRead ? visibleChannels.length : "–"}</dd></div>
+                  <div><dt>Access</dt><dd>{community.visibility === "private" ? "Private" : "Public"}</dd></div>
+                </dl>
+                {myRoles.length > 0 && <p className="tt-cm-myroles">{myRoles.slice(0, 4).map(id => <span key={id} className="tt-cm-rolechip" style={struct.roles[id].color ? { "--role-color": struct.roles[id].color } : undefined}><i aria-hidden="true" /><RoleIcon role={struct.roles[id]} size={12} />{struct.roles[id].name}</span>)}</p>}
+              </section>
+            </RailQuickActions>
           </aside>}
         </div>
 
