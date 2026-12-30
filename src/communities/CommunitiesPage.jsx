@@ -7,6 +7,8 @@ import Icon from "../components/Icon.jsx";
 import CommunityForm from "./CommunityForm.jsx";
 import CommunityView, { CommunityIcon } from "./CommunityView.jsx";
 import { MentionDot } from "../mentions/MentionPicker.jsx";
+import { CommunityMarks } from "./CommunityMarks.jsx"; // TC-147
+import { useCommunityMarkers } from "./communityUnread.js";
 import { createCommunity, joinCommunity, listCommunities, listMyCommunities, pruneMyCommunities, searchCommunities } from "./communityService.js";
 import { watchFeaturedConfig } from "./communityV2Service.js";
 import { watchActiveStreams } from "../social/webrtcStreams.js";
@@ -66,6 +68,13 @@ function AccessBadge({ community }) {
   return null;
 }
 
+
+/** TC-147: unread dot / ping count on a joined community's card. */
+function JoinedMarks({ communityId }) {
+  const m = useCommunityMarkers().communities[communityId];
+  return <CommunityMarks unread={Boolean(m?.unread)} pings={m?.pings || 0} className="is-corner" />;
+}
+
 export function CommunityCard({ community, joined, onOpen, onJoin, busy }) {
   const open = (event) => {
     if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
@@ -75,6 +84,7 @@ export function CommunityCard({ community, joined, onOpen, onJoin, busy }) {
   return (
     <article className="tt-cm-card is-mention-host" role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
       <MentionDot match={n => n.surface === "community" && n.communityId === community.id} className="is-corner" label={`You were mentioned in c/${community.id}`} />
+      {joined && <JoinedMarks communityId={community.id} />}
       <div className="tt-cm-card-banner" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined} />
       <div className="tt-cm-card-body">
         <CommunityIcon community={community} size={52} className="tt-cm-card-icon" />
@@ -206,6 +216,7 @@ function HubCard({ community, joined, onOpen, onJoin, busy, liveActivity }) {
   return (
     <article className="tt30-ccard is-banner is-mention-host" style={bannerStyle} role="button" tabIndex={0} onClick={open} onKeyDown={open} aria-label={`Open c/${community.id}`}>
       <MentionDot match={n => n.surface === "community" && n.communityId === community.id} className="is-corner" label={`You were mentioned in c/${community.id}`} />
+      {joined && <JoinedMarks communityId={community.id} />}
       <div className="tt30-ccard-scrim" aria-hidden="true" />
       <div className="tt30-ccard-bottom">
         <div className="tt30-ccard-identity">
@@ -473,6 +484,7 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
   }, [notifications]);
 
   const rawList = category === "joined" && !results ? mine : (results ?? items);
+  const markers = useCommunityMarkers(); // TC-147
   const jump = mine.filter((c, i, all) => c && c.id && all.findIndex(x => x?.id === c.id) === i);
 
   // Pick Featured Community: Admin-selected -> trenchtalkhq -> first/largest item
@@ -581,7 +593,7 @@ export default function CommunitiesPage({ user, profile, communityId, onSelect, 
           {jump.map(c => {
             const n = unreadBy.get(c.id) || 0;
             return <button key={c.id} type="button" className="tt30-jump-pill" onClick={() => onSelect(c.id)} title={c.name}>
-              <CommunityIcon community={c} size={28} /><span>{c.name}</span>{n > 0 && <em>{n > 99 ? "99+" : n}</em>}<MentionDot match={m => m.surface === "community" && m.communityId === c.id} className="is-inline" />
+              <CommunityIcon community={c} size={28} /><span>{c.name}</span>{n > 0 && <em>{n > 99 ? "99+" : n}</em>}<MentionDot match={m => m.surface === "community" && m.communityId === c.id} className="is-inline" />{(() => { const mk = markers.communities[c.id]; return <CommunityMarks unread={Boolean(mk?.unread)} pings={mk?.pings || 0} className="is-inline" />; })()}
             </button>;
           })}
         </div>

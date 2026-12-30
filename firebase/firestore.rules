@@ -482,6 +482,19 @@ service cloud.firestore {
         allow delete: if isUser(userId);
       }
 
+      // ----- TC-147: your private read state for community rooms (unread markers). Owner only. -----
+      // baselineAt: when tracking started for you (older history never counts as unread).
+      // channels / pings: { roomId: ms you last read that room }.
+      match /communityReads/{communityId} {
+        function readMapOk(k) { return !(k in incoming()) || (incoming()[k] is map && incoming()[k].size() <= 80); }
+        allow read: if isUser(userId);
+        allow create, update: if isUser(userId)
+          && incoming().keys().hasOnly(['baselineAt', 'channels', 'pings'])
+          && incoming().baselineAt is int
+          && readMapOk('channels') && readMapOk('pings');
+        allow delete: if isUser(userId);
+      }
+
       // ----- out20: your likes / reposts / saved posts on the home feed -----
       match /likedPosts/{postId} {
         allow read: if isUser(userId);
@@ -1324,9 +1337,25 @@ service cloud.firestore {
         && memberCountMove(incoming());
 
       // Members bump "last activity" when they post (drives Trending).
+      // TC-147: plus the per-room "last message" time (channelActivity.{room}) used for unread markers.
       allow update: if isMemberOf(communityId)
-        && changedKeys().hasOnly(['lastActivityAt'])
-        && incoming().lastActivityAt == request.time;
+        && changedKeys().hasOnly(['lastActivityAt', 'channelActivity'])
+        && incoming().lastActivityAt == request.time
+        && (!changedKeys().hasAny(['channelActivity'])
+            || (incoming().channelActivity is map && incoming().channelActivity.size() <= 60
+                && incoming().channelActivity.diff(resource.data.get('channelActivity', {})).affectedKeys().size() == 1));
+
+      // TC-147: @everyone in a room. One broadcast record per room on the community doc (no per-member
+      // fan-out). Only members with "Mention @everyone" (owner / administrator / permitted roles), and at
+      // most once every 10 minutes per community.
+      allow update: if isMemberOf(communityId)
+        && changedKeys().hasOnly(['everyonePings', 'everyonePingAt'])
+        && changedKeys().hasAll(['everyonePings', 'everyonePingAt'])
+        && incoming().everyonePingAt == request.time
+        && (!('everyonePingAt' in resource.data) || resource.data.everyonePingAt + duration.value(10, 'm') <= request.time)
+        && incoming().everyonePings is map && incoming().everyonePings.size() <= 60
+        && incoming().everyonePings.diff(resource.data.get('everyonePings', {})).affectedKeys().size() == 1
+        && baseX(eng(resource.data, mdoc(request.auth.uid), request.auth.uid), 'mentionEveryone');
 
       // Pin or clear community announcement banner (pinMessages or manageCommunity).
       allow update: if signedIn()

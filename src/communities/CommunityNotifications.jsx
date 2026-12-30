@@ -15,6 +15,22 @@ function ago(value) {
 
 export default function CommunityNotifications({ items, onOpenCommunity, onOpenPost, onOpenProfile, onDismiss }) {
   return items.map(item => {
+    if (item.type === "everyone") {
+      // TC-147: @everyone ping (broadcast record on the community, not a per-user notification doc).
+      const go = () => requestOpenMention({ ...item, type: "mention", surface: "community" });
+      return (
+        <article key={item.id} className={`tt-notification-card is-community is-mention ${item.read ? "" : "is-unread"}`} role="button" tabIndex={0}
+          onClick={go} onKeyDown={e => { if (e.key === "Enter") go(); }}>
+          <UserAvatar uid={item.fromUid} size={44} onClick={e => { e?.stopPropagation?.(); onOpenProfile(item.fromUid); }} />
+          <div className="tt-notif-copy">
+            <span><b>@everyone</b> in c/{item.communityId}{item.channelName ? ` · #${item.channelName}` : ""}</span>
+            {item.text && <em>“{item.text}”</em>}
+            <small>{ago(item.createdAt)}</small>
+          </div>
+          <button type="button" className="tt-notif-go" onClick={e => { e.stopPropagation(); go(); }}>Go to chat</button>
+        </article>
+      );
+    }
     if (item.type === "mention") {
       // TC-54: "{user} mentioned you" with a button straight to that coin chat / room / DM.
       const go = () => requestOpenMention(item);

@@ -14,7 +14,7 @@ function Avatar({ m }) {
     : <span className="tt-mention-av is-fallback" aria-hidden="true">{(m.displayName || m.username || "?").slice(0, 1).toUpperCase()}</span>;
 }
 
-export function useMentionPicker({ value, onChange, inputRef, members = [], selfUid = "" }) {
+export function useMentionPicker({ value, onChange, inputRef, members = [], selfUid = "", everyone = false }) {
   const [caret, setCaret] = useState(null);
   const [index, setIndex] = useState(0);
   const [remote, setRemote] = useState([]);
@@ -43,9 +43,11 @@ export function useMentionPicker({ value, onChange, inputRef, members = [], self
     if (!open) return [];
     const hit = (m) => !q || m.username.startsWith(q) || m.displayName.toLowerCase().startsWith(q);
     const seen = new Set();
-    return [...local.filter(hit), ...remote.map(norm).filter(hit)]
+    const people = [...local.filter(hit), ...remote.map(norm).filter(hit)]
       .filter((m) => m.uid !== selfUid && !seen.has(m.username) && seen.add(m.username)).slice(0, 6);
-  }, [open, q, local, remote, selfUid]);
+    // TC-147: @everyone for owners / managers (community rooms only).
+    return everyone && "everyone".startsWith(q || "") ? [{ uid: "__everyone__", username: "everyone", displayName: "everyone", everyone: true }, ...people] : people;
+  }, [open, q, local, remote, selfUid, everyone]);
 
   useEffect(() => { setIndex(0); }, [q]);
   useLayoutEffect(() => {
@@ -83,8 +85,8 @@ export function useMentionPicker({ value, onChange, inputRef, members = [], self
       {options.map((m, i) => (
         <button key={m.username} type="button" role="option" aria-selected={i === index} className={`tt-mention-opt ${i === index ? "is-on" : ""}`}
           onMouseEnter={() => setIndex(i)} onClick={() => pick(m)}>
-          <Avatar m={m} />
-          <span className="tt-mention-copy"><b>{m.displayName || m.username}</b><small>@{m.username}</small></span>
+          {m.everyone ? <span className="tt-mention-av is-fallback" aria-hidden="true">@</span> : <Avatar m={m} />}
+          <span className="tt-mention-copy"><b>{m.everyone ? "@everyone" : (m.displayName || m.username)}</b><small>{m.everyone ? "Ping everyone in this community" : `@${m.username}`}</small></span>
         </button>
       ))}
     </div>, document.body) : null;
@@ -103,7 +105,7 @@ export function renderMentions(text, myUsername = "", keyPrefix = "m") {
     const at = m.index + m[1].length;
     if (at > last) out.push(s.slice(last, at));
     const handle = m[2].toLowerCase();
-    out.push(<span key={`${keyPrefix}${at}`} className={`tt-mention-tag ${me && handle === me ? "is-me" : ""}`}>@{m[2]}</span>);
+    out.push(<span key={`${keyPrefix}${at}`} className={`tt-mention-tag ${me && handle === me ? "is-me" : ""} ${handle === "everyone" ? "is-everyone" : ""}`}>@{m[2]}</span>);
     last = at + m[2].length + 1;
   }
   if (last < s.length) out.push(s.slice(last));

@@ -12,9 +12,10 @@ import {
 } from "./communityService.js";
 import { CommunityName, formatWait, useCommunity } from "./communityUi.jsx";
 import { SLOWMODE_OPTIONS, isTimedOut, outranks } from "./permissions.js";
-import { Replies, RichText, TokenCard } from "./CommunityView.jsx";
+import { Replies, RichText, TokenCard, pingsMe } from "./CommunityView.jsx";
 import { useMentionPicker } from "../mentions/MentionPicker.jsx"; // TC-54
 import { dispatchMentions } from "../mentions/mentionService.js";
+import { hasEveryone, sendEveryonePing, lastReadAt, markRoomRead, whenReadsReady } from "./communityUnread.js"; // TC-147
 import { guardHuman } from "../security/suspicion.js";
 import SwipeRow from "../components/SwipeToReply.jsx"; // TC-55
 import "./chat13.css";
@@ -118,6 +119,7 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
   // Welcome Bot posts are written by the joining member's client: show them as the bot, and only once
   // (older posts stored the same text in the body and in the BOT card).
   const welcomeBot = post.botData?.kind === "welcome";
+  const pinged = !welcomeBot && post.authorUid !== user.uid && pingsMe(post.text, profile?.username); // TC-147
   const serverName = community?.name || post.senderName || "Server";
   const serverTitle = post.serverTitle || "";
   async function react() {
@@ -133,7 +135,7 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
     try { await removeMember(actor, community.id, post.authorUid, { ban }); } catch (error) { window.alert(denied(error, "That didn't work.")); }
   }
   return (
-    <SwipeRow as="div" onReply={() => onReply(post)} disabled={!canSend || post.pending} id={`tt-msg-${post.id}`} className={`tt-chat-row ${head ? "is-head" : "is-cont"} ${server ? "is-server" : ""} ${welcomeBot ? "is-welcome-bot" : ""} ${post.pending ? "is-pending" : ""} ${post.pinned ? "is-pinned" : ""} ${hot ? "is-hot" : ""} ${menu ? "is-menu-open" : ""}`}
+    <SwipeRow as="div" onReply={() => onReply(post)} disabled={!canSend || post.pending} id={`tt-msg-${post.id}`} className={`tt-chat-row ${head ? "is-head" : "is-cont"} ${server ? "is-server" : ""} ${welcomeBot ? "is-welcome-bot" : ""} ${pinged ? "tt-msg-mentions-me" : ""} ${post.pending ? "is-pending" : ""} ${post.pinned ? "is-pinned" : ""} ${hot ? "is-hot" : ""} ${menu ? "is-menu-open" : ""}`}
       onMouseEnter={() => setHot(true)} onMouseLeave={() => { setHot(false); setMenu(false); }}
       onClick={event => { if (event.target.closest("button, a, input, textarea, .tt-chat-actions")) return; if (window.matchMedia?.("(hover: none)").matches) setHot(value => !value); }}>
       {post.replyTo && <button type="button" className="tt-chat-quote" onClick={() => onJump(post.replyTo.id)} title="Jump to the original message">
@@ -157,7 +159,7 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
         <div className={`tt-cm-spoiler ${reveal ? "is-revealed" : ""}`} onClick={() => setReveal(true)} role={reveal ? undefined : "button"} tabIndex={reveal ? undefined : 0}
           onKeyDown={event => { if (!reveal && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setReveal(true); } }} aria-label={reveal ? undefined : "Spoiler, click to reveal"}>
           {!reveal && <span className="tt-cm-spoiler-tag">SPOILER · tap to reveal</span>}
-          {post.text && !welcomeBot && <RichText text={post.text} />}
+          {post.text && !welcomeBot && <RichText text={post.text} me={profile?.username || ""} />}
           {post.imageUrls?.length > 0 && <div className={`tt-chat-images n${post.imageUrls.length}`}>{post.imageUrls.map(url => <a key={url} href={url} target="_blank" rel="noreferrer" onClick={event => { if (!reveal) event.preventDefault(); }}><img src={url} alt="" loading="lazy" /></a>)}</div>}
         </div>
         {post.botData && <BotEmbedCard communityId={community.id} botData={post.botData} user={user} isMember={Boolean(member)} />}
@@ -340,7 +342,8 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
   const canEmbed = perms.has("embedLinks");
   const mint = canEmbed ? extractMint(text) : "";
   const replyName = profileName(useLiveProfile(replyTo?.authorUid || ""));
-  const mention = useMentionPicker({ value: text, onChange: setText, inputRef: area, selfUid: user.uid }); // TC-54: @ any member
+  const canEveryone = perms.has("mentionEveryone");
+  const mention = useMentionPicker({ value: text, onChange: setText, inputRef: area, selfUid: user.uid, everyone: canEveryone }); // TC-54: @ any member; TC-147: @everyone for managers
   useEffect(() => {
     if (!slow) { setNextAt(0); return undefined; }
     let live = true;
@@ -418,6 +421,8 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
       });
       dispatchMentions(value, { uid: user.uid, name: profile?.displayName || profile?.username || "", username: profile?.username || "", avatarUrl: profile?.avatarUrl || "" },
         { surface: "community", messageId: postId || localId, communityId: community.id, communityName: community.name, channelId, channelName: channel.name }).catch(() => {});
+      // TC-147: @everyone -> one broadcast record on the community doc (rules check the permission + 10 min cooldown).
+      if (canEveryone && hasEveryone(value)) sendEveryonePing(user, community.id, channelId, postId || localId, value);
       if (replyTo && replyTo.authorUid !== user.uid) notify(user, replyTo.authorUid, { type: "community_reply", communityId: community.id, communityName: community.name, postId: replyTo.id, text: value, channel: channelId });
       onConfirmed?.(localId);
     } catch (postError) {
@@ -484,7 +489,7 @@ function ChatComposer({ channelId, channel, perms, replyTo, onCancelReply, onPos
 
 /* ---------- the channel ---------- */
 export default function ChatChannel({ channelId, channel, perms, visible, onOpenProfile, onOpenCoin }) {
-  const { community, member } = useCommunity();
+  const { community, member, user } = useCommunity();
   const shell = useRef(null);
   const list = useRef(null);
   const height = useFitHeight(shell, `${community.id}/${channelId}`);
@@ -519,6 +524,26 @@ export default function ChatChannel({ channelId, channel, perms, visible, onOpen
     if (!visible) return undefined;
     return watchNewestPosts(community.id, channelId, rows => setItems(rows), readHistory ? size : 15);
   }, [community.id, channelId, visible, size, readHistory]);
+
+  // TC-147: "New messages" divider above the first message newer than your previous visit.
+  const [dividerAt, setDividerAt] = useState(0);
+  useEffect(() => {
+    if (!visible) return undefined;
+    let live = true;
+    let t = null;
+    whenReadsReady().then(() => {
+      if (!live) return;
+      setDividerAt(lastReadAt(community.id, channelId));
+      t = setTimeout(() => markRoomRead(community.id, channelId), 1200);
+    });
+    return () => { live = false; clearTimeout(t); };
+  }, [community.id, channelId, visible]);
+  useEffect(() => {
+    // Still reading: keep it marked read as new messages arrive.
+    if (!visible || !items?.length) return undefined;
+    const t = setTimeout(() => markRoomRead(community.id, channelId), 1500);
+    return () => clearTimeout(t);
+  }, [visible, items?.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const messages = useMemo(() => {
     const live = items || [];
@@ -585,6 +610,7 @@ export default function ChatChannel({ channelId, channel, perms, visible, onOpen
   const timedOut = isTimedOut(member);
   const canPost = Boolean(member) && perms.has("sendMessages") && !timedOut;
   let previous = null;
+  let dividerDone = false;
   const rows = [];
   for (const post of messages) {
     const ms = msOf(post.createdAt);
@@ -593,6 +619,10 @@ export default function ChatChannel({ channelId, channel, perms, visible, onOpen
     const head = newDay || !previous || previous.authorUid !== post.authorUid || ms - msOf(previous.createdAt) > GROUP_MS || Boolean(post.replyTo) || Boolean(post.title) || Boolean(post.serverTitle)
       || Boolean(previous.isServerPost) !== Boolean(post.isServerPost)
       || (post.botData?.kind === "welcome") || (previous.botData?.kind === "welcome"); // welcome posts show as the bot, never grouped under the joiner
+    if (dividerAt && !dividerDone && ms > dividerAt && post.authorUid !== user.uid) {
+      dividerDone = true;
+      rows.push(<div key="tt-new-divider" className="tt-chat-newdiv" role="separator"><span>New messages</span></div>);
+    }
     rows.push(<ChatRow key={post.id} post={post} head={head} perms={perms} channel={channel} onOpenProfile={onOpenProfile} onOpenCoin={onOpenCoin} onReply={setReplyTo} onJump={jump} />);
     previous = post;
   }

@@ -20,6 +20,7 @@ import {
 import { db } from "../firebase.js";
 import { checkWithYapMod } from "../yap/yapMod.js"; // TC-121
 import { pushFor } from "../notifications/notifyServer.js"; // out16
+import { activityPatch } from "./communityUnread.js"; // TC-147
 import { DEFAULT_CATEGORIES, DEFAULT_CHANNELS, DEFAULT_EVERYONE, DEFAULT_PERM_ROLES, DEFAULT_ROLES } from "./permissions.js";
 
 export const PAGE_SIZE = 15;
@@ -418,7 +419,8 @@ export async function createPost(user, id, { channel, title = "", text, imageUrl
   if (slowmode) batch.set(doc(db, "communities", id, "slow", `${channel}_${user.uid}`), { at: serverTimestamp() });
   // out13: per-user posting cooldown, checked by firestore.rules (users/{uid}/rate/cpost).
   batch.set(doc(db, "users", user.uid, "rate", "cpost"), { at: serverTimestamp() });
-  batch.update(communityRef(id), { lastActivityAt: serverTimestamp() });
+  // TC-147: per-room last message time for unread markers (same write).
+  batch.update(communityRef(id), { lastActivityAt: serverTimestamp(), ...activityPatch(channel) });
   const commit = batch.commit();
   // The write is already in the local cache (and on screen); this resolves on server ack.
   onLocal?.({ id: ref.id, ...data, createdAt: Timestamp.now(), pending: true });

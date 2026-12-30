@@ -62,6 +62,8 @@ import tokenService from "./Services/tokenservice.js";
 
 import { enrichTokens } from "./Services/marketDataService.js";
 import { searchCoins, coinKey, lookupTokens } from "./coins/coinData.js"; // out32
+import { startCommunityUnread, useCommunityMarkers, useEveryoneNotifications } from "./communities/communityUnread.js"; // TC-147
+import { CommunityMarks } from "./communities/CommunityMarks.jsx";
 import { startMentionFeed, getUnreadMentions, markMentionRead } from "./mentions/mentionService.js"; // TC-54 @mentions
 import { MentionDot } from "./mentions/MentionPicker.jsx";
 import { AlertWatcher, WatchStar, WatchlistStrip, useWatchlist } from "./premium/CoinTools.jsx"; // TC-46
@@ -1074,6 +1076,10 @@ const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const unreadCommunityNotifications = communityNotifications.filter(item => !item.read).length;
   // TC-54: one live listener for unread @mentions drives every red dot (tabs, coins, rooms, DMs).
   useEffect(() => startMentionFeed(user?.uid || ""), [user?.uid]);
+  // TC-147: community unread + pings (3 listeners total, none per room).
+  useEffect(() => startCommunityUnread(user?.uid || ""), [user?.uid]);
+  const communityMarkers = useCommunityMarkers();
+  const everyoneNotifications = useEveryoneNotifications();
   const [dmFocus, setDmFocus] = useState({ uid: "", key: 0 });
   const [yapOpen, setYapOpen] = useState(false); // TC-121: Yap chat panel
   // out20: live post counts for the profile headers.
@@ -2539,6 +2545,7 @@ useEffect(() => {
                   <span className="tt-nav-icon">
                     <Icon name={tile.icon} />
                     {tile.id === "communities" && <MentionDot match={n => n.surface === "community"} className="is-nav" />}
+                    {tile.id === "communities" && <CommunityMarks unread={communityMarkers.anyUnread} pings={communityMarkers.pings} className="is-nav" />}
                     {tile.id === "messages" && !unreadMessageCount && <MentionDot match={n => n.surface === "dm"} className="is-nav" />}
                     {tile.id === "messages" && unreadMessageCount > 0 && (
                       <span className="tt-nav-badge" aria-label={`${unreadMessageCount} unread messages`}>
@@ -3067,7 +3074,7 @@ useEffect(() => {
 
 
 
-              {friendRequests.length + communityNotifications.length > 0 ? (
+              {friendRequests.length + communityNotifications.length + everyoneNotifications.length > 0 ? (
                 <section className="tt-notification-list" aria-label="Notifications">
                   {friendRequests.map(request => (
                     <article className="tt-notification-card is-unread" key={request.uid}>
@@ -3082,7 +3089,7 @@ useEffect(() => {
                       </div>
                     </article>
                   ))}
-                  <CommunityNotifications items={communityNotifications} onOpenCommunity={openCommunity} onOpenPost={openPostDetail} onOpenProfile={openPublicProfile} onDismiss={(id) => deleteNotification(user.uid, id).catch(() => {})} />
+                  <CommunityNotifications items={[...everyoneNotifications, ...communityNotifications].sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0))} /* TC-147 */ onOpenCommunity={openCommunity} onOpenPost={openPostDetail} onOpenProfile={openPublicProfile} onDismiss={(id) => deleteNotification(user.uid, id).catch(() => {})} />
                 </section>
               ) : (
                 <EmptyState icon={<Icon name="bell" size={30} />} title="You're all caught up." description="Friend requests, likes and replies on your posts, and community activity will show up here." />
@@ -3318,6 +3325,7 @@ useEffect(() => {
                   <Icon name={item.icon} size={item.id === "create" ? 24 : 23} stroke={item.id === "create" ? 2.4 : 1.9} />
                   {item.id === "explore" && <MentionDot match={n => n.surface === "coin"} className="is-nav" />}
                   {item.id === "social" && !unreadMessageCount && <MentionDot match={n => n.surface === "dm" || n.surface === "community"} className="is-nav" />}
+                  {item.id === "social" && <CommunityMarks unread={communityMarkers.anyUnread} pings={communityMarkers.pings} className="is-nav" />}
                   {item.id === "notifications" && friendRequests.length + unreadCommunityNotifications > 0 && <span className="tt-nav-badge">{friendRequests.length + unreadCommunityNotifications > 99 ? "99+" : friendRequests.length + unreadCommunityNotifications}</span>}
                   {item.id === "social" && unreadMessageCount > 0 && <span className="tt-nav-badge">{unreadMessageCount > 99 ? "99+" : unreadMessageCount}</span>}
                 </span>

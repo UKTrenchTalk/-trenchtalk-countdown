@@ -10,6 +10,8 @@ import { ChannelGlyph, useCommunity as useCommunitySafe } from "./communityUi.js
 import { CommunityIcon } from "./CommunityIcon.jsx";
 import { useSheetDrag } from "./sheetDrag.js";
 import "./mobile23.css";
+import { CommunityMarks } from "./CommunityMarks.jsx"; // TC-147
+import { useCommunityMarkers } from "./communityUnread.js";
 
 import { readLS, writeLS } from "./mobile23store.js";
 
@@ -50,7 +52,7 @@ function useLongPress(onLong) {
   };
 }
 
-function ChannelRow({ id, ch, locked, priv, unread, pinned, fav, onOpen, onMenu }) {
+function ChannelRow({ id, ch, locked, priv, unread, pinned, fav, onOpen, onMenu, marks = null }) {
   const lp = useLongPress(() => onMenu(id));
   return (
     <div className={`tt23-chrow ${unread ? "is-unread" : "is-read"} ${locked ? "is-locked" : ""}`}>
@@ -61,6 +63,7 @@ function ChannelRow({ id, ch, locked, priv, unread, pinned, fav, onOpen, onMenu 
         {ch.content === "nsfw" && <i className="tt-cm-chflag is-nsfw">18+</i>}
         {priv && <i className="tt23-lock" title="Private channel" aria-label="Private">🔒</i>}
         {!priv && locked && ch.type !== "announcement" && <i className="tt23-lock" title="Read-only for you">👁</i>}
+        {marks && <CommunityMarks unread={Boolean(marks.unread)} pings={marks.pings || 0} className="is-inline" />}
         {fav && <i className="tt23-fav" aria-label="Favourite">★</i>}
         {pinned && <i className="tt23-pin" aria-label="Pinned">📌</i>}
       </button>
@@ -116,6 +119,7 @@ export function MobileCommunityHub({ user, initialId, notifications = [], onOpen
   const list = mine || [];
   const sel = pick ? pick : (list.some(c => c.id === selected) ? selected : (list[0]?.id || ""));
   useEffect(() => { if (sel) writeLS(`tt23-last-${user.uid}`, sel); }, [sel, user.uid]);
+  const railMarks = useCommunityMarkers(); // TC-147
   const unreadBy = useMemo(() => {
     const m = new Map();
     notifications.filter(n => !n.read && n.communityId).forEach(n => m.set(n.communityId, (m.get(n.communityId) || 0) + 1));
@@ -132,7 +136,7 @@ export function MobileCommunityHub({ user, initialId, notifications = [], onOpen
             <button key={c.id} type="button" className={`tt23-rail-item ${sel === c.id ? "is-active" : ""}`} aria-label={c.name} aria-current={sel === c.id ? "true" : undefined} onClick={() => { setPick(""); setSelected(c.id); setSearchOpen(false); }}>
               <i className="tt23-rail-ind" aria-hidden="true" />
               <CommunityIcon community={c} size={46} className="tt23-rail-icon" />
-              {n > 0 && <span className="tt23-badge is-rail">{n > 99 ? "99+" : n}</span>}
+              {n > 0 && <span className="tt23-badge is-rail">{n > 99 ? "99+" : n}</span>}{(() => { const mk = railMarks.communities[c.id]; return <CommunityMarks unread={Boolean(mk?.unread)} pings={mk?.pings || 0} className="is-rail" />; })()}
             </button>
           );
         })}
@@ -156,6 +160,7 @@ export { ChannelRow, ChannelSheet, channelTree };
 export default function MobileHomePanel({ community, struct, marks, action, visibleChannels, canIn, collapsed, setCollapsed,
   searchOpen, setSearchOpen, searchText, setSearchText, onOpen, onMenu, onServerMenu, unreadFor }) {
   const cid = community.id;
+  const hubMarks = useCommunityMarkers(); // TC-147
   const toggle = (id) => setCollapsed(list => { const next = list.includes(id) ? list.filter(x => x !== id) : [...list, id]; writeLS(`tt-cm-collapsed-${cid}`, next); return next; });
   const q = searchText.trim().toLowerCase();
   const groups = channelTree(struct).map(g => ({ ...g, channels: g.channels.filter(([id, ch]) => visibleChannels.some(([vid]) => vid === id) && (!q || String(ch.name).toLowerCase().includes(q))) })).filter(g => g.channels.length);
@@ -163,7 +168,7 @@ export default function MobileHomePanel({ community, struct, marks, action, visi
   const pinned = visibleChannels.filter(([id]) => marks.pins.includes(`${cid}/${id}`) && !marks.favs.includes(`${cid}/${id}`));
   const row = ([id, ch]) => (
     <ChannelRow key={id} id={id} ch={ch} locked={!canIn(id).has("sendMessages")} priv={(ch.deny?.viewChannels || []).includes("everyone")}
-      unread={unreadFor(id)} pinned={marks.pins.includes(`${cid}/${id}`)} fav={marks.favs.includes(`${cid}/${id}`)} onOpen={onOpen} onMenu={onMenu} />
+      unread={unreadFor(id)} marks={hubMarks.rooms[`${cid}/${id}`] || null} pinned={marks.pins.includes(`${cid}/${id}`)} fav={marks.favs.includes(`${cid}/${id}`)} onOpen={onOpen} onMenu={onMenu} />
   );
   const invite = () => {
     const link = `https://trenchtalk.live/?page=communities&c=${encodeURIComponent(cid)}`;

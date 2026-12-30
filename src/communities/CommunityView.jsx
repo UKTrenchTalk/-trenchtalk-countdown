@@ -25,6 +25,8 @@ import CommunitySettingsModal, { QuickRoleMenu } from "./CommunitySettings.jsx";
 import { RoomMark, cleanRoomName } from "./RoomIcons.jsx";
 import ChatChannel from "./ChatChannel.jsx";
 import { MentionDot, renderMentions } from "../mentions/MentionPicker.jsx"; // TC-54
+import { CommunityMarks } from "./CommunityMarks.jsx"; // TC-147
+import { useCommunityMarkers } from "./communityUnread.js";
 import { markMentionsRead, useUnreadMentions } from "../mentions/mentionService.js";
 import { Media } from "../posts/Posts.jsx";
 import { clearFocusPost, revealPost, takeFocusPost } from "./focusPost.js";
@@ -113,11 +115,21 @@ export function TokenCard({ mint, compact = false }) {
 }
 
 /* ---------- text with mint chips ---------- */
-export function RichText({ text }) {
+export function RichText({ text, me = "" }) {
   const parts = String(text || "").split(/([1-9A-HJ-NP-Za-km-z]{32,44})/g);
   return <p className="tt-cm-post-text">{parts.map((part, index) => index % 2
     ? <a key={index} className="tt-cm-ca" href={`https://solscan.io/token/${part}`} target="_blank" rel="noreferrer">{short(part)}</a>
-    : <span key={index}>{renderMentions(part, "", `${index}-`)}</span>)}</p>;
+    : <span key={index}>{renderMentions(part, me, `${index}-`)}</span>)}</p>;
+}
+
+/** TC-147: does this message ping me (@myusername or @everyone)? */
+export function pingsMe(text, username) {
+  const s = String(text || "");
+  if (/(?:^|[\s(])@everyone/i.test(s)) return true;
+  const me = String(username || "").toLowerCase();
+  if (!me) return false;
+  for (const m of s.matchAll(/(?:^|[\s(])@([a-z0-9_]{2,24})/gi)) if (m[1].toLowerCase() === me) return true;
+  return false;
 }
 
 
@@ -922,6 +934,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   useEffect(() => (canRead && active ? watchPinned(communityId, active, setPins) : (setPins([]), undefined)), [communityId, active, canRead]);
 
   // TC-54: opening a room clears its @mention dots; pills/cards show where you were mentioned.
+  const roomMarks = useCommunityMarkers(); // TC-147
   const roomMention = (id) => (n) => n.surface === "community" && n.communityId === communityId && n.channelId === id;
   const unreadMentions = useUnreadMentions();
   useEffect(() => {
@@ -1072,7 +1085,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 <RoomMark channel={ch} size={14} />
                 <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
                 {n > 0 && !on && <em className="ttv2-unread-pill" aria-label={`${n} unread`}>{n > 99 ? "99+" : n}</em>}
-                {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
+                {!on && (() => { const mk = roomMarks.rooms[`${communityId}/${id}`]; return <CommunityMarks unread={Boolean(mk?.unread)} pings={mk?.pings || 0} className="is-inline" label={`New in #${ch.name}`} />; })()}
                 {(ch.deny?.viewChannels || []).includes("everyone") && <svg className="tt31-private" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
               </button>;
             })}
@@ -1093,7 +1106,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 <RoomMark channel={ch} size={14} />
                 <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
                 {n > 0 && !on && <em className="ttv2-unread-pill" aria-label={`${n} unread`}>{n > 99 ? "99+" : n}</em>}
-                {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
+                {!on && (() => { const mk = roomMarks.rooms[`${communityId}/${id}`]; return <CommunityMarks unread={Boolean(mk?.unread)} pings={mk?.pings || 0} className="is-inline" label={`New in #${ch.name}`} />; })()}
                 {(ch.deny?.viewChannels || []).includes("everyone") && <svg className="tt31-private" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
               </button>;
             })}

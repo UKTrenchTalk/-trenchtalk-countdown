@@ -1,0 +1,20 @@
+/* TC-147: unread dot (new messages) and ping count badge (@you / @everyone). */
+.tt-cm-marks { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.tt-cm-unread-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--tt-primary, #3e5b19); box-shadow: 0 0 0 2px var(--tt-surface, #fff); }
+:root[data-tt-theme="midnight"] .tt-cm-unread-dot { background: var(--tt-accent, #c8ff54); }
+.tt-cm-ping-badge {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: #e0245e; color: #fff; font-size: 11px; font-weight: 800; line-height: 1;
+}
+.tt-cm-marks.is-corner { position: absolute; top: 8px; right: 8px; z-index: 3; }
+.tt-cm-marks.is-nav { position: absolute; top: -4px; right: -6px; }
+.tt-cm-marks.is-rail { position: absolute; top: -2px; right: -2px; z-index: 2; }
+.tt-cm-marks.is-inline { margin-left: auto; }
+.tt30-roomrow .tt-cm-marks.is-inline, .tt23-chrow .tt-cm-marks.is-inline { margin-left: 6px; }
+.tt30-roomrow.is-unread .tt30-rname, .tt23-chrow.is-newmsg .tt23-chname { font-weight: 800; color: var(--tt-text); }
+.tt23-rail-item { position: relative; }
+
+/* "New messages" divider inside a room */
+.tt-chat-newdiv { display: flex; align-items: center; gap: 8px; margin: 8px 12px 4px; color: #e0245e; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.tt-chat-newdiv::before, .tt-chat-newdiv::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, #e0245e 55%, transparent); }
+.tt-chat-newdiv::before { flex: 0 0 0; }
