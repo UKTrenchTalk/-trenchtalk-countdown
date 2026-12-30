@@ -3041,3 +3041,16 @@
   .tt-cm-view.tt30-room.tt30-phone-nav > .tt-cm-layout,
   .tt-cm-view.tt30-room.tt30-phone-nav.is-room-open > .tt-cm-layout { transition: none; }
 }
+
+/* Feed like button, liked: the accent is pale lime, unreadable on light backgrounds. */
+.ttv2-btn.is-liked {
+  color: var(--tt30-acc, var(--tt-primary));
+  border-color: color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 55%, var(--tt-border));
+  background: color-mix(in srgb, var(--tt30-acc, var(--tt-primary)) 14%, transparent);
+}
+:root:not([data-tt-theme="midnight"]) .ttv2-btn.is-liked {
+  color: #2f4a12;
+  border-color: #6f8f2e;
+  background: #e3f2b8;
+}
+:root:not([data-tt-theme="midnight"]) .ttv2-btn.is-liked:disabled { opacity: .8; }
