@@ -32,6 +32,8 @@ import { useSheetDrag } from "./sheetDrag.js";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase.js";
 import RailQuickActions from "./RailQuickActions.jsx";
+import PhoneCommunitySheet from "./PhoneCommunitySheet.jsx";
+import { usePhoneCommunityNav } from "./phoneCommunityNav.js";
 import "./communities21.css";
 import "./communities12.css";
 import "./communities30.css";
@@ -785,6 +787,9 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   const [activeStreams, setActiveStreams] = useState([]);
   const [openRooms, setOpenRooms] = useState([]);
   const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
+  const phoneNavRef = useRef(null);
+  const [phoneSheet, setPhoneSheet] = useState(null);
+  const [phoneSearchOpen, setPhoneSearchOpen] = useState(false);
   useEffect(() => {
     if (!infoDrawerOpen) return undefined;
     const onKey = (e) => { if (e.key === "Escape") setInfoDrawerOpen(false); };
@@ -800,7 +805,28 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   const [annDraft, setAnnDraft] = useState("");
   const [annSaving, setAnnSaving] = useState(false);
   useKeyboardInsetVar(isPhone && (mobileHome ? chatMode : true));
-  useEffect(() => registerNativeBack(() => { if (chatMode && window.matchMedia("(max-width: 750px)").matches) { setChatMode(false); return true; } return false; }), [chatMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const phoneNav = usePhoneCommunityNav({
+    enabled: !mobileHome && isPhone && Boolean(community),
+    blocked: Boolean(phoneSheet || sheet || membersSheet || infoSheet || infoDrawerOpen || modal || menuChannel),
+    onOpenLast: () => { setView("channel"); phoneNavRef.current?.(); }
+  });
+  useEffect(() => { phoneNavRef.current = phoneNav.show; });
+  const openPhone = phoneNav.show;
+  const closePhone = phoneNav.hide;
+  const phoneEnabled = !mobileHome && isPhone && Boolean(community);
+  useEffect(() => {
+    if (focusId && phoneEnabled) openPhone();
+  }, [focusId, phoneEnabled, openPhone]);
+  useEffect(() => registerNativeBack(() => {
+    if (!window.matchMedia("(max-width: 750px)").matches) return false;
+    if (!mobileHome && isPhone) {
+      if (phoneNav.open) { closePhone(); return true; }
+      if (phoneSearchOpen) { setPhoneSearchOpen(false); setCommSearch(""); return true; }
+      return false;
+    }
+    if (chatMode) { setChatMode(false); return true; }
+    return false;
+  }), [chatMode, mobileHome, isPhone, phoneNav.open, closePhone, phoneSearchOpen]);
   const chanDrag = useSheetDrag(() => setSheet(false));
   const memDrag = useSheetDrag(() => setMembersSheet(false));
   const infoDrag = useSheetDrag(() => setInfoSheet(false));
@@ -899,8 +925,9 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   const roomMention = (id) => (n) => n.surface === "community" && n.communityId === communityId && n.channelId === id;
   const unreadMentions = useUnreadMentions();
   useEffect(() => {
+    if (!mobileHome && isPhone && !phoneNav.open) return;
     if (view === "channel" && active && unreadMentions.some(roomMention(active))) markMentionsRead(roomMention(active));
-  }, [view, active, unreadMentions, communityId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, active, unreadMentions, communityId, mobileHome, isPhone, phoneNav.open]); // eslint-disable-line react-hooks/exhaustive-deps
   if (community === undefined) return <section className="tt-cm-page"><div className="tt-cm-skel-header" /></section>;
   if (community === null) return (
     <section className="tt-cm-page"><div className="tt-cm-empty"><span>🕳️</span><h3>Community not found</h3><p>It may have been deleted or the link is wrong.</p><button type="button" className="tt-button-primary" onClick={onBack}>Back to communities</button></div></section>
@@ -920,7 +947,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   else if (community.accessMode === "application") action = myApp
     ? <span className="tt-cm-join is-joined">Application Pending</span>
     : <button type="button" className="tt-cm-join" disabled={busy} onClick={() => setModal({ kind: "apply" })}>Apply to Join</button>;
-  else if (community.accessMode === "paywall") action = <button type="button" className="tt-cm-join" disabled={busy} onClick={() => setView("paywall")}>Unlock Access</button>;
+  else if (community.accessMode === "paywall") action = <button type="button" className="tt-cm-join" disabled={busy} onClick={() => { setView("paywall"); openPhone(); }}>Unlock Access</button>;
   else if (community.visibility === "private") action = requested
     ? <button type="button" className="tt-cm-join is-joined" disabled={busy} onClick={() => run(() => cancelRequest(user, community.id))}>Requested</button>
     : <button type="button" className="tt-cm-join" disabled={busy} onClick={() => run(() => requestToJoin(user, community.id))}>Request to join</button>;
@@ -928,9 +955,9 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
 
   const channel = struct.channels[active];
   const myRoles = memberRoles(member).filter(id => struct.roles[id]).sort((a, b) => struct.roles[b].position - struct.roles[a].position);
-  const selectChannel = (id) => { setActive(id); setView("channel"); setSheet(false); };
+  const selectChannel = (id) => { setActive(id); setView("channel"); setSheet(false); openPhone(); };
   const tree = canRead ? (
-    <ChannelTree active={active} view={view} prefs={prefs} onSelect={selectChannel} onView={(next) => { setView(next); setSheet(false); }}
+    <ChannelTree active={active} view={view} prefs={prefs} onSelect={selectChannel} onView={(next) => { setView(next); setSheet(false); openPhone(); }}
       onSettings={(id) => setModal({ kind: "channelSettings", id })} onCategorySettings={(id) => setModal({ kind: "categorySettings", id })}
       onCreateIn={(id) => setModal({ kind: "channel", categoryId: id })} />
   ) : <p className="tt-cm-muted tt-cm-tree-locked">🔒 Join to see channels.</p>;
@@ -948,24 +975,8 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
   };
   const roomUnread = (id) => notifications.filter(n => !n.read && n.communityId === community.id && n.channel === id).length;
   const roomList = visibleChannels.filter(([id]) => !prefs?.hideMuted || !(prefs?.muted || []).includes(id) || id === active);
-  const roomBar = (
-    <nav className="tt30-rooms" aria-label="Rooms">
-      {canRead ? <div className="tt30-rooms-row" role="tablist">
-        {roomList.map(([id, ch]) => {
-          const on = view === "channel" && active === id;
-          const n = roomUnread(id);
-          return <button key={id} type="button" role="tab" aria-selected={on} className={`tt30-room-pill ${on ? "is-active" : ""}`} onClick={() => selectChannel(id)}>
-            <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
-            {n > 0 && !on && <em className="tt30-room-dot" aria-label={`${n} new`} />}
-            {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
-            <RoomMark channel={ch} size={14} />
-          </button>;
-        })}
-        <button type="button" className="tt30-room-pill is-members" onClick={() => setInfoDrawerOpen(true)}><Icon name="users" size={15} /><span>Info &amp; Members</span></button>
-        {canManageRooms && <button type="button" className="tt30-room-pill is-add" onClick={() => setModal({ kind: "channel" })}><Icon name="plus" size={15} stroke={2.6} /><span>Room</span></button>}
-      </div> : <p className="tt30-rooms-locked">🔒 Join to unlock the rooms</p>}
-    </nav>
-  );
+  const endPhoneSearch = () => { setPhoneSearchOpen(false); setCommSearch(""); };
+
   const quickActionButtons = (
     <>
       {onOpenRoom && <button data-qa-close type="button" className="tt30-action is-accent" onClick={close(() => onOpenRoom({ title: community.name, coinTicker: community.token?.symbol || "", tag: "Community" }))}><Icon name="headphones" size={15} />Voice Room</button>}
@@ -985,7 +996,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
       {channel.topic && <p className="tt30-about">{channel.topic}</p>}
       {channel.slowmode > 0 && <p className="tt30-muted">Slowmode {slowLabel(channel.slowmode)}</p>}
       <h4 className="tt30-sub">Pinned</h4>
-      {pins.length ? <ul className="tt30-pins">{pins.slice(0, 4).map(post => <li key={post.id}><button data-qa-close type="button" onClick={close(() => revealPost(post.id))}>{post.title || post.text || "📷 Image"}</button></li>)}</ul>
+      {pins.length ? <ul className="tt30-pins">{pins.slice(0, 4).map(post => <li key={post.id}><button data-qa-close type="button" onClick={close(() => { if (phoneEnabled) { setView("channel"); openPhone(); setTimeout(() => revealPost(post.id), 120); } else revealPost(post.id); })}>{post.title || post.text || "📷 Image"}</button></li>)}</ul>
         : <p className="tt30-muted">Nothing pinned in this room yet.</p>}
     </section>
   );
@@ -1048,6 +1059,72 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
     }
     return groups;
   })();
+
+  const railRooms = (
+    <>
+      {canRead ? <>
+        {groupedRooms.map(group => (
+          <div key={group.id} className="ttv2-room-group">
+            <div className="ttv2-room-group-label">{group.name}</div>
+            {group.channels.map(([id, ch]) => {
+              const on = view === "channel" && active === id; const n = roomUnread(id);
+              return <button key={id} type="button" role="tab" aria-selected={on} className={`tt30-roomrow ${on ? "is-active" : ""}`} onClick={() => selectChannel(id)}>
+                <RoomMark channel={ch} size={14} />
+                <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
+                {n > 0 && !on && <em className="ttv2-unread-pill" aria-label={`${n} unread`}>{n > 99 ? "99+" : n}</em>}
+                {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
+                {(ch.deny?.viewChannels || []).includes("everyone") && <svg className="tt31-private" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
+              </button>;
+            })}
+          </div>
+        ))}
+      </> : <p className="tt30-rooms-locked">🔒 Join to unlock the rooms</p>}
+    </>
+  );
+  const phoneRooms = (
+    <>
+      {canRead ? <>
+        {groupedRooms.map(group => (
+          <div key={group.id} className="ttv2-room-group">
+            <div className="ttv2-room-group-label">{group.name}</div>
+            {group.channels.map(([id, ch]) => {
+              const on = active === id; const n = roomUnread(id);
+              return <button key={id} type="button" role="tab" aria-selected={on} className={`tt30-roomrow ${on ? "is-active" : ""}`} onClick={() => selectChannel(id)}>
+                <RoomMark channel={ch} size={14} />
+                <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
+                {n > 0 && !on && <em className="ttv2-unread-pill" aria-label={`${n} unread`}>{n > 99 ? "99+" : n}</em>}
+                {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
+                {(ch.deny?.viewChannels || []).includes("everyone") && <svg className="tt31-private" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
+              </button>;
+            })}
+          </div>
+        ))}
+      </> : <p className="tt30-rooms-locked">🔒 Join to unlock the rooms</p>}
+    </>
+  );
+  const railQuick = (
+    <>
+  <button type="button" className="tt30-roomrow tt30-qa-info" data-qa-close onClick={() => setInfoDrawerOpen(true)}>
+    <Icon name="users" size={15} />
+    <span className="tt30-rname">Community Info &amp; Members</span>
+    <em className="ttv2-count-pill">{memberCount}</em>
+  </button>
+  <SentimentMeterWidget communityId={community.id} user={user} isMember={Boolean(member)} compact />
+  {(onOpenRoom || onOpenLive || member || base.has("createInvite") || canManageRooms || manager) && (
+    <div className="tt30-qa-actions">{quickActionButtons}</div>
+  )}
+  {community.tokenMint && <div className="tt30-sheet-token"><TokenCard mint={community.tokenMint} compact /><HolderCheck community={community} member={member} user={user} /></div>}
+  {roomDetails}
+  <section className="tt30-card">
+    <dl className="tt30-stats">
+      <div><dt>Members</dt><dd>{memberCount}</dd></div>
+      <div><dt>Rooms</dt><dd>{canRead ? visibleChannels.length : "–"}</dd></div>
+      <div><dt>Access</dt><dd>{community.visibility === "private" ? "Private" : "Public"}</dd></div>
+    </dl>
+    {myRoles.length > 0 && <p className="tt-cm-myroles">{myRoles.slice(0, 4).map(id => <span key={id} className="tt-cm-rolechip" style={struct.roles[id].color ? { "--role-color": struct.roles[id].color } : undefined}><i aria-hidden="true" /><RoleIcon role={struct.roles[id]} size={12} />{struct.roles[id].name}</span>)}</p>}
+  </section>
+    </>
+  );
 
   const liveSearchResults = (() => {
     const q = commSearch.trim().toLowerCase();
@@ -1151,9 +1228,55 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
     </div>
   ) : null;
 
+  const searchResultsBlock = liveSearchResults && (
+              <div className="ttv2-search-results" role="region" aria-label="Community search results" onClick={e => { if (!mobileHome && isPhone && e.target.closest(".ttv2-search-hit, button")) endPhoneSearch(); }}>
+                <div className="ttv2-row">
+                  <strong style={{ fontSize: 13.5 }}>Search results for "{commSearch.trim()}" ({liveSearchResults.total})</strong>
+                  <button type="button" className="ttv2-btn is-sm" onClick={() => setCommSearch("")}>Close</button>
+                </div>
+                {liveSearchResults.total === 0 ? (
+                  <p style={{ margin: 0, fontSize: 13, color: "var(--tt-text-muted)" }}>No matching feed posts, alpha calls, or room messages found.</p>
+                ) : (
+                  <div className="ttv2-search-groups">
+                    {liveSearchResults.callHits.length > 0 && (
+                      <div className="ttv2-search-group">
+                        <span className="ttv2-search-label">Alpha Calls</span>
+                        {liveSearchResults.callHits.map(c => (
+                          <button key={c.id} type="button" className="ttv2-search-hit" onClick={() => { setView("calls"); setCommSearch(""); openPhone(); }}>
+                            <strong>${c.symbol}</strong>
+                            <span>{c.note || c.name || c.address}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {liveSearchResults.feedHits.length > 0 && (
+                      <div className="ttv2-search-group">
+                        <span className="ttv2-search-label">Feed Posts</span>
+                        {liveSearchResults.feedHits.map(p => (
+                          <button key={p.id} type="button" className="ttv2-search-hit" onClick={() => { setView("feed"); setCommSearch(""); openPhone(); }}>
+                            <span>{(p.text || "").slice(0, 110)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {liveSearchResults.msgHits.length > 0 && (
+                      <div className="ttv2-search-group">
+                        <span className="ttv2-search-label">Room Messages</span>
+                        {liveSearchResults.msgHits.map(m => (
+                          <button key={m.id} type="button" className="ttv2-search-hit" onClick={() => { setView("channel"); setCommSearch(""); openPhone(); setTimeout(() => revealPost(m.id), 120); }}>
+                            <span>{(m.text || m.title || "").slice(0, 110)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+
   return (
     <CommunityCtx.Provider value={ctx}>
-      <section className={`tt-cm-page tt-cm-view ${mobileHome ? (isPhone && !chatMode ? "tt23-home" : "tt23-chat") : `tt30-room ${isPhone ? "tt23-chat tt30-phone" : ""}`}`}>
+      <section className={`tt-cm-page tt-cm-view ${mobileHome ? (isPhone && !chatMode ? "tt23-home" : "tt23-chat") : `tt30-room ${isPhone ? ("tt23-chat tt30-phone tt30-phone-nav " + (phoneNav.open ? "is-room-open" : "")) : ""}`}`} ref={phoneNav.root}>
         {mobileHome && <MobileHomePanel ctx={ctx} community={community} struct={struct} marks={marks} prefs={prefs} action={member ? null : action}
           visibleChannels={visibleChannels} canIn={canIn} canRead={canRead} collapsed={collapsedCats} setCollapsed={setCollapsedCats}
           searchOpen={searchOpen} setSearchOpen={setSearchOpen} searchText={searchText} setSearchText={setSearchText}
@@ -1222,51 +1345,53 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
             </div>
           </header>
         )}
-        {!mobileHome && isPhone && <div className="tt30-topbar">
-          <button type="button" className="tt30-iconbtn" aria-label="Back to communities" onClick={onBack}><Icon name="back" size={20} /></button>
-          {isPhone ? <>
-            <button type="button" className="tt30-topbar-id" onClick={() => setInfoSheet(true)} aria-haspopup="dialog">
-              <CommunityIcon community={community} size={34} />
-              <span><b>{community.name}</b><small>{memberCount} member{community.memberCount === 1 ? "" : "s"}{view === "channel" && channel ? ` · #${channel.name}` : view === "members" ? " · Members" : ""}</small></span>
+        {!mobileHome && isPhone && <div className="tt30-phome" aria-label={community.name} role="region" inert={phoneNav.open}>
+          <div className="tt30-phome-banner" style={community.bannerUrl ? { backgroundImage: "url(" + JSON.stringify(community.bannerUrl) + ")" } : undefined}>
+            <button type="button" className="tt30-phome-back" aria-label="Back to communities" onClick={onBack}><Icon name="back" size={21} /></button>
+            <button type="button" className="tt30-phome-back tt30-phome-menu" aria-label="Community info" aria-haspopup="dialog" onClick={() => setInfoSheet(true)}><Icon name="more" size={21} stroke={2.6} /></button>
+          </div>
+          <div className="tt30-phome-body">
+            <div className="tt30-phome-identity">
+              <CommunityIcon community={community} size={52} className="tt30-phome-icon" />
+              <button type="button" className="tt30-phome-name" aria-haspopup="dialog" title="Community Info & Members" onClick={() => setInfoDrawerOpen(true)}>
+                <span><b>{community.name}</b><Icon name="chevron" size={17} /></span>
+                <small>{memberCount} {community.memberCount === 1 ? "Member" : "Members"} · Community</small>
+              </button>
+            </div>
+            {!member && !owner && <div className="tt30-phome-join">{action}</div>}
+            {error && <p className="tt-cm-error" role="alert">{error}</p>}
+            <div className="tt30-phome-searchrow">
+              {phoneSearchOpen ? (
+                <div className="tt30-phome-search">
+                  <Icon name="search" size={17} />
+                  <input type="search" autoFocus value={commSearch} onChange={e => setCommSearch(e.target.value)}
+                    onKeyDown={e => { if (e.key === "Escape") endPhoneSearch(); }}
+                    placeholder="Search community…" aria-label="Search in community" />
+                  <button type="button" aria-label="Close search" onClick={endPhoneSearch}><Icon name="close" size={17} /></button>
+                </div>
+              ) : <button type="button" className="tt30-phome-search" onClick={() => setPhoneSearchOpen(true)}><Icon name="search" size={17} /><span>Search</span></button>}
+              {member && base.has("createInvite") && <button type="button" className="tt30-phome-invite" onClick={invite}
+                aria-label={copiedInvite ? "Invite link copied" : "Invite to community"} title={copiedInvite ? "Invite link copied" : "Invite to community"}>
+                <Icon name={copiedInvite ? "check" : "send"} size={19} />
+              </button>}
+            </div>
+            {phoneSearchOpen && searchResultsBlock}
+            <button type="button" className="tt30-phome-quick" aria-haspopup="dialog" aria-expanded={phoneSheet === "quick"} onClick={() => setPhoneSheet("quick")}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 9-12h-7l1-8Z" /></svg>
+              <span>Quick Actions</span><small>Vote, token &amp; more</small><Icon name="chevron" size={17} />
             </button>
-            {!member && !owner && <span className="tt30-topbar-action">{action}</span>}
-            <button type="button" className="tt30-iconbtn" aria-label="Community info" onClick={() => setInfoSheet(true)}><Icon name="more" size={20} stroke={2.6} /></button>
-          </> : <>
-            <div className="tt30-topbar-room">
-              {view === "members" ? <b className="tt30-room-name">Members</b> : channel ? <><b className="tt30-room-name">{cleanRoomName(channel.name)}</b><RoomMark channel={channel} size={15} className="tt30-room-glyph" />{channel.topic && <span className="tt30-room-topic" title={channel.topic}>{channel.topic}</span>}</> : <b className="tt30-room-name">{community.name}</b>}
-              {view === "channel" && channel?.slowmode > 0 && <span className="tt-cm-slowchip" title="Slowmode is on">Slowmode {slowLabel(channel.slowmode)}</span>}
-              {view === "channel" && channel?.content === "nsfw" && <span className="tt-cm-chflag is-nsfw">18+</span>}
-              {view === "channel" && channel && canManageRooms && <button type="button" className="tt-cm-icon-button" aria-label="Edit channel" title="Edit channel" onClick={() => setModal({ kind: "channelSettings", id: active })}>⚙</button>}
-            </div>
-            <div className="tt30-topbar-actions">
-              {onOpenRoom && (
-                <button
-                  type="button"
-                  className="tt30-hero-btn ttv2-social-bridge-btn"
-                  title="Start a Voice Room for this community"
-                  onClick={() => onOpenRoom({ title: community.name, coinTicker: community.token?.symbol || "", tag: "Community" })}
-                >
-                  <Icon name="headphones" size={15} /><span>Voice Room</span>
-                </button>
-              )}
-              {onOpenLive && (
-                <button
-                  type="button"
-                  className="tt30-hero-btn ttv2-social-bridge-btn is-live"
-                  title="Go Live for this community"
-                  onClick={() => onOpenLive({ title: community.name, coinTicker: community.token?.symbol || "" })}
-                >
-                  <Icon name="live" size={15} /><span>Go Live</span>
-                </button>
-              )}
-              {action}
-              {base.has("createInvite") && <button type="button" className="tt30-hero-btn" onClick={invite}><Icon name="send" size={15} />{copiedInvite ? "Copied ✓" : "Invite link"}</button>}
-              {member && <button type="button" className="tt30-hero-btn" onClick={() => setModal({ kind: "inviteDm" })}><Icon name="users" size={15} />Invite DM</button>}
-              {manager && <button type="button" className="tt30-hero-btn" onClick={() => setModal({ kind: "settings" })}><Icon name="settings" size={15} />Settings</button>}
-              <CommunityMenu onPick={onMenu} prefs={prefs} />
-            </div>
-          </>}
+            <nav className="tt30-phome-views" aria-label="Community views">
+              <button type="button" onClick={() => { setView("feed"); openPhone(); }}>Feed</button>
+              <button type="button" onClick={() => { setView("calls"); openPhone(); }}>Alpha Calls</button>
+              <button type="button" onClick={() => { setView("raids"); openPhone(); }}>Raids &amp; Pulse</button>
+            </nav>
+            {liveStrip}
+            {announcementBanner}
+            <div className="tt30-phome-roomshead"><span>Rooms</span>{canManageRooms && <button type="button" onClick={() => setModal({ kind: "channel" })}>+ Room</button>}</div>
+            <div className="tt30-phone-roomlist" role="tablist" aria-label="Rooms">{phoneRooms}</div>
+          </div>
         </div>}
+
         {mobileHome && <header className="tt-cm-header">
           <div className="tt-cm-banner" style={community.bannerUrl ? { backgroundImage: `url(${JSON.stringify(community.bannerUrl)})` } : undefined} />
           <div className="tt-cm-header-row">
@@ -1287,10 +1412,9 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
         </header>}
 
         {!mobileHome && !isPhone && error && <p className="tt-cm-error tt30-desktop-error" role="alert">{error}</p>}
-        {!mobileHome && liveStrip}
-        {!mobileHome && announcementBanner}
-        {!mobileHome && isPhone && roomBar}
-        <div className="tt-cm-layout">
+        {!mobileHome && !isPhone && liveStrip}
+        {!mobileHome && !isPhone && announcementBanner}
+        <div className="tt-cm-layout" inert={phoneEnabled && !phoneNav.open}>
           {mobileHome && <nav className="tt-cm-channels" aria-label="Channels">
             <CommunityMenu onPick={onMenu} prefs={prefs} />
             {tree}
@@ -1318,6 +1442,16 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 {visibleChannels.map(([id, ch]) => <button key={id} type="button" role="tab" aria-selected={view === "channel" && active === id} className={`tt-cm-pill ${view === "channel" && active === id ? "is-active" : ""}`} onClick={() => selectChannel(id)}><ChannelGlyph channel={ch} /><span>{ch.name}</span>{!(view === "channel" && active === id) && <MentionDot match={roomMention(id)} className="is-inline" />}</button>)}
               </div>}
             </div>
+            {!mobileHome && isPhone && <div className="tt30-proom-head">
+              <button type="button" className="tt30-iconbtn" aria-label="Back to community" onClick={closePhone}><Icon name="back" size={22} /></button>
+              <div className="tt30-proom-title">
+                <b>{view === "channel" ? (channel ? "#" + cleanRoomName(channel.name) : "Rooms") : ({ feed: "Feed", calls: "Alpha Calls", raids: "Raids & Pulse", members: "Members", paywall: "Unlock Access" }[view] || community.name)}</b>
+                <small>{community.name}{view === "channel" && channel?.topic ? " · " + channel.topic : ""}</small>
+              </div>
+              <button type="button" className="tt30-iconbtn" aria-label="Room menu" aria-haspopup="dialog" onClick={() => setPhoneSheet("quick")}><Icon name="more" size={21} stroke={2.6} /></button>
+            </div>}
+            {!mobileHome && isPhone && error && <p className="tt-cm-error tt30-phone-error" role="alert">{error}</p>}
+            {(mobileHome || !isPhone) && (
             <div className="ttv2-mode-tabs" role="tablist" aria-label="Community views">
               <button type="button" role="tab" aria-selected={view === "channel"} className={`ttv2-mode-tab ${view === "channel" ? "is-active" : ""}`} onClick={() => setView("channel")}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
@@ -1335,7 +1469,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
                 Raids &amp; Pulse
               </button>
-              <label className="ttv2-comm-search">
+              {(isPhone && !mobileHome) ? null : <label className="ttv2-comm-search">
                 <Icon name="search" size={14} />
                 <input
                   type="search"
@@ -1345,8 +1479,9 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                   aria-label="Search in community"
                 />
                 {commSearch && <button type="button" className="ttv2-comm-search-clear" onClick={() => setCommSearch("")} aria-label="Clear search">×</button>}
-              </label>
+              </label>}
             </div>
+            )}
             {/* Desktop: the room header (general + topic) sits BELOW the community tabs */}
             {!mobileHome && !isPhone && <div className="tt30-topbar is-subroom">
               <button type="button" className="tt30-iconbtn" aria-label="Back to communities" onClick={onBack}><Icon name="back" size={20} /></button>
@@ -1393,51 +1528,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
                 </div>
               </>}
             </div>}
-            {liveSearchResults && (
-              <div className="ttv2-search-results" role="region" aria-label="Community search results">
-                <div className="ttv2-row">
-                  <strong style={{ fontSize: 13.5 }}>Search results for "{commSearch.trim()}" ({liveSearchResults.total})</strong>
-                  <button type="button" className="ttv2-btn is-sm" onClick={() => setCommSearch("")}>Close</button>
-                </div>
-                {liveSearchResults.total === 0 ? (
-                  <p style={{ margin: 0, fontSize: 13, color: "var(--tt-text-muted)" }}>No matching feed posts, alpha calls, or room messages found.</p>
-                ) : (
-                  <div className="ttv2-search-groups">
-                    {liveSearchResults.callHits.length > 0 && (
-                      <div className="ttv2-search-group">
-                        <span className="ttv2-search-label">Alpha Calls</span>
-                        {liveSearchResults.callHits.map(c => (
-                          <button key={c.id} type="button" className="ttv2-search-hit" onClick={() => { setView("calls"); setCommSearch(""); }}>
-                            <strong>${c.symbol}</strong>
-                            <span>{c.note || c.name || c.address}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {liveSearchResults.feedHits.length > 0 && (
-                      <div className="ttv2-search-group">
-                        <span className="ttv2-search-label">Feed Posts</span>
-                        {liveSearchResults.feedHits.map(p => (
-                          <button key={p.id} type="button" className="ttv2-search-hit" onClick={() => { setView("feed"); setCommSearch(""); }}>
-                            <span>{(p.text || "").slice(0, 110)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {liveSearchResults.msgHits.length > 0 && (
-                      <div className="ttv2-search-group">
-                        <span className="ttv2-search-label">Room Messages</span>
-                        {liveSearchResults.msgHits.map(m => (
-                          <button key={m.id} type="button" className="ttv2-search-hit" onClick={() => { setView("channel"); setCommSearch(""); setTimeout(() => revealPost(m.id), 120); }}>
-                            <span>{(m.text || m.title || "").slice(0, 110)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {(mobileHome || !isPhone) && searchResultsBlock}
             {(!canRead && !member && community.accessMode === "paywall") || view === "paywall" ? (
               <PaywallGateCard community={community} onUnlock={(kind) => { if (kind === "wallet_copied") setError("Payment wallet address copied to clipboard!"); else run(() => requestToJoin(user, community.id)); }} />
             ) : !canRead && !member && community.accessMode === "application" ? (
@@ -1461,52 +1552,26 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
           {!mobileHome && !isPhone && <aside className="tt30-rail" aria-label="Community rooms">
             <div className="tt30-roomlist-head"><span>Rooms</span>{canManageRooms && <button type="button" className="tt30-link" onClick={() => setModal({ kind: "channel" })}>+ Room</button>}</div>
             <div className="tt30-roomlist" role="tablist" aria-label="Rooms">
-              {canRead ? <>
-                {groupedRooms.map(group => (
-                  <div key={group.id} className="ttv2-room-group">
-                    <div className="ttv2-room-group-label">{group.name}</div>
-                    {group.channels.map(([id, ch]) => {
-                      const on = view === "channel" && active === id; const n = roomUnread(id);
-                      return <button key={id} type="button" role="tab" aria-selected={on} className={`tt30-roomrow ${on ? "is-active" : ""}`} onClick={() => selectChannel(id)}>
-                        <RoomMark channel={ch} size={14} />
-                        <span className="tt30-rname">{cleanRoomName(ch.name)}</span>
-                        {n > 0 && !on && <em className="ttv2-unread-pill" aria-label={`${n} unread`}>{n > 99 ? "99+" : n}</em>}
-                        {!on && <MentionDot match={roomMention(id)} className="is-inline" label={`You were mentioned in #${ch.name}`} />}
-                        {(ch.deny?.viewChannels || []).includes("everyone") && <svg className="tt31-private" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
-                      </button>;
-                    })}
-                  </div>
-                ))}
-              </> : <p className="tt30-rooms-locked">🔒 Join to unlock the rooms</p>}
+              {railRooms}
             </div>
             <RailQuickActions key={community.id}>
-              <button type="button" className="tt30-roomrow tt30-qa-info" data-qa-close onClick={() => setInfoDrawerOpen(true)}>
-                <Icon name="users" size={15} />
-                <span className="tt30-rname">Community Info &amp; Members</span>
-                <em className="ttv2-count-pill">{memberCount}</em>
-              </button>
-              <SentimentMeterWidget communityId={community.id} user={user} isMember={Boolean(member)} compact />
-              {(onOpenRoom || onOpenLive || member || base.has("createInvite") || canManageRooms || manager) && (
-                <div className="tt30-qa-actions">{quickActionButtons}</div>
-              )}
-              {community.tokenMint && <div className="tt30-sheet-token"><TokenCard mint={community.tokenMint} compact /><HolderCheck community={community} member={member} user={user} /></div>}
-              {roomDetails}
-              <section className="tt30-card">
-                <dl className="tt30-stats">
-                  <div><dt>Members</dt><dd>{memberCount}</dd></div>
-                  <div><dt>Rooms</dt><dd>{canRead ? visibleChannels.length : "–"}</dd></div>
-                  <div><dt>Access</dt><dd>{community.visibility === "private" ? "Private" : "Public"}</dd></div>
-                </dl>
-                {myRoles.length > 0 && <p className="tt-cm-myroles">{myRoles.slice(0, 4).map(id => <span key={id} className="tt-cm-rolechip" style={struct.roles[id].color ? { "--role-color": struct.roles[id].color } : undefined}><i aria-hidden="true" /><RoleIcon role={struct.roles[id]} size={12} />{struct.roles[id].name}</span>)}</p>}
-              </section>
+              {railQuick}
             </RailQuickActions>
           </aside>}
         </div>
 
+        {!mobileHome && isPhone && phoneSheet === "quick" && (
+          <PhoneCommunitySheet title="Quick Actions" onClose={() => setPhoneSheet(null)}>
+            {!member && !owner && action && <div className="tt30-sheet-action">{action}</div>}
+            {error && <p className="tt-cm-error" role="alert">{error}</p>}
+            {railQuick}
+          </PhoneCommunitySheet>
+        )}
+
         {menuChannel && <ChannelSheet id={menuChannel} onClose={() => setMenuChannel("")} marks={marks} prefs={prefs}
           setMembershipPrefs={setMembershipPrefs}
           onNotify={() => setModal({ kind: "notify" })}
-          onOpen={(id) => { setActive(id); setView("channel"); setChatMode(true); window.scrollTo({ top: 0 }); }} />}
+          onOpen={(id) => { setActive(id); setView("channel"); setChatMode(true); openPhone(); window.scrollTo({ top: 0 }); }} />}
         {sheet && <div className="tt-cm-sheet-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSheet(false); }}>
           <div className="tt-cm-sheet" role="dialog" aria-modal="true" aria-label="Channels" {...chanDrag}>
             <div className="tt-cm-sheet-grip" aria-hidden="true" />
@@ -1612,7 +1677,7 @@ export default function CommunityView({ user, profile, communityId, onBack, onOp
         )}
 
         {modal?.kind === "settings" && <CommunitySettingsModal initialTab={modal.tab} onClose={() => setModal(null)} onDeleted={onBack} />}
-        {modal?.kind === "channel" && <CreateChannelModal categoryId={modal.categoryId || ""} onClose={() => setModal(null)} onCreated={(id) => { setActive(id); setView("channel"); }} />}
+        {modal?.kind === "channel" && <CreateChannelModal categoryId={modal.categoryId || ""} onClose={() => setModal(null)} onCreated={(id) => { setActive(id); setView("channel"); openPhone(); }} />}
         {modal?.kind === "category" && <CreateCategoryModal onClose={() => setModal(null)} />}
         {modal?.kind === "channelSettings" && struct.channels[modal.id] && <ChannelSettingsModal channelId={modal.id} onClose={() => setModal(null)} onDeleted={() => { setModal(null); setActive(""); }} />}
         {modal?.kind === "categorySettings" && struct.categories[modal.id] && <CategorySettingsModal categoryId={modal.id} onClose={() => setModal(null)} />}
