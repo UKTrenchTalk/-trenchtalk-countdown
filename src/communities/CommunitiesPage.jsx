@@ -88,12 +88,13 @@ export function CommunityCard({ community, joined, onOpen, onJoin, busy }) {
             : <button type="button" className="tt-cm-join is-small" disabled={busy} onClick={(event) => { event.stopPropagation(); onJoin(community); }}>{community.accessMode === "application" ? "Apply" : community.accessMode === "paywall" ? "Unlock" : restricted ? "View" : "Join"}</button>)}
         </div>
         {community.description && <p className="tt-cm-card-desc">{community.description}</p>}
-        <div className="tt-cm-card-foot">
-          <span><Icon name="users" size={14} /> {(community.memberCount || 0).toLocaleString()}</span>
+        {(community.tokenSymbol || ["paywall", "application"].includes(community.accessMode) || community.visibility === "private" || (community.tags || []).length > 0) && (
+          <div className="tt-cm-card-foot">
           {community.tokenSymbol && <span className="tt-cm-card-token">{"$" + community.tokenSymbol}</span>}
           <AccessBadge community={community} />
           {(community.tags || []).slice(0, 2).map(tag => <span key={tag} className="tt-cm-tag">#{tag}</span>)}
         </div>
+        )}
       </div>
     </article>
   );
@@ -156,12 +157,13 @@ function FeaturedHeroBanner({ community, taglineOverride, joined, onOpen, onJoin
           <div className="ttv2-featured-copy">
             <h2>{community.name}</h2>
             <p>{taglineOverride || community.description || "Join the featured TrenchTalk community for live alpha, calls, and rooms."}</p>
-            <div className="ttv2-featured-meta">
-              <span><Icon name="users" size={13} /> {(community.memberCount || 0).toLocaleString()} members</span>
+            {(rooms > 0 || community.tokenSymbol || (community.tags || []).length > 0) && (
+              <div className="ttv2-featured-meta">
               {rooms > 0 && <span># {rooms} rooms</span>}
               {community.tokenSymbol && <span>{"$" + community.tokenSymbol}</span>}
               {(community.tags || []).slice(0, 3).map(t => <span key={t}>#{t}</span>)}
             </div>
+            )}
           </div>
         </div>
 
@@ -214,15 +216,16 @@ function HubCard({ community, joined, onOpen, onJoin, busy, liveActivity }) {
               <small>c/{community.id} <AccessBadge community={community} /></small>
             </div>
             <p className="tt30-ccard-desc">{community.description || "No description yet."}</p>
-            <div className="tt30-ccard-meta">
+            {(liveActivity?.liveCount > 0 || liveActivity?.roomCount > 0 || live || rooms > 0 || community.tokenSymbol || (community.tags || []).length > 0) && (
+              <div className="tt30-ccard-meta">
           {liveActivity?.liveCount > 0 && <span className="ttv2-live-pill is-live"><i />LIVE</span>}
           {liveActivity?.roomCount > 0 && <span className="ttv2-live-pill is-room"><i />ROOM</span>}
-              <span><Icon name="users" size={13} /> {(community.memberCount || 0).toLocaleString()} members</span>
               {live ? <span className="is-live"><i aria-hidden="true" /> Live</span> : null}
               {rooms > 0 && <span># {rooms} rooms</span>}
               {community.tokenSymbol && <span className="is-token">{"$" + community.tokenSymbol}</span>}
               {(community.tags || []).slice(0, 3).map(t => <span key={t}>#{t}</span>)}
             </div>
+            )}
           </div>
         </div>
         <button type="button" className={`ttv2-featured-cta tt30-ccard-cta ${joined ? "is-open" : ""}`} disabled={busy && !joined}
