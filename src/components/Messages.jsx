@@ -533,7 +533,7 @@ export default function Messages({ user, profile, contacts = [], preferences = n
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [inboxFilter, setInboxFilter] = useState("all");
-  const [infoOpen, setInfoOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1200);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
   const [photos, setPhotos] = useState([]); // [{ id, file, url }] waiting in the tray
