@@ -494,6 +494,12 @@ function BotsSection() {
           </div>
           <small style={{ color: "var(--tt-text-muted)" }}>Auto-greets new members. Supports <code>{"{user}"}</code> &amp; <code>{"{community}"}</code> + <code>/welcome</code>.</small>
           <textarea className="ttv2-input" rows={2} value={bots.welcome.message} onChange={e => setBots(b => ({ ...b, welcome: { ...b.welcome, message: e.target.value } }))} />
+          <label className="ttv2-row" style={{ fontSize: 13, gap: 8 }}><span>Welcome room</span>
+            <select className="ttv2-input" style={{ width: "auto", maxWidth: 220 }} value={bots.welcome.channelId || ""} onChange={e => setBots(b => ({ ...b, welcome: { ...b.welcome, channelId: e.target.value } }))} aria-label="Room for welcome messages">
+              <option value="">Automatic (#general)</option>
+              {Object.entries(normalizeCommunity(community).channels).filter(([, ch]) => (ch.type || "text") === "text").map(([id, ch]) => <option key={id} value={id}>#{ch.name || id}</option>)}
+            </select>
+          </label>
         </div>
 
         <div className="ttv2-bot-tile">

@@ -20,6 +20,7 @@ import {
   watchRaids, watchSentiment
 } from "./communityV2Service.js";
 import { formatUsdCompact } from "./communityBots.js";
+import { renderMentions } from "../mentions/MentionPicker.jsx";
 
 const profCache = new Map();
 function useMiniProfile(uid) {
@@ -177,8 +178,7 @@ function FeedPostCard({ communityId, post, user, isMember, canMod, onOpenProfile
 
       <div className="ttv2-row" style={{ paddingTop: 4 }}>
         <div className="ttv2-row" style={{ gap: 8 }}>
-          <button type="button" className="ttv2-btn" disabled={!isMember} onClick={() => toggleFeedLike(user, communityId, post.id, liked)}
-            style={liked ? { borderColor: "var(--tt30-acc, var(--tt-primary))", color: "var(--tt30-acc, var(--tt-primary))" } : undefined}>
+          <button type="button" className={`ttv2-btn ${liked ? "is-liked" : ""}`} disabled={!isMember} onClick={() => toggleFeedLike(user, communityId, post.id, liked)} aria-pressed={liked}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill={liked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>
             {post.likeCount || 0}
           </button>
@@ -986,6 +986,15 @@ export function BotEmbedCard({ communityId, botData, user, isMember }) {
             {raidEngaged ? "Raided ✓" : "Raid"}
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (botData.kind === "welcome") {
+    // The welcome text lives here only; the message body is not repeated above it.
+    return (
+      <div className="ttv2-bot-card tt-welcome-bot-card">
+        <div style={{ fontSize: 14, whiteSpace: "pre-wrap" }}><span className="tt-cm-post-text">{renderMentions(botData.message || "")}</span></div>
       </div>
     );
   }

@@ -115,6 +115,9 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
   const above = authorDoc && outranks(community, struct, member, user.uid, authorDoc, post.authorUid);
   const replyAuthor = useLiveProfile(post.replyTo?.authorUid || "");
   const server = Boolean(post.isServerPost);
+  // Welcome Bot posts are written by the joining member's client: show them as the bot, and only once
+  // (older posts stored the same text in the body and in the BOT card).
+  const welcomeBot = post.botData?.kind === "welcome";
   const serverName = community?.name || post.senderName || "Server";
   const serverTitle = post.serverTitle || "";
   async function react() {
@@ -130,7 +133,7 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
     try { await removeMember(actor, community.id, post.authorUid, { ban }); } catch (error) { window.alert(denied(error, "That didn't work.")); }
   }
   return (
-    <SwipeRow as="div" onReply={() => onReply(post)} disabled={!canSend || post.pending} id={`tt-msg-${post.id}`} className={`tt-chat-row ${head ? "is-head" : "is-cont"} ${server ? "is-server" : ""} ${post.pending ? "is-pending" : ""} ${post.pinned ? "is-pinned" : ""} ${hot ? "is-hot" : ""} ${menu ? "is-menu-open" : ""}`}
+    <SwipeRow as="div" onReply={() => onReply(post)} disabled={!canSend || post.pending} id={`tt-msg-${post.id}`} className={`tt-chat-row ${head ? "is-head" : "is-cont"} ${server ? "is-server" : ""} ${welcomeBot ? "is-welcome-bot" : ""} ${post.pending ? "is-pending" : ""} ${post.pinned ? "is-pinned" : ""} ${hot ? "is-hot" : ""} ${menu ? "is-menu-open" : ""}`}
       onMouseEnter={() => setHot(true)} onMouseLeave={() => { setHot(false); setMenu(false); }}
       onClick={event => { if (event.target.closest("button, a, input, textarea, .tt-chat-actions")) return; if (window.matchMedia?.("(hover: none)").matches) setHot(value => !value); }}>
       {post.replyTo && <button type="button" className="tt-chat-quote" onClick={() => onJump(post.replyTo.id)} title="Jump to the original message">
@@ -140,12 +143,12 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
         <span>{post.replyTo.text || "Attachment"}</span>
       </button>}
       <div className="tt-chat-gutter">
-        {head ? (server ? <ServerAvatar community={community} post={post} size={40} /> : <UserAvatar uid={post.authorUid} size={40} onClick={() => onOpenProfile?.(post.authorUid)} />)
+        {head ? (welcomeBot ? <span className="tt-cm-icon tt-welcome-bot-avatar" style={{ width: 40, height: 40 }} aria-hidden="true">👋</span> : server ? <ServerAvatar community={community} post={post} size={40} /> : <UserAvatar uid={post.authorUid} size={40} onClick={() => onOpenProfile?.(post.authorUid)} />)
           : <time className="tt-chat-hovertime" dateTime={new Date(ms).toISOString()}>{clock(ms)}</time>}
       </div>
       <div className="tt-chat-body">
         {head && <div className="tt-chat-meta">
-          {server ? <><span className="tt-srv-name">{serverName}</span><ServerBadge /></> : <CommunityName uid={post.authorUid} badge onClick={() => onOpenProfile?.(post.authorUid)} />}
+          {welcomeBot ? <><span className="tt-srv-name tt-welcome-bot-name">Welcome Bot</span><span className="ttv2-bot-tag">BOT</span></> : server ? <><span className="tt-srv-name">{serverName}</span><ServerBadge /></> : <CommunityName uid={post.authorUid} badge onClick={() => onOpenProfile?.(post.authorUid)} />}
           <time dateTime={new Date(ms).toISOString()} title={new Date(ms).toLocaleString()}>{post.pending ? "sending…" : stamp(ms)}</time>
           {post.pinned && <span className="tt-chat-pin"><Icon name="bookmark" size={11} /> Pinned</span>}
         </div>}
@@ -154,7 +157,7 @@ const ChatRow = memo(function ChatRow({ post, head, perms, channel, onOpenProfil
         <div className={`tt-cm-spoiler ${reveal ? "is-revealed" : ""}`} onClick={() => setReveal(true)} role={reveal ? undefined : "button"} tabIndex={reveal ? undefined : 0}
           onKeyDown={event => { if (!reveal && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setReveal(true); } }} aria-label={reveal ? undefined : "Spoiler, click to reveal"}>
           {!reveal && <span className="tt-cm-spoiler-tag">SPOILER · tap to reveal</span>}
-          {post.text && <RichText text={post.text} />}
+          {post.text && !welcomeBot && <RichText text={post.text} />}
           {post.imageUrls?.length > 0 && <div className={`tt-chat-images n${post.imageUrls.length}`}>{post.imageUrls.map(url => <a key={url} href={url} target="_blank" rel="noreferrer" onClick={event => { if (!reveal) event.preventDefault(); }}><img src={url} alt="" loading="lazy" /></a>)}</div>}
         </div>
         {post.botData && <BotEmbedCard communityId={community.id} botData={post.botData} user={user} isMember={Boolean(member)} />}
@@ -588,7 +591,8 @@ export default function ChatChannel({ channelId, channel, perms, visible, onOpen
     const newDay = !previous || dayKey(msOf(previous.createdAt)) !== dayKey(ms);
     if (newDay) rows.push(<div key={`d-${dayKey(ms)}`} className="tt-chat-day" role="separator"><span>{dayLabel(ms)}</span></div>);
     const head = newDay || !previous || previous.authorUid !== post.authorUid || ms - msOf(previous.createdAt) > GROUP_MS || Boolean(post.replyTo) || Boolean(post.title) || Boolean(post.serverTitle)
-      || Boolean(previous.isServerPost) !== Boolean(post.isServerPost);
+      || Boolean(previous.isServerPost) !== Boolean(post.isServerPost)
+      || (post.botData?.kind === "welcome") || (previous.botData?.kind === "welcome"); // welcome posts show as the bot, never grouped under the joiner
     rows.push(<ChatRow key={post.id} post={post} head={head} perms={perms} channel={channel} onOpenProfile={onOpenProfile} onOpenCoin={onOpenCoin} onReply={setReplyTo} onJump={jump} />);
     previous = post;
   }

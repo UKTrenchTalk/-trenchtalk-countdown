@@ -8,6 +8,7 @@ import { addRateStamp } from "../security/rateStamp.js";
 import {
   deletePost, listMembers, removeMember, setTimeoutFor, updateCommunitySettings
 } from "./communityService.js";
+import { channelTree, normalizeCommunity } from "./permissions.js";
 import {
   createAlphaCall, createPoll, createRaid, fetchDexToken
 } from "./communityV2Service.js";
@@ -129,11 +130,29 @@ async function postBotMessage(user, communityId, channel, text, botData) {
   await batch.commit();
 }
 
+/**
+ * Where the Welcome Bot posts. Owner-configured room (bots.welcome.channelId) if it still exists and is a
+ * text room; otherwise #general; otherwise the first text room in the sidebar's display order
+ * (category position, then room position, then id) so it never depends on Firestore map key order.
+ */
+export function welcomeChannelId(community) {
+  const struct = normalizeCommunity(community);
+  const channels = struct.channels || {};
+  const isText = (id) => Boolean(id) && channels[id] && (channels[id].type || "text") === "text";
+  const configured = resolveBotsConfig(community).welcome.channelId;
+  if (isText(configured)) return configured;
+  if (isText("general")) return "general";
+  for (const group of channelTree(struct)) {
+    const hit = group.channels.find(([id, ch]) => (ch.type || "text") === "text");
+    if (hit) return hit[0];
+  }
+  return "general";
+}
+
 export async function postWelcomeMessage(community, user, profile) {
   const cfg = resolveBotsConfig(community).welcome;
   if (!cfg.enabled) return;
-  const channels = community?.channels || {};
-  const firstChannel = Object.keys(channels).find(id => (channels[id]?.type || "text") === "text") || "general";
+  const firstChannel = welcomeChannelId(community);
   const who = profile?.username ? `@${profile.username}` : (profile?.displayName || user?.displayName || "trencher");
   const msg = (cfg.message || DEFAULT_BOTS.welcome.message)
     .replace(/\{user\}/gi, who)
